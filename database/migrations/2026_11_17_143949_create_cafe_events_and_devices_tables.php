@@ -30,7 +30,6 @@ return new class extends Migration
             $table->string('status')->default('registered');
             $table->timestamp('registered_at')->useCurrent();
             $table->timestamps();
-
             $table->unique(['event_id', 'user_id']);
         });
 
@@ -49,8 +48,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('cafe_id')->constrained()->cascadeOnDelete();
             $table->string('name');
-            $table->timestamp('starts_at');
-            $table->timestamp('ends_at');
+           $table->dateTime('starts_at');
+$table->dateTime('ends_at');
             $table->string('status')->default('scheduled');
             $table->timestamps();
         });
@@ -64,7 +63,6 @@ return new class extends Migration
             $table->timestamp('check_in')->nullable();
             $table->timestamp('check_out')->nullable();
             $table->timestamps();
-
             $table->unique(['shift_id', 'user_id']);
         });
     }

@@ -26,18 +26,18 @@ return new class extends Migration
             $table->index(['cafe_id', 'status']);
         });
 
-        Schema::create('promotions', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('cafe_id')->constrained()->cascadeOnDelete();
-            $table->string('code')->unique();
-            $table->string('title');
-            $table->text('description')->nullable();
-            $table->decimal('discount_amount', 12, 2);
-            $table->timestamp('starts_at');
-            $table->timestamp('ends_at');
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
+       Schema::create('promotions', function (Blueprint $table) {
+    $table->id();
+    $table->foreignId('cafe_id')->constrained()->cascadeOnDelete();
+    $table->string('code');
+    $table->string('title');
+    $table->text('description')->nullable();
+    $table->decimal('discount_amount', 12, 2);
+    $table->dateTime('starts_at');
+    $table->dateTime('ends_at');
+    $table->boolean('is_active')->default(true);
+    $table->timestamps();
+});
 
         Schema::create('vouchers', function (Blueprint $table) {
             $table->id();
