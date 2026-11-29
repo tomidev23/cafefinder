@@ -1,8 +1,8 @@
 const spotLinks = [
-    { label: 'Common Grounds Batam', href: '#peringkat' },
-    { label: 'Tanamera Coffee Roastery', href: '#peringkat' },
-    { label: 'Socius Coffee', href: '#peringkat' },
-    { label: 'Kopi Nako Dago', href: '#peringkat' },
+    { label: 'Peringkat Kafe', href: '#peringkat' },
+    { label: 'Peta Interaktif', href: '#maps' },
+    { label: 'Kafe Unggulan', href: '#promosi' },
+    { label: 'Pesan Online', href: '/dashboard/visitor?tab=orders' },
 ];
 
 const partnerLinks = [

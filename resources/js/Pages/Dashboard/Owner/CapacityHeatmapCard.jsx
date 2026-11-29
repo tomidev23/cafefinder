@@ -1,31 +1,12 @@
-import { Fragment } from 'react';
-import { Grid3X3, Lightbulb } from 'lucide-react';
-
-const hourColumns = ['08:00', '11:00', '14:00', '17:00', '20:00'];
-
-const swatches = ['#E8EDFC', '#FBE8DB', '#F6D3C0', '#F1BEA5'];
-
-const cellTone = (value) => {
-    if (value >= 90) {
-        return 'bg-[#8D4B00] text-white';
-    }
-
-    if (value >= 80) {
-        return 'bg-[#F4CEB8] text-[#6F3A0E]';
-    }
-
-    if (value >= 65) {
-        return 'bg-[#FBE3D4] text-[#6F3A0E]';
-    }
-
-    if (value >= 45) {
-        return 'bg-[#FDF2E9] text-[#8A7C70]';
-    }
-
-    return 'bg-[#E9EEFC] text-[#7E8497]';
-};
+import { Armchair } from 'lucide-react';
 
 export default function CapacityHeatmapCard({ branch }) {
+    const tablesTotal = branch.tablesTotal ?? 0;
+    const tablesOccupied = branch.tablesOccupied ?? 0;
+    const occupancy = tablesTotal > 0
+        ? Math.round((tablesOccupied / tablesTotal) * 100)
+        : 0;
+
     return (
         <section
             id="store-capacity-heatmap"
@@ -36,91 +17,54 @@ export default function CapacityHeatmapCard({ branch }) {
                 <div>
                     <h2
                         id="capacity-heatmap-title"
-                        className="whitespace-nowrap text-[16.5px] font-semibold tracking-[-0.02em] text-[#211D29]"
+                        className="text-[16.5px] font-semibold tracking-[-0.02em] text-[#211D29]"
                     >
-                        Store Capacity Heatmap
+                        Ketersediaan Meja
                     </h2>
-                    <p className="mt-1 max-w-[230px] text-[12px] leading-4 text-[#77727F]">
-                        Hourly seat occupancy &amp; remote work density
+                    <p className="mt-1 text-[12px] leading-4 text-[#77727F]">
+                        Status meja yang tersimpan saat ini
                     </p>
                 </div>
-                <Grid3X3
+                <Armchair
                     aria-hidden="true"
                     className="mt-0.5 h-4 w-4 shrink-0 text-[#6F6A78]"
                 />
             </div>
 
-            <div className="mt-5 grid grid-cols-[42px_repeat(5,minmax(0,1fr))] items-center gap-1.5">
-                <span aria-hidden="true" />
-                {hourColumns.map((hour) => (
-                    <span
-                        key={hour}
-                        className="text-center text-[9.5px] font-medium text-[#6F6A78]"
+            {tablesTotal > 0 ? (
+                <>
+                    <div className="mt-6 flex items-end justify-between gap-3">
+                        <p className="text-[32px] font-bold leading-none tracking-[-0.04em] text-[#6F3A0E]">
+                            {occupancy}%
+                        </p>
+                        <p className="text-right text-[11px] leading-4 text-[#6F6A78]">
+                            {tablesOccupied} dari {tablesTotal} meja
+                            <br />
+                            berstatus terisi
+                        </p>
+                    </div>
+                    <div
+                        role="progressbar"
+                        aria-label="Persentase meja berstatus terisi"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={occupancy}
+                        className="mt-3 h-2 overflow-hidden rounded-full bg-[#F0EFF4]"
                     >
-                        {hour}
-                    </span>
-                ))}
-
-                {(branch.heatmap ?? []).map((row) => (
-                    <Fragment key={row.day}>
-                        <span
-                            className={`text-[10px] ${
-                                row.weekend
-                                    ? 'font-semibold text-[#231F2B]'
-                                    : 'font-medium text-[#55515E]'
-                            }`}
-                        >
-                            {row.day}
-                        </span>
-                        {(row.cells ?? []).map((value, index) => (
-                            <div
-                                key={`${row.day}-${hourColumns[index]}`}
-                                role="img"
-                                title={`${row.day} ${hourColumns[index]} · ${value}% occupied${
-                                    value >= 90 ? ' · waitlist likely' : ''
-                                }`}
-                                aria-label={`${row.day} at ${hourColumns[index]}: ${value}% seat occupancy`}
-                                className={`flex h-7 items-center justify-center rounded-[5px] text-[9px] font-semibold ${cellTone(
-                                    value,
-                                )}`}
-                            >
-                                {!row.weekend && value >= 90 ? `${value}%` : ''}
-                            </div>
-                        ))}
-                    </Fragment>
-                ))}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[9.5px] text-[#55515E]">
-                <span className="font-medium">Low (Quiet)</span>
-                <span className="flex gap-1">
-                    {swatches.map((color) => (
-                        <span
-                            key={color}
-                            aria-hidden="true"
-                            className="h-2.5 w-2.5 rounded-[3px]"
-                            style={{ backgroundColor: color }}
+                        <div
+                            className="h-full rounded-full bg-[#8D4B00]"
+                            style={{ width: `${occupancy}%` }}
                         />
-                    ))}
-                </span>
-                <span className="ml-1 font-medium">Peak (Waitlist)</span>
-                <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-[3px] bg-[#8D4B00]"
-                />
-            </div>
-
-            <div className="mt-auto pt-4">
-                <div className="flex items-start gap-2.5 rounded-xl border border-[#F3E3D6] bg-[#FDF7F0] p-3.5 text-[10.5px] leading-4 text-[#5A4638]">
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F7E8D8] text-[#8D4B00]">
-                        <Lightbulb aria-hidden="true" className="h-3.5 w-3.5" />
-                    </span>
-                    <p>
-                        Peak co-working slots: 14:00 - 16:30. Minimum spend rule
-                        activated for laptop sockets.
+                    </div>
+                    <p className="mt-auto border-t border-[#F0EFF4] pt-4 text-[10.5px] leading-4 text-[#77727F]">
+                        Tidak ada riwayat okupansi per jam di database.
                     </p>
-                </div>
-            </div>
+                </>
+            ) : (
+                <p className="mt-6 rounded-xl border border-dashed border-[#E6E3EA] px-4 py-6 text-center text-[12px] text-[#77727F]">
+                    Belum ada meja terdaftar untuk gerai ini.
+                </p>
+            )}
         </section>
     );
 }

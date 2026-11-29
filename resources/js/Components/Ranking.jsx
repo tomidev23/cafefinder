@@ -12,6 +12,13 @@ const isFilled = (value) => value !== null && value !== undefined && value !== '
 const supportsOnlineOrder = (cafe) =>
     cafe.supports_online_order ?? cafe.canOrderNow ?? true;
 
+const getVisitorOrderHref = (cafe) => {
+    const identifier = cafe?.slug || cafe?.id;
+    return identifier
+        ? `/dashboard/visitor?tab=orders&cafe=${encodeURIComponent(identifier)}`
+        : '/dashboard/visitor?tab=orders';
+};
+
 const getRating = (cafe) => (isFilled(cafe.rating) ? cafe.rating : null);
 
 const getWifiLabel = (cafe) => {
@@ -174,7 +181,7 @@ function SideCard({ cafe, rank, intent = null }) {
                     </button>
                 )}
                 <Link
-                    href="/dashboard/visitor?tab=orders"
+                    href={getVisitorOrderHref(cafe)}
                     className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-amber-900 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-950 focus-visible:ring-2 focus-visible:ring-amber-900 focus-visible:ring-offset-2"
                 >
                     <ShoppingBag className="h-3.5 w-3.5" />
@@ -317,7 +324,7 @@ function Champion({ cafe, intent = null }) {
                     </button>
                 )}
                 <Link
-                    href="/dashboard/visitor?tab=orders"
+                    href={getVisitorOrderHref(cafe)}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-900 py-3 text-xs font-bold text-white shadow-md shadow-amber-900/20 transition hover:bg-amber-950 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-amber-900 focus-visible:ring-offset-2"
                 >
                     <ShoppingBag className="h-4 w-4" /> Pesan Sekarang
@@ -461,7 +468,7 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                                                 {getIntentReason(cafe, selectedIntent)}
                                             </span>
                                             <Link
-                                                href="/dashboard/visitor?tab=orders"
+                                                href={getVisitorOrderHref(cafe)}
                                                 className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-900 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-950 focus-visible:ring-2 focus-visible:ring-amber-900 focus-visible:ring-offset-2"
                                             >
                                                 <ShoppingBag className="h-3 w-3" />

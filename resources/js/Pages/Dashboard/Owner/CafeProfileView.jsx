@@ -1,0 +1,566 @@
+import { useState } from 'react';
+import { router, useForm } from '@inertiajs/react';
+import {
+    Armchair,
+    CheckCircle2,
+    Coffee,
+    MapPin,
+    Plus,
+    Save,
+    Store,
+    Trash2,
+    UtensilsCrossed,
+    Wifi,
+} from 'lucide-react';
+
+export default function CafeProfileView({
+    view = 'all',
+    cafeProfile = null,
+    menuItems = [],
+    tablesList = [],
+    storeCode = null,
+    notify,
+}) {
+    const showProfile = view === 'all' || view === 'profile';
+    const showMenu = view === 'all' || view === 'menu';
+    const showTables = view === 'all' || view === 'tables';
+
+    const profileForm = useForm({
+        _method: 'patch',
+        name: cafeProfile?.name ?? '',
+        area: cafeProfile?.area ?? '',
+        address: cafeProfile?.address ?? '',
+        note: cafeProfile?.note ?? '',
+        latitude: cafeProfile?.lat ?? '',
+        longitude: cafeProfile?.lng ?? '',
+        maps_url: cafeProfile?.maps_url ?? '',
+        wifi_speed: cafeProfile?.wifi_speed ?? '',
+        price_min: cafeProfile?.price_min ?? '',
+        price_max: cafeProfile?.price_max ?? '',
+        is_open: cafeProfile?.is_open ?? false,
+        coworking: cafeProfile?.coworking ?? false,
+        long_table: cafeProfile?.long_table ?? false,
+        smoking: cafeProfile?.smoking ?? false,
+        mushola: cafeProfile?.mushola ?? false,
+        image: null,
+        image_url: cafeProfile?.image_url ?? '',
+    });
+
+    const menuForm = useForm({
+        name: '',
+        category: 'Manual Brew',
+        price: '',
+        description: '',
+        serving_temperature: 'hot',
+        barista_recommendation: false,
+        in_stock: true,
+    });
+
+    const tableForm = useForm({
+        table_number: '',
+        capacity: 4,
+        zone_name: 'Indoor',
+        status: 'available',
+    });
+
+    const [deletingMenuId, setDeletingMenuId] = useState(null);
+    const [deletingTableId, setDeletingTableId] = useState(null);
+
+    const handleSaveProfile = (event) => {
+        event.preventDefault();
+        profileForm.post(route('owner.cafe.update'), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                notify?.('Profil kafe berhasil disimpan ke database.');
+            },
+        });
+    };
+
+    const handleAddMenu = (event) => {
+        event.preventDefault();
+        menuForm.post(route('owner.menu.store'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                menuForm.reset('name', 'price', 'description', 'barista_recommendation');
+                notify?.('Menu baru berhasil ditambahkan.');
+            },
+        });
+    };
+
+    const handleDeleteMenu = (id) => {
+        setDeletingMenuId(id);
+        router.delete(route('owner.menu.destroy', id), {
+            preserveScroll: true,
+            onFinish: () => setDeletingMenuId(null),
+            onSuccess: () => notify?.('Menu berhasil dihapus.'),
+        });
+    };
+
+    const handleAddTable = (event) => {
+        event.preventDefault();
+        tableForm.post(route('owner.tables.store'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                tableForm.reset('table_number');
+                notify?.('Meja berhasil ditambahkan.');
+            },
+        });
+    };
+
+    const handleDeleteTable = (id) => {
+        setDeletingTableId(id);
+        router.delete(route('owner.tables.destroy', id), {
+            preserveScroll: true,
+            onFinish: () => setDeletingTableId(null),
+            onSuccess: () => notify?.('Meja berhasil dihapus.'),
+        });
+    };
+
+    return (
+        <div className="space-y-6">
+            {showProfile && (
+                <>
+                    <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold text-[#8D4B00] border border-amber-200/70">
+                            <Store className="h-3.5 w-3.5" />
+                            Setup &amp; Profil Kafe
+                        </span>
+                        <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#292632]">
+                            {cafeProfile?.name || 'Lengkapi Profil Kafe Anda'}
+                        </h1>
+                        <p className="mt-1 text-xs text-[#6F6A78]">
+                            Semua data yang Anda simpan di sini langsung tampil di landing page dan halaman pemesanan visitor.
+                        </p>
+                    </div>
+                    {(cafeProfile?.store_code || storeCode) && (
+                        <div className="rounded-2xl border border-[#E6DFD6] bg-[#FAF8F5] px-4 py-2.5 text-right">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#6F6A78]">
+                                Kode Gerai
+                            </span>
+                            <span className="text-sm font-extrabold text-[#56311F]">
+                                {cafeProfile?.store_code || storeCode}
+                            </span>
+                        </div>
+                    )}
+                </div>
+                    </section>
+
+                    <form onSubmit={handleSaveProfile} className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs space-y-5">
+                <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+                    <div>
+                        <h2 className="text-base font-bold text-[#292632]">1. Informasi Dasar, Lokasi &amp; Fasilitas</h2>
+                        <p className="text-xs text-[#6F6A78]">Lengkapi identitas kafe agar mudah ditemukan pengunjung.</p>
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={profileForm.processing}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#56311F] px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#432516] disabled:opacity-50 transition"
+                    >
+                        <Save className="h-4 w-4" />
+                        {profileForm.processing ? 'Menyimpan...' : 'Simpan Profil Kafe'}
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Nama Kafe *</label>
+                        <input
+                            type="text"
+                            required
+                            value={profileForm.data.name}
+                            onChange={(e) => profileForm.setData('name', e.target.value)}
+                            placeholder="Contoh: Kedai Kopi Senja"
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                        {profileForm.errors.name && <p className="mt-1 text-xs text-rose-600">{profileForm.errors.name}</p>}
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Area / Kecamatan *</label>
+                        <input
+                            type="text"
+                            required
+                            value={profileForm.data.area}
+                            onChange={(e) => profileForm.setData('area', e.target.value)}
+                            placeholder="Contoh: Batam Center"
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                        {profileForm.errors.area && <p className="mt-1 text-xs text-rose-600">{profileForm.errors.area}</p>}
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Alamat Lengkap *</label>
+                        <input
+                            type="text"
+                            required
+                            value={profileForm.data.address}
+                            onChange={(e) => profileForm.setData('address', e.target.value)}
+                            placeholder="Jl. Engku Putri No. 12, Teluk Tering"
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                        {profileForm.errors.address && <p className="mt-1 text-xs text-rose-600">{profileForm.errors.address}</p>}
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Deskripsi Singkat / Suasana</label>
+                        <textarea
+                            rows={2}
+                            value={profileForm.data.note}
+                            onChange={(e) => profileForm.setData('note', e.target.value)}
+                            placeholder="Roastery tenang dengan colokan di setiap meja dan single origin Aceh Gayo."
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Minimum (Rp)</label>
+                        <input
+                            type="number"
+                            min={0}
+                            value={profileForm.data.price_min}
+                            onChange={(e) => profileForm.setData('price_min', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Maksimum (Rp)</label>
+                        <input
+                            type="number"
+                            min={0}
+                            value={profileForm.data.price_max}
+                            onChange={(e) => profileForm.setData('price_max', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">
+                            <span className="inline-flex items-center gap-1"><Wifi className="h-3.5 w-3.5" /> Kecepatan WiFi (Mbps)</span>
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            value={profileForm.data.wifi_speed}
+                            onChange={(e) => profileForm.setData('wifi_speed', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">
+                            <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> Link Google Maps</span>
+                        </label>
+                        <input
+                            type="url"
+                            value={profileForm.data.maps_url}
+                            onChange={(e) => profileForm.setData('maps_url', e.target.value)}
+                            placeholder="https://maps.google.com/..."
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Latitude</label>
+                        <input
+                            type="number"
+                            required
+                            step="any"
+                            value={profileForm.data.latitude}
+                            onChange={(e) => profileForm.setData('latitude', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Longitude</label>
+                        <input
+                            type="number"
+                            required
+                            step="any"
+                            value={profileForm.data.longitude}
+                            onChange={(e) => profileForm.setData('longitude', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+                    </div>
+
+                    <div className="md:col-span-2">
+                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Foto Kafe (Upload atau URL)</label>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => profileForm.setData('image', e.target.files?.[0] ?? null)}
+                                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#56311F]"
+                            />
+                            <input
+                                type="text"
+                                value={profileForm.data.image_url}
+                                onChange={(e) => profileForm.setData('image_url', e.target.value)}
+                                placeholder="Atau tempel URL foto kafe..."
+                                className="w-full rounded-xl border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3 pt-2">
+                    {[
+                        { key: 'is_open', label: 'Sedang Buka (Bisa Order Online)' },
+                        { key: 'coworking', label: 'Ramah WFC / Banyak Colokan' },
+                        { key: 'long_table', label: 'Ada Long Table' },
+                        { key: 'smoking', label: 'Area Smoking' },
+                        { key: 'mushola', label: 'Tersedia Mushola' },
+                    ].map((opt) => (
+                        <label
+                            key={opt.key}
+                            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer transition ${
+                                profileForm.data[opt.key]
+                                    ? 'border-[#56311F] bg-amber-50/70 text-[#56311F]'
+                                    : 'border-stone-200 bg-white text-stone-600'
+                            }`}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={Boolean(profileForm.data[opt.key])}
+                                onChange={(e) => profileForm.setData(opt.key, e.target.checked)}
+                                className="rounded border-stone-300 text-[#56311F] focus:ring-[#56311F]"
+                            />
+                            {opt.label}
+                        </label>
+                    ))}
+                </div>
+                    </form>
+                </>
+            )}
+
+            {(showMenu || showTables) && (
+                <div className={`grid grid-cols-1 gap-6 ${showMenu && showTables ? 'lg:grid-cols-2' : ''}`}>
+                    {showMenu && (
+                        <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <h2 className="text-base font-bold text-[#292632] flex items-center gap-2">
+                                <UtensilsCrossed className="h-4 w-4 text-[#8D4B00]" />
+                                2. Daftar Menu Kafe ({menuItems.length})
+                            </h2>
+                            <p className="text-xs text-[#6F6A78]">Menu yang ditambahkan akan muncul saat visitor memesan.</p>
+                        </div>
+                    </div>
+
+                    <form onSubmit={handleAddMenu} className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4 space-y-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <input
+                                type="text"
+                                required
+                                placeholder="Nama menu (mis. V60 Aceh Gayo)"
+                                value={menuForm.data.name}
+                                onChange={(e) => menuForm.setData('name', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                            <input
+                                type="number"
+                                required
+                                min={0}
+                                placeholder="Harga (Rp)"
+                                value={menuForm.data.price}
+                                onChange={(e) => menuForm.setData('price', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                            <select
+                                value={menuForm.data.category}
+                                onChange={(e) => menuForm.setData('category', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            >
+                                <option value="Manual Brew">Manual Brew</option>
+                                <option value="Espresso & Milk">Espresso &amp; Milk</option>
+                                <option value="Cold Coffee">Cold Coffee</option>
+                                <option value="Non-Coffee">Non-Coffee</option>
+                                <option value="Pastry">Pastry &amp; Makanan</option>
+                            </select>
+                            <select
+                                value={menuForm.data.serving_temperature}
+                                onChange={(e) => menuForm.setData('serving_temperature', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            >
+                                <option value="hot">Hot</option>
+                                <option value="ice">Ice</option>
+                                <option value="warm">Warm</option>
+                            </select>
+                        </div>
+
+                        <input
+                            type="text"
+                            placeholder="Deskripsi singkat / tasting notes (opsional)"
+                            value={menuForm.data.description}
+                            onChange={(e) => menuForm.setData('description', e.target.value)}
+                            className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                        />
+
+                        <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={menuForm.data.barista_recommendation}
+                                    onChange={(e) => menuForm.setData('barista_recommendation', e.target.checked)}
+                                    className="rounded border-stone-300 text-[#56311F] focus:ring-[#56311F]"
+                                />
+                                Rekomendasi Barista
+                            </label>
+                            <button
+                                type="submit"
+                                disabled={menuForm.processing}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white hover:bg-[#432516] disabled:opacity-50 transition"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Menu
+                            </button>
+                        </div>
+                    </form>
+
+                    {menuItems.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-stone-200 p-6 text-center text-xs text-stone-500">
+                            <Coffee className="mx-auto mb-2 h-6 w-6 text-stone-300" />
+                            Belum ada menu tersimpan. Tambahkan menu pertama Anda di atas.
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                            {menuItems.map((item) => (
+                                <div key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 p-3">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <p className="truncate text-xs font-bold text-stone-900">{item.name}</p>
+                                            {item.barista_recommendation ? (
+                                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                                    Best Seller
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        <p className="text-[11px] text-stone-500">
+                                            {item.category} • Rp {Number(item.price || 0).toLocaleString('id-ID')}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={deletingMenuId === item.id}
+                                        onClick={() => handleDeleteMenu(item.id)}
+                                        className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                                        title="Hapus menu"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                        </section>
+                    )}
+
+                    {showTables && (
+                        <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs space-y-4">
+                    <div>
+                        <h2 className="text-base font-bold text-[#292632] flex items-center gap-2">
+                            <Armchair className="h-4 w-4 text-[#8D4B00]" />
+                            3. Meja &amp; Zona Duduk ({tablesList.length})
+                        </h2>
+                        <p className="text-xs text-[#6F6A78]">Meja yang ditambahkan bisa dipilih visitor saat order.</p>
+                    </div>
+
+                    <form onSubmit={handleAddTable} className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4 space-y-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <input
+                                type="text"
+                                required
+                                placeholder="No. Meja (mis. 1)"
+                                value={tableForm.data.table_number}
+                                onChange={(e) => tableForm.setData('table_number', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                            <input
+                                type="text"
+                                required
+                                placeholder="Zona (mis. Indoor)"
+                                value={tableForm.data.zone_name}
+                                onChange={(e) => tableForm.setData('zone_name', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                            <input
+                                type="number"
+                                required
+                                min={1}
+                                max={30}
+                                placeholder="Kursi"
+                                value={tableForm.data.capacity}
+                                onChange={(e) => tableForm.setData('capacity', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                            <select
+                                value={tableForm.data.status}
+                                onChange={(e) => tableForm.setData('status', e.target.value)}
+                                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
+                            >
+                                <option value="available">Tersedia</option>
+                                <option value="occupied">Terisi</option>
+                            </select>
+                            <button
+                                type="submit"
+                                disabled={tableForm.processing}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white hover:bg-[#432516] disabled:opacity-50 transition"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Meja
+                            </button>
+                        </div>
+                    </form>
+
+                    {tablesList.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-stone-200 p-6 text-center text-xs text-stone-500">
+                            <Armchair className="mx-auto mb-2 h-6 w-6 text-stone-300" />
+                            Belum ada meja terdaftar. Tambahkan meja pertama Anda di atas.
+                        </div>
+                    ) : (
+                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                            {tablesList.map((table) => (
+                                <div key={table.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 p-3">
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <p className="text-xs font-bold text-stone-900">Meja #{table.table_number}</p>
+                                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                table.status === 'occupied'
+                                                    ? 'bg-rose-50 text-rose-700'
+                                                    : 'bg-emerald-50 text-emerald-700'
+                                            }`}>
+                                                <CheckCircle2 className="h-3 w-3" />
+                                                {table.status === 'occupied' ? 'Terisi' : 'Tersedia'}
+                                            </span>
+                                        </div>
+                                        <p className="text-[11px] text-stone-500">
+                                            {table.zone_name} • {table.capacity} Kursi
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={deletingTableId === table.id}
+                                        onClick={() => handleDeleteTable(table.id)}
+                                        className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                                        title="Hapus meja"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                        </section>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}

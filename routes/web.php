@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Visitor\ReviewController;
 use App\Models\Cafe;
 use App\Models\User;
 use App\Services\CafePageData;
@@ -77,7 +79,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->where('role', 'cashier')
                 ->where('store_code', $storeCode)
                 ->orderBy('staff_code')
-                ->get(['id', 'name', 'email', 'staff_code', 'phone', 'shift'])
+                ->get([
+                    'id',
+                    'name',
+                    'email',
+                    'staff_code',
+                    'phone',
+                    'shift',
+                    'cashier_pin',
+                    'pos_permissions',
+                ])
                 ->map(fn (User $cashier) => [
                     'id' => $cashier->id,
                     'name' => $cashier->name,
@@ -85,6 +96,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'staff_code' => $cashier->staff_code,
                     'phone' => $cashier->phone,
                     'shift' => $cashier->shift,
+                    'hasPin' => $cashier->cashier_pin !== null,
+                    'privileges' => $cashier->pos_permissions ?? [],
                 ])
                 ->values()
             : [];
@@ -100,6 +113,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         return Inertia::render('Dashboard', [
             'role' => $role,
             'tab' => request()->query('tab', 'orders'),
+            'selectedCafeSlug' => request()->query('cafe'),
             'cashiers' => $cashiers,
             'storeCode' => $storeCode,
             'flashStatus' => session('status'),
@@ -150,8 +164,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('/owner/cashiers', [CashierStaffController::class, 'store'])
         ->name('owner.cashiers.store');
+    Route::patch('/owner/cashiers/{staff_code}/shift', [CashierStaffController::class, 'updateShift'])
+        ->name('owner.cashiers.shift');
     Route::delete('/owner/cashiers/{staff_code}', [CashierStaffController::class, 'destroy'])
         ->name('owner.cashiers.destroy');
+
+    Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
+        ->name('owner.cafe.update');
+    Route::post('/owner/menu', [CafeProfileController::class, 'storeMenuItem'])
+        ->name('owner.menu.store');
+    Route::delete('/owner/menu/{id}', [CafeProfileController::class, 'destroyMenuItem'])
+        ->name('owner.menu.destroy');
+    Route::post('/owner/tables', [CafeProfileController::class, 'storeTable'])
+        ->name('owner.tables.store');
+    Route::delete('/owner/tables/{id}', [CafeProfileController::class, 'destroyTable'])
+        ->name('owner.tables.destroy');
+
+    Route::post('/visitor/reviews', [ReviewController::class, 'store'])
+        ->name('visitor.reviews.store');
+    Route::post('/visitor/reviews/{review}/replies', [ReviewController::class, 'storeReply'])
+        ->name('visitor.reviews.replies.store');
+    Route::post('/owner/reviews/{review}/replies', [ReviewController::class, 'storeOwnerReply'])
+        ->name('owner.reviews.replies.store');
+    Route::post('/visitor/reviews/{review}/helpful', [ReviewController::class, 'toggleHelpful'])
+        ->name('visitor.reviews.helpful');
 });
 
 Route::middleware('auth')->group(function () {

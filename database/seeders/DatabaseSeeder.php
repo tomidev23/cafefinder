@@ -27,10 +27,5 @@ class DatabaseSeeder extends Seeder
                 'role' => 'visitor',
             ],
         );
-
-        $this->call([
-            DemoPosSeeder::class,
-            CafeSeeder::class,
-        ]);
     }
 }

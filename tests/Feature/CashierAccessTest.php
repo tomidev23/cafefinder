@@ -78,6 +78,26 @@ class CashierAccessTest extends TestCase
         $this->assertAuthenticatedAs($cashier);
     }
 
+    public function test_owner_can_register_a_cashier_without_a_stored_shift(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+
+        $this->actingAs($owner)
+            ->post(route('owner.cashiers.store'), [
+                'name' => 'Rafi Nugraha',
+                'email' => 'rafi@artisanroastery.id',
+                'pin' => '529104',
+                'privileges' => ['transactions'],
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'rafi@artisanroastery.id',
+            'role' => 'cashier',
+            'shift' => null,
+        ]);
+    }
+
     public function test_non_owner_cannot_register_a_cashier(): void
     {
         $visitor = User::factory()->create(['role' => 'visitor']);

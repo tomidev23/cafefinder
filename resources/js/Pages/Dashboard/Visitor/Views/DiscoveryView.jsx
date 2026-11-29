@@ -17,14 +17,11 @@ import {
     RotateCcw
 } from 'lucide-react';
 
-import { visitorCafes as defaultVisitorCafes } from '@/data/cafes';
 import { useFrontendData } from '@/utils/frontendData';
 
 export default function DiscoveryView({ onOrderCafe, onReserveCafe }) {
     const frontendData = useFrontendData('cafes');
-    const cafes = (Array.isArray(frontendData?.visitorCafes) && frontendData.visitorCafes.length > 0)
-        ? frontendData.visitorCafes
-        : defaultVisitorCafes;
+    const cafes = Array.isArray(frontendData?.visitorCafes) ? frontendData.visitorCafes : [];
 
     // Filters state
     const [selectedRadius, setSelectedRadius] = useState('Radius 3 km');
@@ -474,53 +471,65 @@ export default function DiscoveryView({ onOrderCafe, onReserveCafe }) {
                         })}
 
                         {/* Selected Cafe Card Popup Overlay (Bottom of Map) */}
-                        <div className="absolute bottom-12 left-3 right-3 z-30 transition-all">
-                            <div className="rounded-2xl border border-stone-200 bg-white/95 backdrop-blur-md p-3.5 shadow-xl flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                    <div className="relative h-14 w-14 rounded-xl overflow-hidden bg-stone-100 shrink-0">
-                                        <img
-                                            src={activeMapCafe.image}
-                                            alt={activeMapCafe.name}
-                                            className="h-full w-full object-cover"
-                                        />
-                                        <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded bg-[#56311F] text-amber-100 text-[8px] font-bold">
-                                            {activeMapCafe.isPro ? 'Mitra Pro' : 'Publik'}
-                                        </span>
+                        {activeMapCafe ? (
+                            <div className="absolute bottom-12 left-3 right-3 z-30 transition-all">
+                                <div className="rounded-2xl border border-stone-200 bg-white/95 backdrop-blur-md p-3.5 shadow-xl flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                        <div className="relative h-14 w-14 rounded-xl overflow-hidden bg-stone-100 shrink-0">
+                                            <img
+                                                src={activeMapCafe.image}
+                                                alt={activeMapCafe.name}
+                                                className="h-full w-full object-cover"
+                                            />
+                                            <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded bg-[#56311F] text-amber-100 text-[8px] font-bold">
+                                                {activeMapCafe.isPro ? 'Mitra Pro' : 'Publik'}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] font-semibold text-stone-500 block">
+                                                {activeMapCafe.distance}
+                                            </span>
+                                            <h4 className="text-xs font-bold text-stone-900 leading-tight">
+                                                {activeMapCafe.name}
+                                            </h4>
+                                            <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1 mt-0.5">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                                {activeMapCafe.status}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <span className="text-[10px] font-semibold text-stone-500 block">
-                                            {activeMapCafe.distance}
-                                        </span>
-                                        <h4 className="text-xs font-bold text-stone-900 leading-tight">
-                                            {activeMapCafe.name}
-                                        </h4>
-                                        <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1 mt-0.5">
-                                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                            {activeMapCafe.status}
-                                        </span>
-                                    </div>
-                                </div>
 
-                                <div className="text-right shrink-0">
-                                    <span className="text-xs font-extrabold text-[#56311F] block">
-                                        {String(activeMapCafe.avgPrice ?? 'Harga belum tersedia').split('/')[0]}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (activeMapCafe.isPro && onOrderCafe) {
-                                                onOrderCafe(activeMapCafe);
-                                            } else if (onReserveCafe) {
-                                                onReserveCafe(activeMapCafe);
-                                            }
-                                        }}
-                                        className="text-xs font-bold text-[#56311F] hover:underline mt-1 inline-block"
-                                    >
-                                        Lihat & Pesan →
-                                    </button>
+                                    <div className="text-right shrink-0">
+                                        <span className="text-xs font-extrabold text-[#56311F] block">
+                                            {String(activeMapCafe.avgPrice ?? 'Harga belum tersedia').split('/')[0]}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (activeMapCafe.isPro && onOrderCafe) {
+                                                    onOrderCafe(activeMapCafe);
+                                                } else if (onReserveCafe) {
+                                                    onReserveCafe(activeMapCafe);
+                                                }
+                                            }}
+                                            className="text-xs font-bold text-[#56311F] hover:underline mt-1 inline-block"
+                                        >
+                                            Lihat & Pesan →
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        ) : (
+                            <div className="absolute inset-3 z-30 flex items-center justify-center">
+                                <div className="rounded-2xl border border-stone-200 bg-white/95 p-5 text-center shadow-md">
+                                    <Coffee className="mx-auto mb-2 h-6 w-6 text-stone-400" />
+                                    <p className="text-sm font-bold text-stone-800">Belum ada kafe terdaftar</p>
+                                    <p className="mt-1 text-xs text-stone-500">
+                                        Kafe akan muncul di peta setelah tersedia.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
 
                     </div>
 

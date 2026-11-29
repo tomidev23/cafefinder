@@ -1,47 +1,18 @@
 import { useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
 import {
-    Armchair,
-    Bookmark,
-    BookmarkCheck,
     CheckCircle2,
-    Clock3,
-    Coffee,
-    Croissant,
     Download,
     FileText,
     Info,
     MessageSquareReply,
     MoreVertical,
-    Pencil,
-    Pin,
-    PlugZap,
-    Send,
-    Smile,
-    Sparkles,
     Star,
     ThumbsUp,
-    TrendingUp,
-    Users,
-    Wifi,
 } from 'lucide-react';
 import OwnerButton from '@/Components/Owner/OwnerButton';
 import OwnerPageHeader from '@/Components/Owner/OwnerPageHeader';
 import { useFrontendData } from '@/utils/frontendData';
-
-const keywordIcons = {
-    acidity: Coffee,
-    wifi: Wifi,
-    barista: Smile,
-    wfc: Armchair,
-    sockets: PlugZap,
-    croissant: Croissant,
-};
-
-const keywordTones = {
-    green: 'bg-[#E9FBF3] text-[#0D7A5F]',
-    blue: 'bg-[#EFF4FF] text-[#4C5B8A]',
-    rose: 'bg-[#FDEBEF] text-[#B4234A]',
-};
 
 const avatarTones = [
     'bg-[#FFE7D7] text-[#8D4B00]',
@@ -80,7 +51,16 @@ const escapeHtml = (value) =>
         .replaceAll("'", '&#039;');
 
 export default function ReviewsView({ branch, notify, onNavigate }) {
-    const { categoryOptions, ratingDistribution, reviewActionSuggestion, reviewKeywords, reviewMetrics, reviews, sortOptions, statusOptions } = useFrontendData('ownerReviews');
+    const {
+        categoryOptions,
+        ratingDistribution,
+        reviewCategoryStats,
+        reviewMetrics,
+        reviews,
+        reviewReplyStatus,
+        sortOptions,
+        statusOptions,
+    } = useFrontendData('ownerReviews');
 
     const [timeRange, setTimeRange] = useState('30');
     const [ratingFilter, setRatingFilter] = useState('all');
@@ -88,32 +68,15 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
     const [statusFilter, setStatusFilter] = useState('Semua Status');
     const [sortOrder, setSortOrder] = useState('relevance');
     const [page, setPage] = useState(1);
-    const [replies, setReplies] = useState(() =>
-        Object.fromEntries(
-            reviews
-                .filter((review) => review.ownerReply)
-                .map((review) => [review.id, review.ownerReply]),
-        ),
-    );
     const [replyDrafts, setReplyDrafts] = useState(() =>
-        Object.fromEntries(
-            reviews.map((review) => [
-                review.id,
-                review.aiDraft || review.ownerReply?.text || '',
-            ]),
-        ),
+        Object.fromEntries(reviews.map((review) => [review.id, ''])),
     );
-    const [openReplyId, setOpenReplyId] = useState(null);
-    const [editingReplyId, setEditingReplyId] = useState(null);
-    const [bookmarks, setBookmarks] = useState({});
-    const [pins, setPins] = useState({});
-    const [followUps, setFollowUps] = useState({});
-    const [planned, setPlanned] = useState(false);
+    const [processingReplyId, setProcessingReplyId] = useState(null);
     const [openMenuId, setOpenMenuId] = useState(null);
 
     useEffect(() => {
         setPage(1);
-    }, [timeRange, ratingFilter, categoryFilter, statusFilter, sortOrder, replies]);
+    }, [timeRange, ratingFilter, categoryFilter, statusFilter, sortOrder]);
 
     const filteredReviews = reviews
         .filter((review) => {
@@ -140,11 +103,11 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                 return false;
             }
 
-            if (statusFilter === 'Belum Dibalas' && replies[review.id]) {
+            if (statusFilter === 'Belum Dibalas' && review.ownerReply) {
                 return false;
             }
 
-            if (statusFilter === 'Sudah Dibalas' && !replies[review.id]) {
+            if (statusFilter === 'Sudah Dibalas' && !review.ownerReply) {
                 return false;
             }
 
@@ -185,37 +148,18 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
             return;
         }
 
-        setReplies((currentReplies) => ({
-            ...currentReplies,
-            [review.id]: {
-                author: `Tanggapan Resmi ${branch.storeName}`,
-                time: 'Baru saja',
-                text: draft,
+        setProcessingReplyId(review.id);
+        router.post(`/owner/reviews/${review.id}/replies`, { content: draft }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setReplyDrafts((drafts) => ({ ...drafts, [review.id]: '' }));
+                notify(`Balasan untuk ${review.name} berhasil disimpan.`);
             },
-        }));
-        setOpenReplyId(null);
-        setEditingReplyId(null);
-        notify(`Balasan resmi untuk ${review.name} terkirim.`);
-    };
-
-    const handleBookmark = (review) => {
-        const next = !bookmarks[review.id];
-        setBookmarks((current) => ({ ...current, [review.id]: next }));
-        notify(
-            next
-                ? `Ulasan ${review.name} disimpan ke sorotan.`
-                : `Ulasan ${review.name} dihapus dari sorotan.`,
-        );
-    };
-
-    const handlePin = (review) => {
-        const next = !pins[review.id];
-        setPins((current) => ({ ...current, [review.id]: next }));
-        notify(
-            next
-                ? 'Ulasan dipin ke Sorotan Evaluasi.'
-                : 'Pin Sorotan Evaluasi dilepas.',
-        );
+            onError: (errors) => {
+                notify(errors.content ?? 'Balasan ulasan gagal disimpan.');
+            },
+            onFinish: () => setProcessingReplyId(null),
+        });
     };
 
     const copyReviewLink = async (review) => {
@@ -229,15 +173,6 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
         }
 
         setOpenMenuId(null);
-    };
-
-    const markFollowUp = (review) => {
-        setFollowUps((current) => ({
-            ...current,
-            [review.id]: !current[review.id],
-        }));
-        setOpenMenuId(null);
-        notify(`Ulasan ${review.name} ditandai untuk tindak lanjut.`);
     };
 
     const exportReviewsCsv = () => {
@@ -256,9 +191,9 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                 review.rating,
                 review.category,
                 review.date,
-                replies[review.id] ? 'Sudah Dibalas' : 'Belum Dibalas',
+                review.ownerReply ? 'Sudah Dibalas' : 'Belum Dibalas',
                 review.text,
-                replies[review.id]?.text ?? '',
+                review.ownerReply?.text ?? '',
             ]),
         ];
         const csv = rows
@@ -301,8 +236,8 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                         </div>
                         <p style="color:#55515e;line-height:1.6">${escapeHtml(review.text)}</p>
                         <p style="font-size:12px;color:#0d7a5f">${
-                            replies[review.id]
-                                ? `Dibalas: ${escapeHtml(replies[review.id].text)}`
+                            review.ownerReply
+                                ? `Dibalas: ${escapeHtml(review.ownerReply.text)}`
                                 : 'Belum dibalas'
                         }</p>
                     </article>`,
@@ -328,8 +263,8 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                     <h1>Laporan Ulasan &amp; Reputasi</h1>
                     <p>${escapeHtml(branch.storeName)} · ${escapeHtml(branch.label)} · ${new Date().toLocaleString('id-ID')}</p>
                     <div class="stats">
-                        <div><span>Rating</span><strong>${reviewMetrics.rating} / 5.0</strong></div>
-                        <div><span>Sentimen Positif</span><strong>${reviewMetrics.sentiment}</strong></div>
+                        <div><span>Rating</span><strong>${reviewMetrics.averageRating} / 5.0</strong></div>
+                        <div><span>Ulasan Positif</span><strong>${reviewMetrics.positiveRate}</strong></div>
                         <div><span>Respons Owner</span><strong>${reviewMetrics.responseRate}</strong></div>
                     </div>
                     ${rows || '<p>Tidak ada ulasan pada filter ini.</p>'}
@@ -352,10 +287,10 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                 badge={
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D6FBEB] px-2.5 py-1 text-[10px] font-semibold text-[#0D7A5F]">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#0D7A5F]" />
-                        Live Sync
+                        Data tersimpan
                     </span>
                 }
-                description="Pantau kepuasan penikmat kopi, analisis sentimen rasa beans, dan tanggapi ulasan terverifikasi QRIS secara resmi."
+                description="Lihat ulasan pelanggan dan tanggapi ulasan untuk gerai Anda. Balasan tersimpan di sistem."
                 actions={
                     <>
                         <OwnerButton
@@ -394,35 +329,31 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
                         <span className="text-[27px] font-bold tracking-[-0.04em] text-[#211D29]">
-                            {reviewMetrics.rating}
+                            {reviewMetrics.averageRating}
                         </span>
                         <span className="text-[12px] font-medium text-[#77727F]">
                             / 5.0
                         </span>
                     </div>
-                    <p className="mt-auto flex items-center gap-1 border-t border-[#F0EFF4] pt-3 text-[10.5px] font-semibold text-[#0D7A5F]">
-                        <TrendingUp
-                            aria-hidden="true"
-                            className="h-3.5 w-3.5"
-                        />
-                        {reviewMetrics.ratingDelta} bln ini ({reviewMetrics.totalReviews} ulasan QR)
+                    <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[10.5px] text-[#6F6A78]">
+                        {reviewMetrics.totalReviews} ulasan tersimpan
                     </p>
                 </article>
 
                 <article className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/3">
                     <div className="flex items-start justify-between gap-2">
                         <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
-                            Indeks Sentimen Positif
+                            Ulasan dengan Rating Positif
                         </h2>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#D3F8EA] text-[#118866]">
-                            <Smile aria-hidden="true" className="h-4 w-4" />
+                            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
                         </span>
                     </div>
                     <div className="mt-3 text-[27px] font-bold tracking-[-0.04em] text-[#0D7A5F]">
-                        {reviewMetrics.sentiment}
+                        {reviewMetrics.positiveRate}
                     </div>
                     <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[10.5px] text-[#6F6A78]">
-                        Rasa bersih V60 &amp; keramahan tim barista
+                        {reviewMetrics.positiveReviews} dari {reviewMetrics.totalReviews} ulasan memberi rating 4 atau 5
                     </p>
                 </article>
 
@@ -442,28 +373,24 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                         {reviewMetrics.responseRate}
                     </div>
                     <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[10.5px] text-[#6F6A78]">
-                        Rata-rata waktu balas{' '}
-                        <span className="font-semibold text-[#3F3B47]">
-                            {reviewMetrics.responseTime}
-                        </span>
+                        Balasan pemilik pada ulasan gerai ini
                     </p>
                 </article>
 
                 <article className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/3">
                     <div className="flex items-start justify-between gap-2">
                         <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
-                            Status Roastery
+                            Ulasan Terverifikasi
                         </h2>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF0DA] text-[#9A6218]">
-                            <Users aria-hidden="true" className="h-4 w-4" />
+                            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
                         </span>
                     </div>
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#FFF3E6] px-2.5 py-2 text-[11px] font-semibold leading-4 text-[#7A4317]">
-                        <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-                        {reviewMetrics.rank}
+                    <div className="mt-3 text-[27px] font-bold tracking-[-0.04em] text-[#211D29]">
+                        {reviewMetrics.verifiedRate}
                     </div>
                     <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[10.5px] text-[#6F6A78]">
-                        Lencana tampil aktif di CafeFinder Leaderboard
+                        {reviewMetrics.verifiedCount} ulasan dari pesanan pelanggan
                     </p>
                 </article>
             </section>
@@ -495,9 +422,7 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                 <div className="h-2 overflow-hidden rounded-full bg-[#EEF1F9]">
                                     <div
                                         className="h-full rounded-full bg-[#8D4B00]"
-                                        style={{
-                                            width: `${Math.max(0.4, row.percent)}%`,
-                                        }}
+                                        style={{ width: `${row.percent}%` }}
                                     />
                                 </div>
                                 <span className="text-right text-[10.5px] font-semibold text-[#3F3B47]">
@@ -513,7 +438,7 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                 aria-hidden="true"
                                 className="h-3.5 w-3.5"
                             />
-                            99.4% Ulasan Terverifikasi QRIS
+                            {reviewMetrics.verifiedCount} ulasan terverifikasi
                         </span>
                         <button
                             type="button"
@@ -529,41 +454,30 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                     <div className="flex items-start justify-between gap-3">
                         <div>
                             <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#211D29]">
-                                Analisis Sentimen &amp; Top Keyword
+                                Kategori Ulasan
                             </h2>
                             <p className="mt-1 text-[10.5px] leading-4 text-[#6F6A78]">
-                                Ekstraksi otomatis dari ulasan penikmat kopi
-                                30 hari terakhir
+                                Kategori yang digunakan pada ulasan tersimpan
                             </p>
                         </div>
-                        <Coffee
-                            aria-hidden="true"
-                            className="h-4 w-4 shrink-0 text-[#B67932]"
-                        />
                     </div>
 
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                        {reviewKeywords.map((keyword) => {
-                            const Icon = keywordIcons[keyword.id] ?? Coffee;
-
-                            return (
+                        {reviewCategoryStats.length > 0 ? (
+                            reviewCategoryStats.map((category) => (
                                 <span
-                                    key={keyword.id}
-                                    className={`inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-medium ${keywordTones[keyword.tone]}`}
+                                    key={category.id}
+                                    className="inline-flex min-w-0 items-center justify-between gap-2 rounded-full bg-[#F4F3F8] px-2.5 py-1.5 text-[10px] font-medium text-[#55515E]"
                                 >
-                                    <Icon
-                                        aria-hidden="true"
-                                        className="h-3.5 w-3.5 shrink-0"
-                                    />
-                                    <span className="truncate">
-                                        {keyword.label}
-                                    </span>
-                                    <span className="shrink-0 opacity-70">
-                                        ({keyword.count})
-                                    </span>
+                                    <span className="truncate">{category.label}</span>
+                                    <span className="shrink-0 opacity-70">({category.count})</span>
                                 </span>
-                            );
-                        })}
+                            ))
+                        ) : (
+                            <p className="text-[10.5px] text-[#6F6A78]">
+                                Belum ada kategori dari ulasan tersimpan.
+                            </p>
+                        )}
                     </div>
 
                     <div className="mt-4 flex flex-col gap-2 rounded-xl border border-[#F4E6D8] bg-[#FDF7F0] p-3 text-[10.5px] leading-4 text-[#6F543F] sm:flex-row sm:items-center sm:justify-between">
@@ -573,24 +487,10 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B67932]"
                             />
                             <span>
-                                <span className="font-semibold">Saran AI:</span>{' '}
-                                {reviewActionSuggestion}
+                                <span className="font-semibold">Status balasan:</span>{' '}
+                                {reviewReplyStatus ?? 'Belum ada ulasan tersimpan.'}
                             </span>
                         </span>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setPlanned((current) => !current);
-                                notify(
-                                    planned
-                                        ? 'Rencana perbaikan dilepas.'
-                                        : 'Rencana perbaikan ditandai.',
-                                );
-                            }}
-                            className="shrink-0 rounded font-semibold text-[#8D4B00] hover:text-[#603200] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                        >
-                            {planned ? 'Rencana Ditandai' : 'Tandai Rencana'}
-                        </button>
                     </div>
                 </section>
             </div>
@@ -737,10 +637,7 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                 )}
 
                 {visibleReviews.map((review, index) => {
-                    const reply = replies[review.id];
-                    const isOpen =
-                        openReplyId === review.id ||
-                        editingReplyId === review.id;
+                    const reply = review.ownerReply;
                     const avatarTone = avatarTones[index % avatarTones.length];
 
                     return (
@@ -753,19 +650,18 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                 <span
                                     className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${avatarTone}`}
                                 >
-                                    {review.initials}
+                                    {review.name
+                                        .split(/\s+/)
+                                        .slice(0, 2)
+                                        .map((part) => part[0] ?? '')
+                                        .join('')
+                                        .toUpperCase()}
                                 </span>
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <h3 className="text-[13px] font-semibold text-[#231F2B]">
                                             {review.name}
                                         </h3>
-                                        <span className="rounded-full bg-[#FFF3E7] px-2 py-0.5 text-[9px] font-semibold text-[#8D4B00]">
-                                            {review.level}
-                                        </span>
-                                        <span className="text-[9.5px] text-[#6F6A78]">
-                                            • {review.reviewCount} Ulasan
-                                        </span>
                                     </div>
                                     <div className="mt-1 flex flex-wrap items-center gap-2">
                                         <Stars rating={review.rating} />
@@ -777,7 +673,7 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                         </span>
                                         {review.needsReply && !reply && (
                                             <span className="rounded-full bg-[#FDE8EC] px-2 py-0.5 text-[8.5px] font-semibold text-[#B4234A] sm:hidden">
-                                                {review.urgency}
+                                                Belum dibalas
                                             </span>
                                         )}
                                     </div>
@@ -796,7 +692,7 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
 
                                     {review.needsReply && !reply && (
                                         <span className="hidden rounded-full bg-[#FDE8EC] px-2 py-1 text-[9px] font-semibold text-[#B4234A] sm:inline-flex">
-                                            {review.urgency}
+                                            Belum dibalas
                                         </span>
                                     )}
 
@@ -830,42 +726,9 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                                 >
                                                     Salin tautan ulasan
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        markFollowUp(review)
-                                                    }
-                                                    className="block w-full rounded-lg px-2.5 py-2 text-left text-[10.5px] font-medium text-[#4A4552] transition hover:bg-[#F7F8FD]"
-                                                >
-                                                    Tandai tindak lanjut
-                                                </button>
                                             </div>
                                         )}
                                     </div>
-
-                                    <button
-                                        type="button"
-                                        aria-label={
-                                            bookmarks[review.id]
-                                                ? 'Hapus dari sorotan'
-                                                : 'Simpan ke sorotan'
-                                        }
-                                        aria-pressed={Boolean(bookmarks[review.id])}
-                                        onClick={() => handleBookmark(review)}
-                                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#6F6A78] transition hover:bg-[#F5F4F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                                    >
-                                        {bookmarks[review.id] ? (
-                                            <BookmarkCheck
-                                                aria-hidden="true"
-                                                className="h-4 w-4 text-[#8D4B00]"
-                                            />
-                                        ) : (
-                                            <Bookmark
-                                                aria-hidden="true"
-                                                className="h-4 w-4"
-                                            />
-                                        )}
-                                    </button>
                                 </div>
                             </div>
 
@@ -880,48 +743,19 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                             </p>
 
                             <div className="mt-3 flex flex-wrap gap-1.5">
-                                {review.tags.map((tag) => (
+                                {review.category && (
                                     <span
-                                        key={tag}
+                                        key={review.category}
                                         className="rounded-full bg-[#F4F3F8] px-2 py-1 text-[9px] font-medium text-[#55515E]"
                                     >
-                                        {tag}
-                                    </span>
-                                ))}
-                                {followUps[review.id] && (
-                                    <span className="rounded-full bg-[#FFF3E6] px-2 py-1 text-[9px] font-semibold text-[#8D4B00]">
-                                        Tindak lanjut
+                                        {review.category}
                                     </span>
                                 )}
                             </div>
 
-                            {review.hasPhoto && (
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                    <img
-                                        src={review.photo}
-                                        alt="Foto seduhan yang dibagikan pelanggan"
-                                        className="h-24 w-32 rounded-xl object-cover"
-                                    />
-                                    <div className="flex h-24 w-32 flex-col items-center justify-center rounded-xl border border-[#E7EAF3] bg-[#F8F9FE] text-center">
-                                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#6F6A78] shadow-sm">
-                                            <FileText
-                                                aria-hidden="true"
-                                                className="h-4 w-4"
-                                            />
-                                        </span>
-                                        <span className="mt-1.5 text-[9px] font-semibold text-[#55515E]">
-                                            Struk QRIS
-                                        </span>
-                                        <span className="text-[8px] text-[#6F6A78]">
-                                            Terverifikasi
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-
-                            {reply && editingReplyId !== review.id && (
+                            {reply ? (
                                 <div className="mt-3 rounded-xl border border-[#E4EAF8] bg-[#F4F7FF] p-3.5">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#5A3A25]">
                                             <CheckCircle2
                                                 aria-hidden="true"
@@ -932,87 +766,21 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                                 • {reply.time}
                                             </span>
                                         </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setEditingReplyId(review.id);
-                                                setReplyDrafts((drafts) => ({
-                                                    ...drafts,
-                                                    [review.id]: reply.text,
-                                                }));
-                                            }}
-                                            className="inline-flex items-center gap-1 rounded text-[10px] font-semibold text-[#6F6A78] transition hover:text-[#231F2B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                                        >
-                                            <Pencil
-                                                aria-hidden="true"
-                                                className="h-3 w-3"
-                                            />
-                                            Edit Tanggapan
-                                        </button>
                                     </div>
                                     <p className="mt-2 text-[10.5px] italic leading-4 text-[#55515E]">
                                         “{reply.text}”
                                     </p>
                                 </div>
-                            )}
-
-                            {editingReplyId === review.id && (
-                                <div className="mt-3 rounded-xl border border-[#E4EAF8] bg-[#F8FAFF] p-3.5">
+                            ) : (
+                                <div className="mt-3 rounded-xl border border-[#E4EAF8] bg-[#F4F7FF] p-3.5">
                                     <label
                                         className="text-[10px] font-semibold text-[#4A4552]"
-                                        htmlFor={`edit-reply-${review.id}`}
+                                        htmlFor={`reply-${review.id}`}
                                     >
-                                        Edit tanggapan resmi
+                                        Balas sebagai pemilik
                                     </label>
                                     <textarea
-                                        id={`edit-reply-${review.id}`}
-                                        rows={3}
-                                        value={replyDrafts[review.id]}
-                                        onChange={(event) =>
-                                            updateReplyDraft(
-                                                review.id,
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="mt-2 w-full rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] leading-4 text-[#3F3B47] focus:border-[#A88B70] focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
-                                    />
-                                    <div className="mt-2 flex justify-end gap-2">
-                                        <OwnerButton
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() =>
-                                                setEditingReplyId(null)
-                                            }
-                                        >
-                                            Batal
-                                        </OwnerButton>
-                                        <OwnerButton
-                                            size="sm"
-                                            variant="primary"
-                                            icon={Send}
-                                            onClick={() => submitReply(review)}
-                                        >
-                                            Simpan Balasan
-                                        </OwnerButton>
-                                    </div>
-                                </div>
-                            )}
-
-                            {!reply && review.needsReply && (
-                                <div className="mt-3 rounded-xl border border-[#E4EAF8] bg-[#F4F7FF] p-3.5">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#4A4C86]">
-                                            <Sparkles
-                                                aria-hidden="true"
-                                                className="h-3.5 w-3.5"
-                                            />
-                                            Template Rekomendasi AI (Ramah &amp; Solutif)
-                                        </span>
-                                        <span className="text-[9px] text-[#6F6A78]">
-                                            Pilih respon cepat sekali klik
-                                        </span>
-                                    </div>
-                                    <textarea
+                                        id={`reply-${review.id}`}
                                         rows={3}
                                         value={replyDrafts[review.id] ?? ''}
                                         onChange={(event) =>
@@ -1025,111 +793,30 @@ export default function ReviewsView({ branch, notify, onNavigate }) {
                                         className="mt-2 w-full rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] leading-4 text-[#3F3B47] focus:border-[#A88B70] focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
                                     />
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <OwnerButton
-                                            size="sm"
-                                            variant="primary"
-                                            icon={MessageSquareReply}
-                                            onClick={() => submitReply(review)}
-                                        >
-                                            Balas Ulasan Resmi
-                                        </OwnerButton>
-                                        <OwnerButton
-                                            size="sm"
-                                            variant="ghost"
-                                            icon={Pin}
-                                            onClick={() => handlePin(review)}
-                                        >
-                                            {pins[review.id]
-                                                ? 'Lepas Pin Sorotan'
-                                                : 'Pin ke Sorotan Evaluasi'}
-                                        </OwnerButton>
-                                        <span className="ml-auto inline-flex items-center gap-1 text-[9px] text-[#6F6A78]">
-                                            <Clock3
-                                                aria-hidden="true"
-                                                className="h-3 w-3"
-                                            />
-                                            Target respons{' '}
-                                            <span className="font-semibold text-[#3F3B47]">
-                                                &lt; 30 menit
-                                            </span>
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-
-                            {!reply && !review.needsReply && (
-                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFF4] pt-3">
-                                    <div className="flex flex-wrap items-center gap-3 text-[9.5px] text-[#6F6A78]">
-                                        <span className="inline-flex items-center gap-1">
+                                        <span className="inline-flex items-center gap-1 text-[9.5px] text-[#6F6A78]">
                                             <ThumbsUp
                                                 aria-hidden="true"
                                                 className="h-3 w-3"
                                             />
-                                            {review.helpful ?? 0} Pelanggan Terbantu
+                                            {review.helpful} membantu
                                         </span>
-                                        <span>
-                                            Dibagikan ke Komunitas Seduh
-                                        </span>
+                                        <OwnerButton
+                                            size="sm"
+                                            variant="primary"
+                                            icon={MessageSquareReply}
+                                            disabled={
+                                                processingReplyId === review.id ||
+                                                !replyDrafts[review.id]?.trim()
+                                            }
+                                            onClick={() => submitReply(review)}
+                                        >
+                                            {processingReplyId === review.id
+                                                ? 'Menyimpan...'
+                                                : 'Kirim Balasan'}
+                                        </OwnerButton>
                                     </div>
-                                    <OwnerButton
-                                        size="sm"
-                                        variant="secondary"
-                                        icon={Pencil}
-                                        onClick={() => {
-                                            setOpenReplyId(review.id);
-                                            setEditingReplyId(null);
-                                        }}
-                                    >
-                                        Tulis Balasan
-                                    </OwnerButton>
                                 </div>
                             )}
-
-                            {openReplyId === review.id &&
-                                !reply &&
-                                !review.needsReply && (
-                                    <div className="mt-3 rounded-xl border border-[#E4EAF8] bg-[#F8FAFF] p-3.5">
-                                        <label
-                                            className="text-[10px] font-semibold text-[#4A4552]"
-                                            htmlFor={`reply-${review.id}`}
-                                        >
-                                            Tanggapan resmi
-                                        </label>
-                                        <textarea
-                                            id={`reply-${review.id}`}
-                                            rows={3}
-                                            value={replyDrafts[review.id] ?? ''}
-                                            onChange={(event) =>
-                                                updateReplyDraft(
-                                                    review.id,
-                                                    event.target.value,
-                                                )
-                                            }
-                                            className="mt-2 w-full rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] leading-4 text-[#3F3B47] focus:border-[#A88B70] focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
-                                        />
-                                        <div className="mt-2 flex justify-end gap-2">
-                                            <OwnerButton
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() =>
-                                                    setOpenReplyId(null)
-                                                }
-                                            >
-                                                Batal
-                                            </OwnerButton>
-                                            <OwnerButton
-                                                size="sm"
-                                                variant="primary"
-                                                icon={Send}
-                                                onClick={() =>
-                                                    submitReply(review)
-                                                }
-                                            >
-                                                Kirim Balasan
-                                            </OwnerButton>
-                                        </div>
-                                    </div>
-                                )}
                         </article>
                     );
                 })}

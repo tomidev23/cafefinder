@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -55,7 +54,30 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard.role', ['role' => $user?->fresh()?->role ?? 'visitor'], absolute: false));
+        $role = (string) ($user?->fresh()?->role ?? 'visitor');
+        $fallback = route('dashboard.role', ['role' => $role], absolute: false);
+        $intended = $request->session()->pull('url.intended');
+
+        if ($intended && $this->isIntendedAllowedForRole($intended, $role)) {
+            return redirect($intended);
+        }
+
+        return redirect($fallback);
+    }
+
+    private function isIntendedAllowedForRole(string $url, string $role): bool
+    {
+        $path = parse_url($url, PHP_URL_PATH) ?: '';
+
+        if (str_starts_with($path, '/dashboard/')) {
+            return str_starts_with($path, "/dashboard/{$role}");
+        }
+
+        if ($path === '/pos') {
+            return in_array($role, ['owner', 'cashier'], true);
+        }
+
+        return true;
     }
 
     /**

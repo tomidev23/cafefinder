@@ -19,14 +19,13 @@ import {
     Bookmark
 } from 'lucide-react';
 
-import { promotedDeals as defaultPromotedDeals } from '@/data/cafes';
 import { useFrontendData } from '@/utils/frontendData';
 
 export default function PromotedView({ onOrderCafe, onReserveCafe }) {
     const frontendData = useFrontendData('cafes');
     const promotedDeals = (frontendData?.promotedDeals && Object.keys(frontendData.promotedDeals).length > 0 && frontendData.promotedDeals.heroDeal)
         ? frontendData.promotedDeals
-        : defaultPromotedDeals;
+        : null;
 
     const [activeFilter, setActiveFilter] = useState('all');
     const [claimedPromos, setClaimedPromos] = useState({});
@@ -44,7 +43,19 @@ export default function PromotedView({ onOrderCafe, onReserveCafe }) {
         { id: 'free', label: 'Gratis Cup & Reward Stamp' },
     ];
 
-    const merchantDeals = promotedDeals.merchantDeals;
+    if (!promotedDeals) {
+        return (
+            <div className="rounded-3xl border border-dashed border-[#DFD6CB] bg-white p-12 text-center">
+                <Tag className="mx-auto mb-3 h-8 w-8 text-stone-300" />
+                <h2 className="text-base font-bold text-stone-900">Belum ada promo aktif</h2>
+                <p className="mt-1 text-xs text-stone-500">
+                    Promo dan penawaran spesial yang dibuat oleh mitra owner kafe akan tampil di sini.
+                </p>
+            </div>
+        );
+    }
+
+    const merchantDeals = promotedDeals.merchantDeals ?? [];
     const heroDeal = promotedDeals.heroDeal;
     const flashDeal = promotedDeals.flashDeal;
 

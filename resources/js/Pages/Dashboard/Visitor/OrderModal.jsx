@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     X,
     Coffee,
@@ -14,76 +14,42 @@ import {
     ArrowLeft
 } from 'lucide-react';
 
-export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
-    if (!isOpen) return null;
+const fallbackTakeawayTables = [
+    { id: 'Takeaway', name: 'Takeaway / Bebas', seats: 'Fleksibel', tag: 'Tanpa Nomor Meja', isAvailable: true },
+];
 
-    const [selectedTable, setSelectedTable] = useState('4');
+export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
+    const availableTables = useMemo(
+        () => (Array.isArray(cafe?.tables) && cafe.tables.length > 0 ? cafe.tables : fallbackTakeawayTables),
+        [cafe?.tables],
+    );
+
+    const initialMenuItems = useMemo(
+        () => (Array.isArray(cafe?.menuItems) && cafe.menuItems.length > 0
+            ? cafe.menuItems.map((item, idx) => ({ ...item, qty: item.qty ?? (idx === 0 ? 1 : 0) }))
+            : []),
+        [cafe?.menuItems],
+    );
+
+    const firstAvailableTableId = useMemo(
+        () => availableTables.find((t) => t.isAvailable)?.id || availableTables[0]?.id || '1',
+        [availableTables],
+    );
+
+    const [selectedTable, setSelectedTable] = useState(firstAvailableTableId);
     const [step, setStep] = useState('select'); // 'select' | 'payment' | 'success'
     const [paymentMethod, setPaymentMethod] = useState('qris'); // 'qris' | 'points'
+    const [items, setItems] = useState(initialMenuItems);
 
-    const availableTables = [
-        { id: '1', name: 'Meja #1', seats: '2 Kursi', tag: 'Dekat Jendela', isAvailable: true },
-        { id: '2', name: 'Meja #2', seats: '4 Kursi', tag: 'Colokan WFC', isAvailable: true },
-        { id: '3', name: 'Meja #3', seats: '2 Kursi', tag: 'Tenang & Cozy', isAvailable: false },
-        { id: '4', name: 'Meja #4', seats: '4 Kursi', tag: 'Area Brew Bar', isAvailable: true },
-        { id: '5', name: 'Meja #5', seats: '6 Kursi', tag: 'Sofa Grup', isAvailable: true },
-        { id: '6', name: 'Meja #6', seats: '4 Kursi', tag: 'Outdoor Asri', isAvailable: true },
-    ];
+    useEffect(() => {
+        if (!isOpen) return;
+        setStep('select');
+        setPaymentMethod('qris');
+        setSelectedTable(firstAvailableTableId);
+        setItems(initialMenuItems);
+    }, [isOpen, cafe?.id, cafe?.slug, firstAvailableTableId, initialMenuItems]);
 
-    const defaultMenuItems = [
-        {
-            id: 'v60-gayo',
-            name: 'V60 Pour Over — Aceh Gayo Natural',
-            category: 'Manual Brew',
-            price: 45000,
-            description: 'Tasting: Citrus, Dark Plum, Brown Sugar. Body medium, aftertaste manis.',
-            tags: ['Single Origin', 'Light Roast'],
-            temp: 'Hot',
-            qty: 1,
-        },
-        {
-            id: 'v60-flores',
-            name: 'V60 Pour Over — Flores Bajawa Anaerobic',
-            category: 'Manual Brew',
-            price: 48000,
-            description: 'Notes: Strawberry, Winey, Cacao nibs. Rasa buah kompleks dan bersih.',
-            tags: ['Rare Beans', 'Medium-Light'],
-            temp: 'Hot',
-            qty: 0,
-        },
-        {
-            id: 'piccolo',
-            name: 'Piccolo Latte — Brazil Cerrado Blend',
-            category: 'Espresso & Milk',
-            price: 38000,
-            description: 'Rasio ristretto ganda dan susu velvety silky. Kuat dan seimbang.',
-            tags: ['Best Seller', 'Velvety'],
-            temp: 'Hot',
-            qty: 0,
-        },
-        {
-            id: 'iced-drip',
-            name: 'Japanese Iced Drip — Ethiopia Yirgacheffe',
-            category: 'Cold Coffee',
-            price: 48000,
-            description: 'Seduhan manual dingin dengan batu es murni. Floral jasmine & peach.',
-            tags: ['Floral', 'Refreshing'],
-            temp: 'Ice',
-            qty: 0,
-        },
-        {
-            id: 'pastry-croissant',
-            name: 'Artisanal Butter Croissant',
-            category: 'Pastry',
-            price: 28000,
-            description: 'Flaky pastry mentega Prancis, dipanggang segar setiap pagi.',
-            tags: ['Freshly Baked'],
-            temp: 'Warm',
-            qty: 0,
-        },
-    ];
-
-    const [items, setItems] = useState(defaultMenuItems);
+    if (!isOpen) return null;
 
     const updateQty = (id, delta) => {
         setItems(prev => prev.map(item => {
@@ -144,8 +110,11 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                             </span>
                         </div>
                         <h2 className="text-xl font-bold text-stone-900 mt-0.5">
-                            {cafe?.name || 'Tanamera Artisanal Roastery'}
+                            {cafe?.name || 'Kafe Pilihan'}
                         </h2>
+                        {cafe?.area && (
+                            <p className="text-xs text-stone-500 mt-0.5">{cafe.area}</p>
+                        )}
                     </div>
                     <button
                         onClick={onClose}
@@ -165,7 +134,9 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                                     <Users className="h-4 w-4 text-amber-900" />
                                     1. Pilih Nomor Meja di Lokasi
                                 </label>
-                                <span className="text-xs text-stone-500">Tersedia 5 meja</span>
+                                <span className="text-xs text-stone-500">
+                                    Tersedia {availableTables.filter((t) => t.isAvailable).length} meja
+                                </span>
                             </div>
 
                             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
@@ -212,7 +183,16 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                             </div>
 
                             <div className="space-y-3">
-                                {items.map(item => (
+                                {items.length === 0 ? (
+                                    <div className="rounded-2xl border border-dashed border-stone-200 bg-[#FAF8F5] p-6 text-center">
+                                        <Coffee className="mx-auto mb-2 h-6 w-6 text-stone-300" />
+                                        <p className="text-xs font-bold text-stone-800">Menu belum tersedia</p>
+                                        <p className="mt-1 text-[11px] text-stone-500">
+                                            Pemilik {cafe?.name || 'kafe ini'} belum menambahkan daftar menu ke database.
+                                        </p>
+                                    </div>
+                                ) : (
+                                items.map(item => (
                                     <div
                                         key={item.id}
                                         className={`rounded-2xl border p-3.5 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -274,7 +254,8 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                                             )}
                                         </div>
                                     </div>
-                                ))}
+                                ))
+                                )}
                             </div>
                         </div>
 
@@ -282,7 +263,9 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                         <div className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4 space-y-2">
                             <div className="flex justify-between text-xs text-stone-600">
                                 <span>Meja Terpilih</span>
-                                <span className="font-bold text-stone-900">Meja #{selectedTable} (Area Brew Bar)</span>
+                                <span className="font-bold text-stone-900">
+                                    Meja #{selectedTable} ({availableTables.find((t) => t.id === selectedTable)?.tag || 'Indoor'})
+                                </span>
                             </div>
                             <div className="flex justify-between text-xs text-stone-600">
                                 <span>Total Item ({selectedItems.reduce((a, b) => a + b.qty, 0)})</span>
@@ -320,7 +303,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                         <div>
                             <h3 className="text-base font-bold text-stone-900">Pilih Metode Pembayaran</h3>
                             <p className="text-xs text-stone-500 mt-0.5">
-                                Pembayaran lunas langsung mengirim pesanan ke POS barista Tanamera.
+                                Pembayaran lunas langsung mengirim pesanan ke POS barista {cafe?.name || 'kafe pilihan Anda'}.
                             </p>
                         </div>
 

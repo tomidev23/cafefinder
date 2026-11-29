@@ -38,10 +38,78 @@ class CafePageData
      */
     public function visitor(?User $user): array
     {
+        $menuByCafe = DB::table('menu_items')
+            ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
+            ->where('menu_items.in_stock', true)
+            ->orderByDesc('menu_items.barista_recommendation')
+            ->orderBy('menu_items.name')
+            ->select(
+                'menu_items.id',
+                'menu_items.cafe_id',
+                'menu_items.name',
+                'menu_items.description',
+                'menu_items.price',
+                'menu_items.serving_temperature',
+                'menu_items.barista_recommendation',
+                'menu_categories.name as category_name',
+            )
+            ->get()
+            ->groupBy('cafe_id');
+
+        $tablesByCafe = DB::table('cafe_tables')
+            ->join('table_zones', 'table_zones.id', '=', 'cafe_tables.zone_id')
+            ->orderBy('cafe_tables.id')
+            ->select(
+                'cafe_tables.id',
+                'cafe_tables.table_number',
+                'cafe_tables.capacity',
+                'cafe_tables.status',
+                'table_zones.cafe_id',
+                'table_zones.name as zone_name',
+            )
+            ->get()
+            ->groupBy('cafe_id');
+
         $cafes = Cafe::query()
             ->orderByDesc('rating')
             ->get()
-            ->map(fn (Cafe $cafe): array => $this->cafeCard($cafe))
+            ->map(function (Cafe $cafe) use ($menuByCafe, $tablesByCafe): array {
+                $card = $this->cafeCard($cafe);
+                $menuItems = ($menuByCafe->get($cafe->id) ?? collect())
+                    ->values()
+                    ->map(fn (object $item, int $index): array => [
+                        'id' => (string) $item->id,
+                        'name' => $item->name,
+                        'category' => $item->category_name ?? 'Signature',
+                        'price' => (float) $item->price,
+                        'description' => $item->description ?: 'Racikan spesial dari barista '.$cafe->name.'.',
+                        'tags' => array_values(array_filter([
+                            $item->barista_recommendation ? 'Best Seller' : null,
+                            $item->category_name,
+                        ])),
+                        'temp' => ucfirst((string) ($item->serving_temperature ?? 'Hot')),
+                        'qty' => $index === 0 ? 1 : 0,
+                    ])
+                    ->all();
+
+                $tables = ($tablesByCafe->get($cafe->id) ?? collect())
+                    ->values()
+                    ->map(fn (object $table): array => [
+                        'id' => (string) $table->table_number,
+                        'name' => 'Meja #'.$table->table_number,
+                        'seats' => $table->capacity.' Kursi',
+                        'tag' => $table->zone_name ?? 'Indoor',
+                        'isAvailable' => $table->status !== 'occupied',
+                    ])
+                    ->all();
+
+                return [
+                    ...$card,
+                    'canOrderNow' => (bool) ($cafe->is_open ?? true),
+                    'menuItems' => $menuItems,
+                    'tables' => $tables,
+                ];
+            })
             ->values()
             ->all();
 
@@ -49,30 +117,108 @@ class CafePageData
             ? DB::table('orders')->where('user_id', $user->id)->latest('ordered_at')->get()
             : collect();
 
+        $stamps = $user
+            ? DB::table('loyalty_stamps')
+                ->where('user_id', $user->id)
+                ->get()
+                ->map(fn (object $stamp): array => [
+                    ...((array) $stamp),
+                    'stamped' => true,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         $latestReview = $user
-            ? DB::table('reviews')->where('user_id', $user->id)->latest()->first()
+            ? DB::table('reviews')
+                ->join('cafes', 'cafes.id', '=', 'reviews.cafe_id')
+                ->where('reviews.user_id', $user->id)
+                ->latest('reviews.published_at')
+                ->select(
+                    'reviews.id',
+                    'reviews.cafe_id',
+                    'reviews.rating',
+                    'reviews.category',
+                    'reviews.content',
+                    'reviews.verified',
+                    'reviews.helpful_count',
+                    'reviews.published_at',
+                    'cafes.name as cafe_name',
+                    'cafes.area as cafe_area',
+                    'cafes.image as cafe_image',
+                )
+                ->first()
             : null;
+        $reviewComments = $latestReview
+            ? DB::table('review_replies')
+                ->leftJoin('users', 'users.id', '=', 'review_replies.user_id')
+                ->where('review_replies.review_id', $latestReview->id)
+                ->orderBy('review_replies.replied_at')
+                ->select(
+                    'review_replies.id',
+                    'review_replies.content',
+                    'review_replies.replied_at',
+                    'users.name as author_name',
+                )
+                ->get()
+                ->map(fn (object $comment): array => [
+                    'id' => $comment->id,
+                    'authorName' => $comment->author_name ?? 'Pengunjung',
+                    'content' => $comment->content,
+                    'createdAt' => $comment->replied_at,
+                ])
+                ->values()
+                ->all()
+            : [];
+        $hasVotedHelpful = $latestReview && $user
+            ? DB::table('review_votes')
+                ->where('review_id', $latestReview->id)
+                ->where('user_id', $user->id)
+                ->where('helpful', true)
+                ->exists()
+            : false;
+
+        $promotions = DB::table('promotions')
+            ->join('cafes', 'cafes.id', '=', 'promotions.cafe_id')
+            ->where('promotions.is_active', true)
+            ->select('promotions.*', 'cafes.name as cafe_name', 'cafes.slug as cafe_slug', 'cafes.area as cafe_area')
+            ->latest('promotions.starts_at')
+            ->get()
+            ->map(fn (object $promo): array => (array) $promo)
+            ->values()
+            ->all();
 
         return [
             'cafes' => $cafes,
             'visitorCafes' => $cafes,
-            'visitorStamps' => $user
-                ? DB::table('loyalty_stamps')
-                    ->where('user_id', $user->id)
-                    ->get()
-                    ->map(fn (object $stamp): array => [
-                        ...((array) $stamp),
-                        'stamped' => true,
-                    ])
-                    ->values()
-                    ->all()
-                : [],
+            'visitorStamps' => $stamps,
+            'visitorStats' => [
+                'stampsCount' => count($stamps),
+                'pointsBalance' => 0,
+                'visitedCafesCount' => $orders->pluck('cafe_id')->unique()->count(),
+                'ordersCount' => $orders->count(),
+            ],
             'orders' => $orders->map(fn (object $order): array => (array) $order)->values()->all(),
             'defaultLiveOrder' => $orders->first()
                 ? (array) $orders->first()
                 : null,
-            'latestVerifiedReview' => $latestReview ? (array) $latestReview : null,
-            'promotedDeals' => [],
+            'latestVerifiedReview' => $latestReview ? [
+                'id' => $latestReview->id,
+                'cafeId' => $latestReview->cafe_id,
+                'cafeName' => $latestReview->cafe_name,
+                'cafeArea' => $latestReview->cafe_area,
+                'cafeImage' => $latestReview->cafe_image,
+                'rating' => (int) $latestReview->rating,
+                'category' => $latestReview->category,
+                'content' => $latestReview->content,
+                'verified' => (bool) $latestReview->verified,
+                'helpfulCount' => (int) $latestReview->helpful_count,
+                'hasVotedHelpful' => $hasVotedHelpful,
+                'publishedAt' => $latestReview->published_at,
+                'commentsCount' => count($reviewComments),
+                'comments' => $reviewComments,
+            ] : null,
+            'promotedDeals' => $promotions,
             'ranking' => $cafes,
             'podium' => array_slice($cafes, 0, 3),
             'areas' => collect($cafes)->pluck('area')->filter()->unique()->values()->all(),
@@ -86,6 +232,7 @@ class CafePageData
     {
         $cafe = $this->cafeForUser($user);
         $cafeId = $cafe?->id;
+        $storeCode = $cafe?->store_code ?? $user?->store_code;
         $menuItems = $cafeId
             ? DB::table('menu_items')
                 ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
@@ -112,15 +259,253 @@ class CafePageData
                 ->select('reviews.*', 'users.name as reviewer_name')
                 ->get()
             : collect();
+        $ownerReplies = $cafeId && $storeCode
+            ? DB::table('review_replies')
+                ->join('reviews', 'reviews.id', '=', 'review_replies.review_id')
+                ->join('users', 'users.id', '=', 'review_replies.user_id')
+                ->where('reviews.cafe_id', $cafeId)
+                ->where('users.role', 'owner')
+                ->where('users.store_code', $storeCode)
+                ->orderBy('review_replies.replied_at')
+                ->select(
+                    'review_replies.id',
+                    'review_replies.review_id',
+                    'review_replies.content',
+                    'review_replies.replied_at',
+                    'users.name as author_name',
+                )
+                ->get()
+                ->groupBy('review_id')
+            : collect();
         $orders = $cafeId
             ? DB::table('orders')->where('cafe_id', $cafeId)->latest('ordered_at')->get()
             : collect();
-        $footTraffic = array_fill(0, 12, 0);
+        $completedOrders = $orders->where('status', 'completed');
+        $customerOrders = $completedOrders
+            ->filter(fn (object $order): bool => $order->user_id !== null)
+            ->groupBy('user_id');
+        $repeatCustomers = $customerOrders->filter(
+            fn (Collection $customerOrderGroup): bool => $customerOrderGroup->count() > 1,
+        )->count();
+        $repeatRate = $customerOrders->isEmpty()
+            ? 0
+            : (int) round(($repeatCustomers / $customerOrders->count()) * 100);
+        $hourlyOrderCounts = array_fill(0, 12, 0);
+        $hourlyRevenue = array_fill(0, 12, 0);
 
-        foreach ($orders as $order) {
+        foreach ($completedOrders as $order) {
             $hour = (int) date('G', strtotime($order->ordered_at));
-            $footTraffic[min(11, max(0, $hour - 7))]++;
+
+            if ($hour >= 7 && $hour <= 18) {
+                $hourlyIndex = $hour - 7;
+                $hourlyOrderCounts[$hourlyIndex]++;
+                $hourlyRevenue[$hourlyIndex] += (float) $order->total_amount;
+            }
         }
+
+        $topMenuItems = $cafeId
+            ? DB::table('order_items')
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
+                ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
+                ->where('orders.cafe_id', $cafeId)
+                ->where('orders.status', 'completed')
+                ->select(
+                    'menu_items.id',
+                    'menu_items.name',
+                    'menu_items.in_stock',
+                    'menu_categories.name as category_name',
+                    DB::raw('SUM(order_items.quantity) as units'),
+                    DB::raw('SUM(order_items.total_price) as revenue'),
+                )
+                ->groupBy('menu_items.id', 'menu_items.name', 'menu_items.in_stock', 'menu_categories.name')
+                ->orderByDesc('revenue')
+                ->orderBy('menu_items.name')
+                ->get()
+                ->values()
+                ->map(fn (object $item, int $index): array => [
+                    'id' => $item->id,
+                    'name' => $item->name,
+                    'rank' => $index + 1,
+                    'rankTone' => $index === 0 ? 'peach' : 'blue',
+                    'category' => $item->category_name ?? 'Menu',
+                    'revenue' => (float) $item->revenue,
+                    'units' => (int) $item->units,
+                    'stock' => [
+                        'tone' => $item->in_stock ? 'healthy' : 'low',
+                        'label' => $item->in_stock ? 'Tersedia' : 'Habis',
+                        'detail' => null,
+                    ],
+                ])
+            : collect();
+        $settlements = $cafeId
+            ? DB::table('payments')
+                ->join('orders', 'orders.id', '=', 'payments.order_id')
+                ->where('orders.cafe_id', $cafeId)
+                ->where('orders.status', 'completed')
+                ->where('payments.status', 'paid')
+                ->select('payments.method', DB::raw('SUM(payments.amount) as amount'))
+                ->groupBy('payments.method')
+                ->orderByDesc('amount')
+                ->get()
+            : collect();
+        $settlementTotal = (float) $settlements->sum('amount');
+        $settlements = $settlements
+            ->map(fn (object $payment): array => [
+                'label' => str($payment->method)->replace('_', ' ')->title()->toString(),
+                'amount' => (float) $payment->amount,
+                'share' => $settlementTotal > 0
+                    ? (int) round(((float) $payment->amount / $settlementTotal) * 100)
+                    : 0,
+            ])
+            ->values()
+            ->all();
+        $cashierUsers = $storeCode
+            ? User::query()
+                ->where('role', 'cashier')
+                ->where('store_code', $storeCode)
+                ->orderBy('staff_code')
+                ->get()
+            : collect();
+        $openSessions = $cafeId
+            ? DB::table('pos_sessions')
+                ->where('cafe_id', $cafeId)
+                ->where('status', 'open')
+                ->get()
+                ->keyBy('cashier_id')
+            : collect();
+        $workShifts = $cafeId
+            ? DB::table('work_shifts')
+                ->where('cafe_id', $cafeId)
+                ->orderBy('starts_at')
+                ->pluck('name')
+                ->filter()
+                ->values()
+                ->all()
+            : [];
+        $scheduleShifts = $cafeId
+            ? DB::table('work_shifts')
+                ->leftJoin('shift_assignments', 'shift_assignments.shift_id', '=', 'work_shifts.id')
+                ->leftJoin('users', 'users.id', '=', 'shift_assignments.user_id')
+                ->where('work_shifts.cafe_id', $cafeId)
+                ->whereBetween('work_shifts.starts_at', [now()->startOfWeek(), now()->endOfWeek()])
+                ->orderBy('work_shifts.starts_at')
+                ->select(
+                    'work_shifts.id',
+                    'work_shifts.name',
+                    'work_shifts.starts_at',
+                    'work_shifts.ends_at',
+                    'work_shifts.status as shift_status',
+                    'shift_assignments.position',
+                    'shift_assignments.attendance_status',
+                    'shift_assignments.check_in',
+                    'shift_assignments.check_out',
+                    'users.id as staff_id',
+                    'users.name as staff_name',
+                    'users.staff_code',
+                )
+                ->get()
+                ->groupBy('id')
+                ->map(function (Collection $shiftAssignments): array {
+                    $shift = $shiftAssignments->first();
+
+                    return [
+                        'id' => $shift->id,
+                        'name' => $shift->name,
+                        'startsAt' => $shift->starts_at,
+                        'endsAt' => $shift->ends_at,
+                        'status' => $shift->shift_status,
+                        'staff' => $shiftAssignments
+                            ->filter(fn (object $assignment): bool => $assignment->staff_id !== null)
+                            ->map(fn (object $assignment): array => [
+                                'id' => $assignment->staff_id,
+                                'name' => $assignment->staff_name,
+                                'staffCode' => $assignment->staff_code,
+                                'position' => $assignment->position,
+                                'attendanceStatus' => $assignment->attendance_status,
+                                'checkIn' => $assignment->check_in,
+                                'checkOut' => $assignment->check_out,
+                            ])
+                            ->values()
+                            ->all(),
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+        $cashierShiftOptions = collect($workShifts)
+            ->merge($cashierUsers->pluck('shift'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $cashierStatusMap = $cashierUsers
+            ->mapWithKeys(function (User $cashier) use ($openSessions): array {
+                $session = $openSessions->get($cashier->id);
+
+                return [
+                    $cashier->staff_code => [
+                        'status' => $session ? 'Bertugas di POS' : 'Tidak ada sesi POS',
+                        'detail' => $session
+                            ? "Terminal {$session->terminal}"
+                            : ($cashier->shift ?: 'Belum ada jadwal shift'),
+                        'tone' => $session ? 'emerald' : 'stone',
+                        'onDuty' => (bool) $session,
+                        'terminal' => $session?->terminal,
+                        'hasPin' => $cashier->cashier_pin !== null,
+                    ],
+                ];
+            })
+            ->all();
+        $occupiedTables = $tables->where('status', 'occupied');
+        $totalRevenue = (float) $completedOrders->sum('total_amount');
+        $reviewCount = $reviews->count();
+        $positiveReviews = $reviews->filter(
+            fn (object $review): bool => (int) $review->rating >= 4,
+        )->count();
+        $averageRating = $reviewCount > 0
+            ? round((float) $reviews->avg('rating'), 1)
+            : null;
+        $verifiedReviewCount = $reviews->where('verified', true)->count();
+        $ownerResponseCount = $ownerReplies->count();
+        $unansweredReviewCount = max(0, $reviewCount - $ownerResponseCount);
+        $positiveReviewRate = $reviewCount > 0
+            ? (int) round(($positiveReviews / $reviewCount) * 100)
+            : null;
+        $ownerResponseRate = $reviewCount > 0
+            ? (int) round(($ownerResponseCount / $reviewCount) * 100)
+            : null;
+        $verifiedReviewRate = $reviewCount > 0
+            ? (int) round(($verifiedReviewCount / $reviewCount) * 100)
+            : null;
+        $ratingDistribution = collect([5, 4, 3, 2, 1])
+            ->map(function (int $rating) use ($reviews, $reviewCount): array {
+                $count = $reviews->where('rating', $rating)->count();
+
+                return [
+                    'stars' => $rating,
+                    'count' => $count,
+                    'percent' => $reviewCount > 0
+                        ? round(($count / $reviewCount) * 100, 1)
+                        : 0,
+                ];
+            })
+            ->all();
+        $reviewCategories = $reviews->pluck('category')->filter()->unique()->values();
+        $reviewCategoryStats = $reviews
+            ->filter(fn (object $review): bool => (bool) $review->category)
+            ->groupBy('category')
+            ->map(fn (Collection $categoryReviews, string $category): array => [
+                'id' => str($category)->slug()->toString(),
+                'label' => $category,
+                'count' => $categoryReviews->count(),
+                'tone' => 'blue',
+            ])
+            ->values()
+            ->all();
+        $reviewReplyStatus = $unansweredReviewCount > 0
+            ? "{$unansweredReviewCount} ulasan belum mendapat balasan pemilik."
+            : ($reviewCount > 0 ? 'Semua ulasan telah mendapat balasan pemilik.' : null);
 
         $branch = $cafe ? [
             'id' => $cafe->slug,
@@ -128,65 +513,126 @@ class CafePageData
             'label' => $cafe->name,
             'storeName' => $cafe->name,
             'area' => $cafe->area,
-            'seatsOccupied' => $tables->where('status', 'occupied')->count(),
-            'seatsTotal' => max($tables->count(), 1),
-            'revenue' => (float) $orders->where('status', 'completed')->sum('total_amount'),
-            'orders' => $orders->count(),
-            'repeatRate' => 0,
-            'settlements' => [],
+            'seatsOccupied' => $occupiedTables->count(),
+            'seatsTotal' => $tables->count(),
+            'tablesOccupied' => $occupiedTables->count(),
+            'tablesTotal' => $tables->count(),
+            'revenue' => $totalRevenue,
+            'orders' => $completedOrders->count(),
+            'averageTicket' => $completedOrders->isEmpty()
+                ? 0
+                : $totalRevenue / $completedOrders->count(),
+            'reviewCount' => $reviewCount,
+            'averageRating' => $averageRating,
+            'positiveReviews' => $positiveReviews,
+            'repeatRate' => $repeatRate,
+            'repeatCustomers' => $repeatCustomers,
+            'customerCount' => $customerOrders->count(),
+            'settlements' => $settlements,
             'heatmap' => [],
             'chart' => [
-                'foot' => $footTraffic,
-                'espresso' => $footTraffic,
+                'orders' => $hourlyOrderCounts,
+                'revenue' => $hourlyRevenue,
             ],
         ] : [
             'id' => 'default',
             'name' => 'Belum ada kafe',
             'seatsOccupied' => 0,
-            'seatsTotal' => 1,
+            'seatsTotal' => 0,
+            'tablesOccupied' => 0,
+            'tablesTotal' => 0,
             'revenue' => 0,
             'orders' => 0,
-            'chart' => ['foot' => [], 'espresso' => []],
+            'averageTicket' => 0,
+            'reviewCount' => 0,
+            'averageRating' => null,
+            'positiveReviews' => 0,
+            'repeatRate' => 0,
+            'repeatCustomers' => 0,
+            'customerCount' => 0,
+            'chart' => ['orders' => [], 'revenue' => []],
             'settlements' => [],
             'heatmap' => [],
         ];
 
         return [
+            'cafeProfile' => $cafe ? $this->cafeCard($cafe) : null,
+            'tablesList' => $tables->map(fn (object $table): array => (array) $table)->values()->all(),
             'branches' => [$branch['id'] => $branch],
             'defaultCustomRange' => ['start' => now()->startOfMonth()->toDateString(), 'end' => now()->toDateString()],
-            'hourLabels' => [],
+            'hourLabels' => array_map(
+                fn (int $hour): string => sprintf('%02d:00', $hour),
+                range(7, 18),
+            ),
             'liveOrderColumns' => [],
             'liveOrders' => $orders->map(fn (object $order): array => (array) $order)->values()->all(),
-            'menuItems' => $menuItems->values()->map(function (object $item, int $index): array {
+            'menuItems' => $menuItems->values()->map(function (object $item): array {
                 return [
                     ...((array) $item),
-                    'rank' => $index + 1,
-                    'rankTone' => $index === 0 ? 'peach' : 'blue',
                     'category' => $item->category_name ?? 'Menu',
-                    'revenue' => (float) $item->price,
-                    'units' => 0,
-                    'stock' => [
-                        'tone' => $item->in_stock ? 'healthy' : 'low',
-                        'label' => $item->in_stock ? 'In stock' : 'Out of stock',
-                        'detail' => null,
-                    ],
                 ];
             })->all(),
+            'topMenuItems' => $topMenuItems->all(),
             'rosterSuggestions' => [],
             'dashboardTargets' => [],
             'branchOptions' => [$branch],
-            'rangeOptions' => [],
+            'rangeOptions' => [['id' => 'all', 'label' => 'Semua Data']],
             'sparklineBars' => [],
-            'cashierKpis' => [],
+            'cashierKpis' => [
+                'totalCashiers' => $cashierUsers->count(),
+                'activeSessions' => $openSessions->count(),
+                'orders' => $orders->count(),
+                'cashiersWithPin' => $cashierUsers
+                    ->filter(fn (User $cashier): bool => $cashier->cashier_pin !== null)
+                    ->count(),
+            ],
             'cashierLogEntries' => [],
-            'cashierPrivileges' => [],
-            'cashierShiftOptions' => [],
-            'cashierStatusMap' => [],
-            'defaultCashierPrivileges' => [],
+            'cashierPrivileges' => [
+                [
+                    'id' => 'transactions',
+                    'title' => 'Transaksi & Pembayaran POS',
+                    'description' => 'Membuat pesanan baru dan memproses pembayaran QRIS, tunai, atau kartu.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => 'receipt',
+                    'title' => 'Cetak & Kirim Struk',
+                    'description' => 'Mencetak ulang struk thermal atau mengirim bukti bayar digital.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => 'discounts',
+                    'title' => 'Terapkan Diskon & Promo',
+                    'description' => 'Memberikan potongan harga atau menukarkan voucher promo pelanggan.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => 'cash_drawer',
+                    'title' => 'Buka Laci Kas',
+                    'description' => 'Mengakses laci uang tunai saat tutup shift atau serah terima kas.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => 'reports',
+                    'title' => 'Lihat Ringkasan Shift',
+                    'description' => 'Membaca laporan omzet harian dan ringkasan pembayaran shift.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => 'void',
+                    'title' => 'Void & Pembatalan Order',
+                    'description' => 'Membatalkan transaksi yang sudah masuk setelah konfirmasi pelanggan.',
+                    'supervisorOnly' => true,
+                ],
+            ],
+            'cashierShiftOptions' => $cashierShiftOptions,
+            'cashierStatusMap' => $cashierStatusMap,
+            'defaultCashierPrivileges' => ['transactions', 'receipt', 'discounts'],
             'baristaOfMonth' => null,
             'performanceStaff' => [],
             'rosterStaff' => [],
             'scheduleDays' => [],
+            'scheduleShifts' => $scheduleShifts,
             'scheduleKpis' => [],
             'connectedDevices' => $this->records($cafeId, 'devices'),
             'hardwareDevices' => $this->records($cafeId, 'devices'),
@@ -231,23 +677,51 @@ class CafePageData
                 'name' => $name,
                 'tables' => $zone->map(fn (object $table): array => (array) $table)->values()->all(),
             ])->values()->all(),
-            'categoryOptions' => [],
-            'ratingDistribution' => [],
-            'reviewActionSuggestion' => null,
-            'reviewKeywords' => [],
-            'reviewMetrics' => ['total' => $reviews->count()],
-            'reviews' => $reviews->map(function (object $review): array {
+            'categoryOptions' => [
+                'Semua Kategori Ulasan',
+                ...$reviewCategories->all(),
+            ],
+            'ratingDistribution' => $ratingDistribution,
+            'reviewReplyStatus' => $reviewReplyStatus,
+            'reviewCategoryStats' => $reviewCategoryStats,
+            'reviewMetrics' => [
+                'totalReviews' => $reviewCount,
+                'averageRating' => $averageRating ?? '—',
+                'positiveRate' => $positiveReviewRate === null ? '—' : "{$positiveReviewRate}%",
+                'positiveReviews' => $positiveReviews,
+                'responseRate' => $ownerResponseRate === null ? '—' : "{$ownerResponseRate}%",
+                'verifiedCount' => $verifiedReviewCount,
+                'verifiedRate' => $verifiedReviewRate === null ? '—' : "{$verifiedReviewRate}%",
+            ],
+            'reviews' => $reviews->map(function (object $review) use ($ownerReplies): array {
+                $reply = ($ownerReplies->get($review->id) ?? collect())->last();
+
                 return [
                     ...((array) $review),
                     'name' => $review->reviewer_name ?? 'Pelanggan CafeFinder',
                     'text' => $review->content,
                     'helpful' => $review->helpful_count,
                     'daysAgo' => now()->diffInDays($review->created_at),
-                    'tags' => [],
+                    'date' => date('d M Y', strtotime($review->published_at)),
+                    'category' => $review->category,
+                    'rating' => (int) $review->rating,
+                    'verified' => (bool) $review->verified,
+                    'needsReply' => $reply === null,
+                    'verifiedLabel' => $review->verified ? 'Terverifikasi pesanan' : null,
+                    'ownerReply' => $reply ? [
+                        'id' => $reply->id,
+                        'author' => $reply->author_name,
+                        'text' => $reply->content,
+                        'time' => date('d M Y H:i', strtotime($reply->replied_at)),
+                    ] : null,
                 ];
             })->values()->all(),
-            'sortOptions' => [],
-            'statusOptions' => [],
+            'sortOptions' => [
+                ['id' => 'relevance', 'label' => 'Terbaru'],
+                ['id' => 'highest', 'label' => 'Rating tertinggi'],
+                ['id' => 'lowest', 'label' => 'Rating terendah'],
+            ],
+            'statusOptions' => ['Semua Status', 'Belum Dibalas', 'Sudah Dibalas'],
             'menuCategories' => $categories->map(fn (object $category): array => (array) $category)->values()->all(),
             'initialMenuDraft' => [
                 'name' => '',
@@ -355,6 +829,7 @@ class CafePageData
             'lng' => $cafe->lng,
             'maps_url' => $cafe->maps_url,
             'is_open' => $cafe->is_open,
+            'note' => $cafe->note,
             'coworking' => $cafe->coworking,
             'long_table' => $cafe->long_table,
             'smoking' => $cafe->smoking,

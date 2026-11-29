@@ -1,5 +1,5 @@
-import { CheckCircle2, Info, TrendingUp } from 'lucide-react';
-import { formatSettlementAmount } from '@/utils/frontendData';
+import { Info } from 'lucide-react';
+import { formatRupiah } from '@/utils/frontendData';
 
 function LoyaltyRing({ value }) {
     const radius = 29;
@@ -42,6 +42,8 @@ function LoyaltyRing({ value }) {
 }
 
 export default function RetentionCard({ branch, revenue }) {
+    const hasCustomerData = branch.customerCount > 0;
+
     return (
         <section
             id="retention-settlements"
@@ -62,7 +64,7 @@ export default function RetentionCard({ branch, revenue }) {
                     </p>
                 </div>
                 <span
-                    title="Repeat rate counts guests with two or more visits in the selected period."
+                    title="Repeat rate counts identified customers with at least two completed orders."
                     className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#6F6A78]"
                 >
                     <Info aria-hidden="true" className="h-4 w-4" />
@@ -76,25 +78,18 @@ export default function RetentionCard({ branch, revenue }) {
                             Repeat Customer Rate
                         </p>
                         <p className="mt-1 text-[30px] font-bold leading-none tracking-[-0.04em] text-[#6F3A0E]">
-                            {branch.repeatRate}%
+                            {hasCustomerData ? `${branch.repeatRate}%` : '—'}
                         </p>
-                        <p className="mt-2 flex items-start gap-1 text-[10.5px] font-semibold text-[#0D7A5F]">
-                            <TrendingUp
-                                aria-hidden="true"
-                                className="mt-0.5 h-3 w-3 shrink-0"
-                            />
-                            <span>
-                                {branch.repeatDelta}
-                                <span className="block font-medium leading-4 text-[#5F5B68]">
-                                    loyalty
-                                    <br />
-                                    retention
-                                </span>
-                            </span>
+                        <p className="mt-2 text-[10.5px] leading-4 text-[#5F5B68]">
+                            {hasCustomerData
+                                ? `${branch.repeatCustomers} dari ${branch.customerCount} pelanggan dengan akun`
+                                : 'Belum ada data pesanan pelanggan'}
                         </p>
                     </div>
 
-                    <LoyaltyRing value={branch.repeatRate} />
+                    {hasCustomerData && (
+                        <LoyaltyRing value={branch.repeatRate} />
+                    )}
                 </div>
             </div>
 
@@ -103,7 +98,7 @@ export default function RetentionCard({ branch, revenue }) {
             </p>
 
             <div className="mt-3 space-y-3">
-                {branch.settlements.map((method) => (
+                {branch.settlements.length > 0 ? branch.settlements.map((method) => (
                     <div key={method.label}>
                         <div className="flex items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-[#55515E]">
@@ -113,7 +108,7 @@ export default function RetentionCard({ branch, revenue }) {
                             <span className="shrink-0 text-[11px] font-bold text-[#3F3B47]">
                                 {method.share}%{' '}
                                 <span className="font-medium text-[#77727F]">
-                                    ({formatSettlementAmount(revenue, method.share)})
+                                    ({formatRupiah(method.amount)})
                                 </span>
                             </span>
                         </div>
@@ -124,18 +119,16 @@ export default function RetentionCard({ branch, revenue }) {
                             />
                         </div>
                     </div>
-                ))}
+                )) : (
+                    <p className="rounded-lg bg-[#F7F7FA] px-3 py-2.5 text-[11px] text-[#77727F]">
+                        Belum ada pembayaran selesai yang tercatat.
+                    </p>
+                )}
             </div>
 
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFF4] pt-3.5 text-[10.5px]">
-                <span className="text-[#77727F]">
-                    Payout Cycle: {branch.payoutCycle}
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold text-[#0D7A5F]">
-                    <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    {branch.payoutStatus}
-                </span>
-            </div>
+            <p className="mt-auto border-t border-[#F0EFF4] pt-3.5 text-[10.5px] text-[#77727F]">
+                Pendapatan dari pesanan selesai: {formatRupiah(revenue)}
+            </p>
         </section>
     );
 }
