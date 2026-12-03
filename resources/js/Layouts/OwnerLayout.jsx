@@ -10,11 +10,8 @@ import {
 } from '@headlessui/react';
 import { Link, usePage } from '@inertiajs/react';
 import {
-    AlertTriangle,
     Bell,
-    CheckCircle2,
     ExternalLink,
-    FileText,
     LogOut,
     Menu as MenuIcon,
     Monitor,
@@ -208,36 +205,6 @@ function DashboardSearch({
     );
 }
 
-const notifications = [
-    {
-        id: 'stock',
-        icon: AlertTriangle,
-        tone: 'bg-[#FFF0E7] text-[#8D4B00]',
-        title: 'Truffle Croissant is low',
-        body: '12 portions left · below the 15 unit alert threshold.',
-        target: 'top-selling-items',
-        time: '8 min ago',
-    },
-    {
-        id: 'payout',
-        icon: CheckCircle2,
-        tone: 'bg-[#E8FBF2] text-[#0D7A5F]',
-        title: 'Payout settled',
-        body: 'Rp 18.7M from today’s QRIS and e-wallet settlements.',
-        target: 'retention-settlements',
-        time: '24 min ago',
-    },
-    {
-        id: 'report',
-        icon: FileText,
-        tone: 'bg-[#EEF2FF] text-[#4A4C86]',
-        title: 'BI report ready',
-        body: 'The weekly cohort and throughput report is ready to review.',
-        target: 'business-intelligence',
-        time: '1 hr ago',
-    },
-];
-
 function OwnerFooter() {
     return (
         <footer className="border-t border-[#D8DEEF] bg-[#EFF3FF] dark:border-stone-800 dark:bg-stone-900">
@@ -301,12 +268,11 @@ function OwnerFooter() {
 }
 
 export default function OwnerLayout({ children }) {
-    const { dashboardTargets = [] } = useFrontendData('ownerDashboard');
+    const { dashboardTargets = [], cafeProfile = null } = useFrontendData('ownerDashboard');
 
     const { auth } = usePage().props;
     const user = auth?.user;
     const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
-    const [unreadCount, setUnreadCount] = useState(notifications.length);
 
     useEffect(() => {
         if (!mobileNavigationOpen) {
@@ -353,11 +319,14 @@ export default function OwnerLayout({ children }) {
                         </div>
                     </Link>
 
-                    {/* Store / Branch context badge */}
                     <div className="hidden items-center gap-2 rounded-lg border border-[#E7E8F0] bg-[#F9FAFC] px-2.5 py-1.5 md:flex">
                         <Store className="h-3.5 w-3.5 text-[#8D4B00]" />
                         <span className="text-[12px] font-medium text-[#373240]">
-                            Artisan Roastery <span className="text-[#A29DAE]">·</span> <span className="text-[#6F6A78]">Senopati Flagship</span>
+                            {cafeProfile?.name || 'Profil kafe belum diatur'}
+                            <span className="text-[#A29DAE]"> · </span>
+                            <span className="text-[#6F6A78]">
+                                {cafeProfile?.area || 'Area belum diatur'}
+                            </span>
                         </span>
                     </div>
 
@@ -394,85 +363,20 @@ export default function OwnerLayout({ children }) {
 
                         <Popover className="relative shrink-0">
                             <PopoverButton
-                                aria-label="Notifications"
+                                aria-label="Notifikasi"
                                 className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E8E9F1] bg-white text-[#4B4653] transition hover:bg-[#F7F8FD] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                             >
                                 <Bell aria-hidden="true" className="h-4 w-4" />
-                                {unreadCount > 0 && (
-                                    <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#B45309] ring-2 ring-white" />
-                                )}
                             </PopoverButton>
                             <PopoverPanel className="absolute right-0 z-50 mt-2 w-[320px] overflow-hidden rounded-2xl border border-[#E7E8F0] bg-white shadow-xl shadow-[#20263A]/10">
-                                {({ close }) => (
-                                    <>
-                                        <div className="flex items-center justify-between border-b border-[#F0F0F5] px-4 py-3">
-                                            <div>
-                                                <p className="text-sm font-semibold text-[#231F2B]">
-                                                    Notifications
-                                                </p>
-                                                <p className="mt-0.5 text-[11px] text-[#6F6A78]">
-                                                    {unreadCount > 0
-                                                        ? `${unreadCount} unread updates`
-                                                        : 'You are all caught up'}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setUnreadCount(0)}
-                                                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#8D4B00] transition hover:bg-[#FFF4EA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                                            >
-                                                Mark all read
-                                            </button>
-                                        </div>
-                                        <ul className="divide-y divide-[#F2F1F5]">
-                                            {notifications.map((notification) => {
-                                                const Icon = notification.icon;
-
-                                                return (
-                                                    <li key={notification.id}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setUnreadCount(0);
-                                                                close();
-                                                                scrollToSection(
-                                                                    notification.target,
-                                                                );
-                                                            }}
-                                                            className="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-[#F8F8FC] focus:bg-[#F8F8FC] focus:outline-none"
-                                                        >
-                                                            <span
-                                                                className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${notification.tone}`}
-                                                            >
-                                                                <Icon
-                                                                    aria-hidden="true"
-                                                                    className="h-3.5 w-3.5"
-                                                                />
-                                                            </span>
-                                                            <span className="min-w-0">
-                                                                <span className="flex items-baseline justify-between gap-2">
-                                                                    <span className="text-[12px] font-semibold text-[#292632]">
-                                                                        {
-                                                                            notification.title
-                                                                        }
-                                                                    </span>
-                                                                    <span className="shrink-0 text-[10px] text-[#77727F]">
-                                                                        {
-                                                                            notification.time
-                                                                        }
-                                                                    </span>
-                                                                </span>
-                                                                <span className="mt-1 block text-[11px] leading-4 text-[#77727E]">
-                                                                    {notification.body}
-                                                                </span>
-                                                            </span>
-                                                        </button>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    </>
-                                )}
+                                <div className="px-4 py-3">
+                                    <p className="text-sm font-semibold text-[#231F2B]">
+                                        Notifikasi
+                                    </p>
+                                    <p className="mt-1 text-[11px] leading-4 text-[#6F6A78]">
+                                        Belum ada notifikasi tersimpan untuk gerai ini.
+                                    </p>
+                                </div>
                             </PopoverPanel>
                         </Popover>
 
@@ -577,7 +481,9 @@ export default function OwnerLayout({ children }) {
                         <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#E7E8F0] bg-[#F9FAFC] px-3 py-2">
                             <Store className="h-4 w-4 text-[#8D4B00]" />
                             <span className="text-[12.5px] font-semibold text-[#373240]">
-                                Artisan Roastery · Senopati Flagship
+                                {cafeProfile?.name || 'Profil kafe belum diatur'}
+                                {' · '}
+                                {cafeProfile?.area || 'Area belum diatur'}
                             </span>
                         </div>
 

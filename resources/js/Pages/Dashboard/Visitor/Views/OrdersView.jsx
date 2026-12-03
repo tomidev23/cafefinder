@@ -1,3 +1,4 @@
+import { useForm } from '@inertiajs/react';
 import {
     Coffee,
     QrCode,
@@ -11,9 +12,9 @@ import {
     Share2,
     Gift,
     ChevronRight,
-    ArrowRight,
     ThumbsUp,
     MessageSquare,
+    Send,
     ShieldCheck
 } from 'lucide-react';
 
@@ -21,6 +22,12 @@ export default function OrdersView({
     userName,
     liveOrder,
     stamps,
+    visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
+    totalCafesCount = 0,
+    openCafesCount = 0,
+    wfcCafesCount = 0,
+    selectedCafe = null,
+    onClearSelectedCafe = null,
     activeFilter,
     setActiveFilter,
     filteredCafes,
@@ -36,10 +43,34 @@ export default function OrdersView({
     onCallBarista,
     helpfulCount,
     hasVotedHelpful,
+    isVotingHelpful = false,
     onHelpfulClick,
     showComments,
     setShowComments,
+    latestVerifiedReview = null,
 }) {
+    const commentForm = useForm({ content: '' });
+    const reviewDate = latestVerifiedReview?.publishedAt
+        ? new Date(latestVerifiedReview.publishedAt.replace(' ', 'T')).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+        })
+        : null;
+
+    const handleCommentSubmit = (event) => {
+        event.preventDefault();
+
+        if (!latestVerifiedReview?.id) {
+            return;
+        }
+
+        commentForm.post(route('visitor.reviews.replies.store', latestVerifiedReview.id), {
+            preserveScroll: true,
+            onSuccess: () => commentForm.reset('content'),
+        });
+    };
+
     return (
         <div className="space-y-6">
             
@@ -57,7 +88,11 @@ export default function OrdersView({
                             Selamat Pagi, {userName.split(' ')[0]}! Siap Menemukan Seduhan Kopi Terbaik Hari Ini?
                         </h1>
                         <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
-                            Aroma biji sangrai segar menunggumu. Pesanan meja aktifmu sedang dalam tahap akhir ekstraksi di {liveOrder.cafeName}.
+                            {selectedCafe
+                                ? `Kamu memilih ${selectedCafe.name} dari beranda. Pesan menu & meja pilihanmu langsung di bawah ini.`
+                                : liveOrder
+                                    ? `Aroma biji sangrai segar menunggumu. Pesanan meja aktifmu sedang dalam tahap akhir ekstraksi di ${liveOrder.cafeName}.`
+                                    : 'Jelajahi kafe yang tersedia di bawah dan pesan menu langsung dari meja atau takeaway.'}
                         </p>
                     </div>
 
@@ -75,11 +110,11 @@ export default function OrdersView({
 
                         <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
                             <span className="self-start px-2 py-0.5 rounded-md bg-emerald-100 text-[10px] font-extrabold text-emerald-800">
-                                +1 Lagi!
+                                {Math.max(0, 8 - (visitorStats?.stampsCount ?? 0))} Lagi
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Stempel Kartu</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">7 / 8 Stamp</h4>
+                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.stampsCount ?? 0} / 8 Stamp</h4>
                             </div>
                         </div>
 
@@ -89,17 +124,19 @@ export default function OrdersView({
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Saldo CafePoints</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">Rp 42.500</h4>
+                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">
+                                    Rp {Number(visitorStats?.pointsBalance ?? 0).toLocaleString('id-ID')}
+                                </h4>
                             </div>
                         </div>
 
                         <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
                             <span className="self-start px-2 py-0.5 rounded-md bg-stone-200 text-[10px] font-extrabold text-stone-700">
-                                4 Kota
+                                {visitorStats?.ordersCount ?? 0} Order
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Kafe Dikunjungi</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">24 Kafe</h4>
+                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.visitedCafesCount ?? 0} Kafe</h4>
                             </div>
                         </div>
                     </div>
@@ -107,11 +144,92 @@ export default function OrdersView({
                 </div>
             </section>
 
+            {/* SELECTED CAFE FROM LANDING PAGE */}
+            {selectedCafe && (
+                <section className="rounded-3xl border-2 border-[#56311F]/25 bg-white p-5 sm:p-6 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <img
+                                src={selectedCafe.image}
+                                alt={selectedCafe.name}
+                                className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover border border-[#EFEAE3] shrink-0"
+                            />
+                            <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                                        Kafe Pilihanmu
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-600">
+                                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                                        {selectedCafe.rating}
+                                    </span>
+                                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                        selectedCafe.isOpen
+                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                            : 'bg-stone-100 text-stone-600'
+                                    }`}>
+                                        {selectedCafe.statusLabel}
+                                    </span>
+                                </div>
+                                <h2 className="text-lg sm:text-xl font-extrabold text-stone-900">
+                                    {selectedCafe.name}
+                                </h2>
+                                <p className="text-xs text-stone-500">
+                                    {selectedCafe.area}{selectedCafe.address ? ` • ${selectedCafe.address}` : ''}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                            {selectedCafe.canOrderNow ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onOpenOrderModal(selectedCafe)}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
+                                >
+                                    <QrCode className="h-4 w-4" />
+                                    Pesan di {selectedCafe.name}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => onOpenReservationModal(selectedCafe)}
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
+                                >
+                                    <Calendar className="h-4 w-4" />
+                                    Reservasi di {selectedCafe.name}
+                                </button>
+                            )}
+
+                            {onClearSelectedCafe && (
+                                <button
+                                    type="button"
+                                    onClick={onClearSelectedCafe}
+                                    className="inline-flex items-center justify-center rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+                                >
+                                    Lihat Semua Kafe
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </section>
+            )}
+
             {/* 2. TWO-COLUMN: LIVE ORDER CARD (LEFT) & PASPOR KOPI DIGITAL (RIGHT) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 
                 {/* LEFT COLUMN: LIVE ORDER CARD */}
                 <div className="lg:col-span-7 rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs flex flex-col justify-between space-y-5">
+                    {!liveOrder ? (
+                        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+                            <Coffee className="mb-3 h-8 w-8 text-stone-300" />
+                            <h3 className="text-base font-bold text-stone-900">Belum Ada Pesanan Aktif</h3>
+                            <p className="mt-1 max-w-sm text-xs text-stone-500">
+                                Pilih kafe di bawah untuk memesan menu dan meja. Status seduhan real-time akan tampil di sini.
+                            </p>
+                        </div>
+                    ) : (
+                        <>
                     <div>
                         <div className="flex items-center justify-between pb-3">
                             <div className="flex items-center gap-2">
@@ -208,6 +326,8 @@ export default function OrdersView({
                             <span>{liveOrder.paymentStatus}</span>
                         </div>
                     </div>
+                        </>
+                    )}
                 </div>
 
                 {/* RIGHT COLUMN: PASPOR KOPI DIGITAL */}
@@ -317,7 +437,7 @@ export default function OrdersView({
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
                             }`}
                         >
-                            Semua (12)
+                            Semua ({totalCafesCount})
                         </button>
                         <button
                             type="button"
@@ -328,7 +448,7 @@ export default function OrdersView({
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
                             }`}
                         >
-                            Buka Sekarang (8)
+                            Buka Sekarang ({openCafesCount})
                         </button>
                         <button
                             type="button"
@@ -339,16 +459,29 @@ export default function OrdersView({
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
                             }`}
                         >
-                            Banyak Colokan / WFC (6)
+                            Banyak Colokan / WFC ({wfcCafesCount})
                         </button>
                     </div>
                 </div>
 
+                {filteredCafes.length === 0 ? (
+                    <div className="rounded-3xl border border-dashed border-[#DFD6CB] bg-white p-10 text-center">
+                        <Coffee className="mx-auto mb-3 h-8 w-8 text-stone-300" />
+                        <h3 className="text-sm font-bold text-stone-800">Belum ada kafe terdaftar</h3>
+                        <p className="mt-1 text-xs text-stone-500">
+                            Kafe yang didaftarkan oleh owner kafe akan langsung muncul di sini untuk dipesan.
+                        </p>
+                    </div>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     {filteredCafes.map((cafe) => (
                         <div
                             key={cafe.id}
-                            className="rounded-3xl border border-[#EFEAE3] bg-white overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+                            className={`rounded-3xl bg-white overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between ${
+                                selectedCafe?.id === cafe.id
+                                    ? 'border-2 border-[#56311F] ring-2 ring-[#56311F]/15'
+                                    : 'border border-[#EFEAE3]'
+                            }`}
                         >
                             <div>
                                 <div className="relative h-48 w-full bg-stone-200 overflow-hidden">
@@ -446,140 +579,8 @@ export default function OrdersView({
                         </div>
                     ))}
                 </div>
+                )}
             </section>
-
-            {/* 4. SECTION: DIPILIHKAN KHUSUS BERDASARKAN SELERA SEDUH ANDA */}
-            <section className="space-y-4 pt-2">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                    <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
-                            Algoritma Taste Profile: Filter & Light-Medium Roast
-                        </span>
-                        <h2 className="text-xl font-bold text-stone-900 tracking-tight">
-                            Dipilihkan Khusus Berdasarkan Selera Seduh Anda
-                        </h2>
-                        <p className="text-xs text-stone-500">
-                            Kamu menyukai profil rasa buah-buahan asam manis dan suasana kedai tenang untuk membaca.
-                        </p>
-                    </div>
-                    <span className="text-[11px] font-medium text-stone-400">
-                        Disesuaikan dari 18 pesanan terakhir
-                    </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                    <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
-                        <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100/70 text-amber-900 text-[10px] font-bold">
-                                    Biji Sangrai Langka
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                                    Diskon 15% QRIS Member
-                                </span>
-                            </div>
-
-                            <div className="flex gap-3 items-center">
-                                <div className="h-14 w-14 rounded-2xl bg-[#F6EFE6] border border-[#E8DEC8] flex items-center justify-center text-[#56311F] shrink-0">
-                                    <Coffee className="h-7 w-7" />
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-stone-900 leading-snug">Flores Bajawa Anaerobic</h3>
-                                    <p className="text-xs text-stone-500">Roastery: Tanamera Coffee Roastery Batam</p>
-                                    <p className="text-[11px] text-stone-400 mt-0.5">Notes: Strawberry, Winey, Cacao</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-stone-100 flex items-center justify-between">
-                            <div>
-                                <span className="text-sm font-extrabold text-[#56311F]">Rp 110.500</span>
-                                <span className="text-xs line-through text-stone-400 ml-1.5">Rp 130.000</span>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={onOpenBeansModal}
-                                className="px-4 py-2 rounded-xl bg-[#56311F] text-xs font-bold text-white hover:bg-[#432516] transition"
-                            >
-                                Beli Beans
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
-                        <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                    Spot WFC Hening
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-medium">
-                                    850m dari lokasimu
-                                </span>
-                            </div>
-
-                            <div className="flex gap-3 items-center">
-                                <div className="h-14 w-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-800 shrink-0">
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-stone-900 leading-snug">Manner Coffee Batam Center</h3>
-                                    <p className="text-xs text-stone-500">220 Mbps WiFi, Ergonomic chairs & Quiet Booths</p>
-                                    <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">Free 1 Jam Private Meeting Pod</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-stone-100 flex items-center justify-between">
-                            <span className="text-xs text-stone-500 font-medium">Tingkat keramaian: <span className="font-bold text-emerald-700">Tenang</span></span>
-                            <button
-                                type="button"
-                                onClick={onOpenSeatingModal}
-                                className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
-                            >
-                                Cek Kursi
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
-                        <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100/70 text-amber-900 text-[10px] font-bold">
-                                    Cupping Session
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-medium">
-                                    Sabtu ini, 14:00
-                                </span>
-                            </div>
-
-                            <div className="flex gap-3 items-center">
-                                <div className="h-14 w-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-800 shrink-0">
-                                    <Coffee className="h-7 w-7" />
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-stone-900 leading-snug">Tasting Flight: Geisha vs Typica</h3>
-                                    <p className="text-xs text-stone-500">Di Common Grounds Batam • Bersama Reza D.</p>
-                                    <p className="text-[11px] text-amber-800 font-bold mt-0.5">Tersisa 3 Kursi VIP</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-stone-100 flex items-center justify-between">
-                            <div>
-                                <span className="text-sm font-extrabold text-[#56311F]">Rp 85.000</span>
-                                <span className="text-xs text-stone-400"> / pax</span>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={onOpenCuppingModal}
-                                className="px-4 py-2 rounded-xl bg-[#56311F] text-xs font-bold text-white hover:bg-[#432516] transition"
-                            >
-                                Daftar Sesi
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
             {/* 5. SECTION: RIWAYAT EKSPLORASI & ULASAN TERBARU ANDA */}
             <section className="space-y-4 pt-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -591,97 +592,135 @@ export default function OrdersView({
                             Catatan rasa dan impresi seduhan yang Anda bagikan untuk komunitas pencinta kopi.
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#56311F] hover:underline"
-                    >
-                        Lihat Semua Ulasan (24) <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
                 </div>
 
-                <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 sm:p-6 shadow-xs flex flex-col md:flex-row gap-5 items-start">
-                    <div className="h-44 w-full md:w-56 rounded-2xl overflow-hidden bg-stone-100 shrink-0">
-                        <img
-                            src="/images/cafe-placeholder.svg"
-                            alt="Common Grounds Batam Pour Over"
-                            className="h-full w-full object-cover"
-                        />
+                {!latestVerifiedReview ? (
+                    <div className="rounded-3xl border border-dashed border-[#DFD6CB] bg-white p-8 text-center">
+                        <Coffee className="mx-auto mb-3 h-8 w-8 text-stone-300" />
+                        <h3 className="text-sm font-bold text-stone-800">Belum Ada Riwayat Ulasan</h3>
+                        <p className="mt-1 text-xs text-stone-500">
+                            Ulasan yang Anda kirim akan muncul di sini.
+                        </p>
                     </div>
-
-                    <div className="flex-1 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                                <h3 className="text-base font-bold text-stone-900">
-                                    Common Grounds Batam — Penuin
-                                </h3>
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
-                                    <CheckCircle2 className="h-3 w-3" />
-                                    Ulasan Terverifikasi QRIS
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-0.5 text-amber-500 text-sm">
-                                {'★★★★★'}
-                                <span className="font-bold text-xs text-stone-900 ml-1">5.0</span>
-                            </div>
+                ) : (
+                    <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 sm:p-6 shadow-xs flex flex-col md:flex-row gap-5 items-start">
+                        <div className="h-44 w-full md:w-56 rounded-2xl overflow-hidden bg-stone-100 shrink-0">
+                            <img
+                                src={latestVerifiedReview.cafeImage || '/images/cafe-placeholder.svg'}
+                                alt={latestVerifiedReview.cafeName}
+                                className="h-full w-full object-cover"
+                            />
                         </div>
 
-                        <p className="text-xs text-stone-400">
-                            Dikunjungi 2 hari yang lalu • Menu: Piccolo Latte & Ethiopian Yirgacheffe Pour Over
-                        </p>
-
-                        <p className="text-xs sm:text-sm text-stone-700 leading-relaxed italic bg-[#FAF8F5] p-3.5 rounded-2xl border border-stone-200/70">
-                            “Salah satu seduhan Ethiopia terbersih yang pernah saya coba di Batam Center. Rasio air dan suhu ekstraksi sangat presisi, acidity seperti buah persik matang dengan aftertaste floral jasmine yang sangat panjang. Barista sangat ramah saat diajak diskusi kalibrasi gilingan.”
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <span className="text-xs font-bold text-stone-600">Tasting Profile:</span>
-                            <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">
-                                🌸 Floral Jasmine
-                            </span>
-                            <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
-                                🍋 Citrus Lemon
-                            </span>
-                            <span className="px-2.5 py-1 rounded-full bg-orange-50 text-orange-900 border border-orange-200 text-xs font-semibold">
-                                🍯 Brown Sugar Sweetness
-                            </span>
-                        </div>
-
-                        <div className="pt-2 flex items-center gap-4 text-xs text-stone-500">
-                            <button
-                                type="button"
-                                onClick={onHelpfulClick}
-                                className={`inline-flex items-center gap-1.5 transition ${
-                                    hasVotedHelpful ? 'text-[#56311F] font-bold' : 'hover:text-stone-900'
-                                }`}
-                            >
-                                <ThumbsUp className={`h-3.5 w-3.5 ${hasVotedHelpful ? 'fill-[#56311F]' : ''}`} />
-                                <span>{helpfulCount} Membantu</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setShowComments(!showComments)}
-                                className="inline-flex items-center gap-1.5 hover:text-stone-900 transition"
-                            >
-                                <MessageSquare className="h-3.5 w-3.5" />
-                                <span>6 Komentar</span>
-                            </button>
-                        </div>
-
-                        {showComments && (
-                            <div className="mt-3 p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-2">
-                                <div className="flex items-start gap-2">
-                                    <span className="font-bold text-stone-800">Reza (Barista):</span>
-                                    <span className="text-stone-600">Terima kasih banyak reviewnya kak Dimas! Sampai jumpa di seduhan berikutnya.</span>
+                        <div className="flex-1 space-y-3 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-base font-bold text-stone-900">
+                                        {latestVerifiedReview.cafeName}
+                                        {latestVerifiedReview.cafeArea ? ` — ${latestVerifiedReview.cafeArea}` : ''}
+                                    </h3>
+                                    {latestVerifiedReview.verified && (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                                            <CheckCircle2 className="h-3 w-3" />
+                                            Ulasan Terverifikasi
+                                        </span>
+                                    )}
                                 </div>
-                                <div className="flex items-start gap-2">
-                                    <span className="font-bold text-stone-800">Andi Coffee:</span>
-                                    <span className="text-stone-600">Ethiopian Yirgacheffe mereka memang juara notasinya!</span>
+                                <div className="flex items-center gap-0.5 text-amber-500 text-sm" aria-label={`Rating ${latestVerifiedReview.rating} dari 5`}>
+                                    {'★'.repeat(latestVerifiedReview.rating)}
+                                    <span className="font-bold text-xs text-stone-900 ml-1">
+                                        {Number(latestVerifiedReview.rating).toFixed(1)}
+                                    </span>
                                 </div>
                             </div>
-                        )}
+
+                            <p className="text-xs text-stone-400">
+                                {reviewDate ? `Ditulis ${reviewDate}` : 'Ulasan terbaru Anda'}
+                            </p>
+
+                            <p className="text-xs sm:text-sm text-stone-700 leading-relaxed bg-[#FAF8F5] p-3.5 rounded-2xl border border-stone-200/70">
+                                {latestVerifiedReview.content}
+                            </p>
+
+                            {latestVerifiedReview.category && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <span className="text-xs font-bold text-stone-600">Kategori:</span>
+                                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                                        {latestVerifiedReview.category}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="pt-2 flex items-center gap-4 text-xs text-stone-500">
+                                <button
+                                    type="button"
+                                    onClick={onHelpfulClick}
+                                    disabled={isVotingHelpful}
+                                    aria-pressed={hasVotedHelpful}
+                                    className={`inline-flex items-center gap-1.5 transition disabled:opacity-60 ${
+                                        hasVotedHelpful ? 'text-[#56311F] font-bold' : 'hover:text-stone-900'
+                                    }`}
+                                >
+                                    <ThumbsUp className={`h-3.5 w-3.5 ${hasVotedHelpful ? 'fill-[#56311F]' : ''}`} />
+                                    <span>{helpfulCount} Membantu</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowComments(!showComments)}
+                                    aria-expanded={showComments}
+                                    className="inline-flex items-center gap-1.5 hover:text-stone-900 transition"
+                                >
+                                    <MessageSquare className="h-3.5 w-3.5" />
+                                    <span>{latestVerifiedReview.commentsCount} Komentar</span>
+                                </button>
+                            </div>
+
+                            {showComments && (
+                                <div className="mt-3 p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-3">
+                                    <div className="space-y-2 text-xs">
+                                        {latestVerifiedReview.comments.length === 0 ? (
+                                            <p className="text-stone-500">Belum ada komentar. Jadilah yang pertama berkomentar.</p>
+                                        ) : (
+                                            latestVerifiedReview.comments.map((comment) => (
+                                                <div key={comment.id} className="flex flex-wrap items-start gap-x-1.5">
+                                                    <span className="font-bold text-stone-800">{comment.authorName}:</span>
+                                                    <span className="text-stone-600">{comment.content}</span>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+
+                                    <form onSubmit={handleCommentSubmit} className="flex flex-col sm:flex-row gap-2">
+                                        <div className="flex-1">
+                                            <label htmlFor="review-comment" className="sr-only">Tulis komentar</label>
+                                            <input
+                                                id="review-comment"
+                                                type="text"
+                                                value={commentForm.data.content}
+                                                onChange={(event) => commentForm.setData('content', event.target.value)}
+                                                placeholder="Tulis komentar..."
+                                                maxLength={500}
+                                                className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                            />
+                                            {commentForm.errors.content && (
+                                                <p className="mt-1 text-xs text-rose-700">{commentForm.errors.content}</p>
+                                            )}
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={commentForm.processing || commentForm.data.content.trim().length < 2}
+                                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#56311F] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#432516] disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <Send className="h-3.5 w-3.5" />
+                                            Kirim
+                                        </button>
+                                    </form>
+                                </div>
+                            )}
+                        </div>
                     </div>
-                </div>
+                )}
             </section>
 
         </div>

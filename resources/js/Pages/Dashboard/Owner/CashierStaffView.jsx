@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import {
     ArrowRight,
     BadgeCheck,
@@ -61,23 +61,28 @@ const generatePin = () => {
 
 const statusFor = (staffCode, statusMap = {}) =>
     statusMap[staffCode] ?? {
-        status: 'Offline',
-        detail: 'Belum ada sesi POS',
+        status: 'Status tidak tersedia',
+        detail: 'Data sesi POS tidak tersedia',
         tone: 'stone',
-        level: 'Kasir Junior',
         onDuty: false,
         terminal: null,
     };
 
 export default function CashierStaffView({
     cashiers = [],
-    storeCode = 'ART-88',
+    storeCode = null,
+    cafeName = 'Gerai Anda',
     flashStatus,
     notify,
     onOpenPos,
 }) {
     const {
-        cashierKpis = [],
+        cashierKpis = {
+            activeSessions: 0,
+            cashiersWithPin: 0,
+            orders: 0,
+            totalCashiers: 0,
+        },
         cashierLogEntries = [],
         cashierPrivileges = [],
         cashierShiftOptions = [],
@@ -100,9 +105,23 @@ export default function CashierStaffView({
         email: '',
         phone: '',
         pin: generatedPin,
-        shift: cashierShiftOptions[0],
+        shift: cashierShiftOptions[0] ?? '',
         privileges: defaultCashierPrivileges,
     });
+
+    useEffect(() => {
+        if (!form.data.shift && cashierShiftOptions.length > 0) {
+            form.setData('shift', cashierShiftOptions[0]);
+        }
+    }, [cashierShiftOptions]);
+
+    const handleUpdateShift = (staffCode, nextShift) => {
+        router.patch(
+            route('owner.cashiers.shift', staffCode),
+            { shift: nextShift },
+            { preserveScroll: true },
+        );
+    };
 
     useEffect(() => {
         if (flashStatus && notifiedFlash.current !== flashStatus) {
@@ -203,7 +222,6 @@ export default function CashierStaffView({
                 setGeneratedPin(nextPin);
                 form.setData('pin', nextPin);
                 setPage(1);
-                notify('Akses kasir baru berhasil dibuat.');
             },
         });
     };
@@ -215,28 +233,15 @@ export default function CashierStaffView({
     const executeDelete = () => {
         if (!deleteDialog) return;
 
-        fetch(route('owner.cashiers.destroy', deleteDialog.staff_code), {
-            method: 'DELETE',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
-                'Accept': 'application/json',
+        router.delete(route('owner.cashiers.destroy', deleteDialog.staff_code), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setDeleteDialog(null);
             },
-        })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Gagal menghapus kasir');
-                }
-                return response.json();
-            })
-            .then(() => {
-                setDeleteDialog(null);
-                notify(`Akses kasir untuk ${deleteDialog.name} berhasil dihapus.`);
-            })
-            .catch(() => {
-                setDeleteDialog(null);
-                notify('Gagal menghapus kasir. Coba lagi.', 'error');
-            });
+            onError: () => {
+                notify('Gagal menghapus akses kasir. Coba lagi.', 'error');
+            },
+        });
     };
 
     const shareGuideLink = `https://wa.me/?text=${encodeURIComponent(
@@ -248,7 +253,7 @@ export default function CashierStaffView({
             <OwnerPageHeader
                 eyebrow="Operasional Gerai / Manajemen Staf & Akses / Kelola Kasir"
                 title="Kelola Staf Kasir & Akses Terminal POS"
-                description="Daftarkan kasir baru, buat kode PIN cepat terminal kasir, atur hak otorisasi diskon, void, dan kelola laci kas."
+                description="Daftarkan kasir, atur shift, dan kelola hak akses POS yang tersimpan untuk gerai Anda."
                 actions={
                     <>
                         <OwnerButton
@@ -305,7 +310,7 @@ export default function CashierStaffView({
                             {onDutyStaff.length} Aktif di POS
                         </span>
                         <span className="text-[#6F6A78]">
-                            · {mergedStaff.length - onDutyStaff.length} Non-aktif/Off
+                            · {mergedStaff.length - onDutyStaff.length} tanpa sesi aktif
                         </span>
                     </p>
                 </article>
@@ -323,37 +328,42 @@ export default function CashierStaffView({
                         </span>
                     </div>
                     <div className="mt-2 flex items-center gap-1.5">
-                        <span className="inline-flex h-2 w-2 rounded-full bg-[#0D7A5F]" />
                         <span className="text-[12px] font-bold text-[#0D7A5F]">
-                            Live
+                            {cashierKpis.activeSessions} Sesi POS aktif
                         </span>
                     </div>
-                    <ul className="mt-1.5 space-y-1">
-                        {onDutyStaff.slice(0, 2).map((staff) => (
-                            <li
-                                key={staff.staff_code}
-                                className="flex items-center justify-between gap-2 text-[9px]"
-                            >
-                                <span className="truncate text-[#3F3B47]">
-                                    {staff.name}
-                                </span>
-                                <span className="shrink-0 text-[8px] text-[#6F6A78]">
-                                    {staff.status}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                    {onDutyStaff.length > 0 ? (
+                        <ul className="mt-1.5 space-y-1">
+                            {onDutyStaff.slice(0, 2).map((staff) => (
+                                <li
+                                    key={staff.staff_code}
+                                    className="flex items-center justify-between gap-2 text-[9px]"
+                                >
+                                    <span className="truncate text-[#3F3B47]">
+                                        {staff.name}
+                                    </span>
+                                    <span className="shrink-0 text-[8px] text-[#6F6A78]">
+                                        {staff.terminal}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="mt-1.5 text-[9px] text-[#6F6A78]">
+                            Tidak ada kasir yang sedang membuka POS.
+                        </p>
+                    )}
                     <p className="mt-auto border-t border-[#F0EFF4] pt-2.5 text-[8.5px] text-[#6F6A78]">
                         {onDutyStaff.length > 2
-                            ? `+${onDutyStaff.length - 2} kasir lain sedang standby`
-                            : 'Sesi terminal terpantau real-time'}
+                            ? `+${onDutyStaff.length - 2} sesi aktif lainnya`
+                            : 'Status berasal dari sesi POS tersimpan.'}
                     </p>
                 </article>
 
                 <article className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/3">
                     <div className="flex items-start justify-between gap-2">
                         <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
-                            Batas Kuota Kasir POS
+                            Pesanan Gerai
                         </h2>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#4C5B8A]">
                             <Store aria-hidden="true" className="h-4 w-4" />
@@ -361,43 +371,21 @@ export default function CashierStaffView({
                     </div>
                     <div className="mt-3 flex items-baseline gap-1.5">
                         <span className="text-[27px] font-bold tracking-[-0.04em] text-[#211D29]">
-                            {mergedStaff.length}
+                            {cashierKpis.orders}
                         </span>
                         <span className="text-[11.5px] text-[#6F6A78]">
-                            / {cashierKpis.quota} Kasir
+                            tercatat
                         </span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#EEF1F9]">
-                        <div
-                            className="h-full rounded-full bg-[#8D4B00]"
-                            style={{
-                                width: `${Math.min(
-                                    100,
-                                    Math.round(
-                                        (mergedStaff.length /
-                                            cashierKpis.quota) *
-                                            100,
-                                    ),
-                                )}%`,
-                            }}
-                        />
-                    </div>
                     <p className="mt-2 text-[8.5px] text-[#6F6A78]">
-                        Paket Merchant Pro Terpakai{' '}
-                        {Math.min(
-                            100,
-                            Math.round(
-                                (mergedStaff.length / cashierKpis.quota) * 100,
-                            ),
-                        )}
-                        %
+                        Jumlah pesanan yang tersimpan untuk gerai ini
                     </p>
                 </article>
 
                 <article className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/3">
                     <div className="flex items-start justify-between gap-2">
                         <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
-                            Kebijakan Keamanan PIN
+                            PIN Kasir Tersimpan
                         </h2>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#FDE8EC] text-[#B4234A]">
                             <LockKeyhole
@@ -406,11 +394,11 @@ export default function CashierStaffView({
                             />
                         </span>
                     </div>
-                    <span className="mt-3 inline-flex rounded-full bg-[#D6FBEB] px-2 py-1 text-[9px] font-semibold text-[#0D7A5F]">
-                        Proteksi Aktif
-                    </span>
+                    <div className="mt-3 text-[27px] font-bold tracking-[-0.04em] text-[#211D29]">
+                        {cashierKpis.cashiersWithPin}/{cashierKpis.totalCashiers}
+                    </div>
                     <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[8.5px] leading-4 text-[#6F6A78]">
-                        {cashierKpis.securityNote}
+                        PIN kasir disimpan sebagai hash, bukan teks yang dapat dibaca.
                     </p>
                 </article>
             </section>
@@ -473,8 +461,7 @@ export default function CashierStaffView({
                                 Daftar Staf Kasir Terdaftar
                             </h2>
                             <p className="mt-0.5 text-[9.5px] text-[#6F6A78]">
-                                Menampilkan seluruh operator terminal dan level
-                                izin POS.
+                                Status POS, shift, PIN, dan hak akses kasir yang tersimpan.
                             </p>
                         </div>
                         <span className="rounded-full bg-[#D6FBEB] px-2.5 py-1 text-[8.5px] font-semibold text-[#0D7A5F]">
@@ -501,11 +488,8 @@ export default function CashierStaffView({
                             className="h-9 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9.5px] font-medium text-[#55515E] focus:border-[#A88B70] focus:outline-none"
                         >
                             <option>Semua Status</option>
-                            <option>Terminal</option>
-                            <option>Standby</option>
-                            <option>Offline</option>
-                            <option>Cuti</option>
-                            <option>Dinonaktifkan</option>
+                            <option>Bertugas di POS</option>
+                            <option>Tidak ada sesi POS</option>
                         </select>
                         <select
                             value={shiftFilter}
@@ -570,16 +554,31 @@ export default function CashierStaffView({
                                         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[8px] text-[#6F6A78]">
                                             <span className="flex items-center gap-1">
                                                 <LockKeyhole aria-hidden="true" className="h-2.5 w-2.5" />
-                                                PIN 6-digit
+                                                {staff.hasPin ? 'PIN tersimpan' : 'PIN belum disetel'}
                                             </span>
                                             <span className="flex items-center gap-1">
                                                 <KeyRound aria-hidden="true" className="h-2.5 w-2.5" />
-                                                {staff.level}
+                                                {staff.privileges?.length ?? 0} hak akses
                                             </span>
                                         </div>
                                         <p className="mt-1.5 text-[8px] text-[#8B8694]">
                                             {staff.detail}
                                         </p>
+                                        <div className="mt-2">
+                                            <select
+                                                aria-label={`Shift utama ${staff.name}`}
+                                                value={staff.shift || ''}
+                                                onChange={(event) => handleUpdateShift(staff.staff_code, event.target.value)}
+                                                className="h-7 w-full rounded-lg border border-[#E2E5EF] bg-[#F8F9FE] px-2 text-[8.5px] font-medium text-[#55515E] focus:border-[#A88B70] focus:bg-white focus:outline-none"
+                                            >
+                                                <option value="">Belum ditentukan</option>
+                                                {cashierShiftOptions.map((shift) => (
+                                                    <option key={shift} value={shift}>
+                                                        {shift}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
                             </article>
@@ -758,7 +757,7 @@ export default function CashierStaffView({
                                 </span>
                                 <span className="mt-1 flex h-9 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-[#F8F9FE] px-2.5 text-[9.5px] text-[#55515E]">
                                     <Store aria-hidden="true" className="h-3 w-3" />
-                                    Artisan Roastery ({storeCode})
+                                    {cafeName}{storeCode ? ` (${storeCode})` : ''}
                                 </span>
                             </label>
                             <label className="block">
@@ -771,10 +770,14 @@ export default function CashierStaffView({
                                     onChange={(event) => form.setData('shift', event.target.value)}
                                     className="mt-1 h-9 w-full rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9.5px] text-[#55515E] focus:border-[#A88B70] focus:outline-none"
                                 >
+                                    <option value="">Belum ditentukan</option>
                                     {cashierShiftOptions.map((shift) => (
-                                        <option key={shift}>{shift}</option>
+                                        <option key={shift} value={shift}>{shift}</option>
                                     ))}
                                 </select>
+                                {form.errors.shift && (
+                                    <span className="mt-1 block text-[9px] text-[#B42318]">{form.errors.shift}</span>
+                                )}
                             </label>
                         </div>
 
@@ -851,22 +854,30 @@ export default function CashierStaffView({
                             </tr>
                         </thead>
                         <tbody>
-                            {cashierLogEntries.map((entry) => (
-                                <tr key={`${entry.time}-${entry.staff}`} className="border-b border-[#F4F3F7] last:border-0">
-                                    <td className="py-2.5 pr-3 text-[9px] text-[#6F6A78]">{entry.time}</td>
-                                    <td className="px-2 py-2.5 text-[9px] font-semibold text-[#3F3B47]">{entry.staff}</td>
-                                    <td className="px-2 py-2.5 text-[8.5px] text-[#55515E]">{entry.action}</td>
-                                    <td className="py-2.5 pl-2 pr-0">
-                                        <span className={`rounded-full px-1.5 py-0.5 text-[7.5px] font-semibold ${
-                                            entry.status === 'Ditolak'
-                                                ? 'bg-[#FDE8EC] text-[#B4234A]'
-                                                : 'bg-[#D6FBEB] text-[#0D7A5F]'
-                                        }`}>
-                                            {entry.status}
-                                        </span>
+                            {cashierLogEntries.length > 0 ? (
+                                cashierLogEntries.map((entry) => (
+                                    <tr key={`${entry.time}-${entry.staff}`} className="border-b border-[#F4F3F7] last:border-0">
+                                        <td className="py-2.5 pr-3 text-[9px] text-[#6F6A78]">{entry.time}</td>
+                                        <td className="px-2 py-2.5 text-[9px] font-semibold text-[#3F3B47]">{entry.staff}</td>
+                                        <td className="px-2 py-2.5 text-[8.5px] text-[#55515E]">{entry.action}</td>
+                                        <td className="py-2.5 pl-2 pr-0">
+                                            <span className={`rounded-full px-1.5 py-0.5 text-[7.5px] font-semibold ${
+                                                entry.status === 'Ditolak'
+                                                    ? 'bg-[#FDE8EC] text-[#B4234A]'
+                                                    : 'bg-[#D6FBEB] text-[#0D7A5F]'
+                                            }`}>
+                                                {entry.status}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan="4" className="py-8 text-center text-[10px] text-[#6F6A78]">
+                                        Belum ada catatan aktivitas kasir tersimpan.
                                     </td>
                                 </tr>
-                            ))}
+                            )}
                         </tbody>
                     </table>
                 </div>

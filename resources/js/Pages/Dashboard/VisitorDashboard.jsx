@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Coffee,
     Search,
@@ -31,67 +31,49 @@ import BeansModal from './Visitor/BeansModal';
 import SeatingModal from './Visitor/SeatingModal';
 import CuppingModal from './Visitor/CuppingModal';
 
-import {
-    visitorCafes as defaultVisitorCafes,
-    visitorStamps as defaultVisitorStamps,
-} from '@/data/cafes';
 import { useFrontendData } from '@/utils/frontendData';
-
-const fallbackLiveOrder = {
-    cafeName: 'Tanamera Coffee Roastery',
-    location: 'Batam Center • dekat One Batam Mall',
-    tableNumber: '4',
-    ticketCode: '#TMH-0492',
-    customerName: 'Dimas Pratama',
-    primaryItem: 'V60 Pour Over — Aceh Gayo Natural Process',
-    itemCategory: 'Single Origin Manual Brew',
-    temp: 'Hot • 250ml',
-    tastingNotes: 'Tasting: Citrus, Dark Plum, Brown Sugar | Barista: Reza M.',
-    barista: 'Reza M.',
-    brewStep: 'Sedang Diseduh (Tahap Pour Kedua)',
-    progressPercent: 75,
-    estimatedMinutes: 4,
-    paymentStatus: 'Pembayaran Lunas via QRIS CafeFinder',
-    items: [
-        { name: 'V60 Pour Over — Aceh Gayo Natural', qty: 1, price: 45000, note: 'Hot • 250ml' },
-    ],
-    subtotal: 45000,
-    discount: 6750,
-    tax: 3825,
-    total: 42075,
-    paymentMethod: 'QRIS CafeFinder',
-    time: 'Hari ini, 09:42 WIB',
-    authCode: 'AUTH-QRIS-982341-CF',
-};
-
-const fallbackReview = {
-    cafeName: 'Common Grounds Batam — Penuin',
-    date: 'Dikunjungi 2 hari yang lalu • Menu: Piccolo Latte & Ethiopian Yirgacheffe Pour Over',
-    rating: 5.0,
-    comment: '“Salah satu seduhan Ethiopia terbersih yang pernah saya coba di Batam Center. Rasio air dan suhu ekstraksi sangat presisi, acidity seperti buah persik matang dengan aftertaste floral jasmine yang sangat panjang. Barista sangat ramah saat diajak diskusi kalibrasi gilingan.”',
-    tags: ['🌸 Floral Jasmine', '🍋 Citrus Lemon', '🍯 Brown Sugar Sweetness'],
-    image: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=800&q=80',
-    helpfulCount: 38,
-    commentsCount: 6,
-};
 
 export default function VisitorDashboard({
     initialTab = 'orders',
+    selectedCafeSlug = null,
     visitorCafes = [],
     visitorStamps = [],
+    visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
     defaultLiveOrder = null,
     latestVerifiedReview = null,
 }) {
     const { auth } = usePage().props || {};
-    const userName = auth?.user?.name || 'Dimas Pratama';
+    const userName = auth?.user?.name || 'Pengunjung';
 
-    const safeReview = latestVerifiedReview || fallbackReview;
-    const safeDefaultOrder = defaultLiveOrder || fallbackLiveOrder;
+    const safeReview = latestVerifiedReview || null;
+    const safeDefaultOrder = defaultLiveOrder || null;
 
     // Active Tab State: 'discovery' | 'leaderboard' | 'promoted' | 'orders' | 'community'
     const [activeTab, setActiveTab] = useState(initialTab);
 
-    // Sync tab with URL search parameter if present
+    // Cafe Cards Data for Orders Tab sourced from DB or fallback cafes.js
+    const cafes = (Array.isArray(visitorCafes) && visitorCafes.length > 0)
+        ? visitorCafes.map(c => ({
+            ...c,
+            image: c.image || c.image_url || '/images/cafe-placeholder.svg',
+            statusLabel: c.statusLabel || (c.is_open || c.isOpen ? 'Buka Sekarang' : 'Tutup'),
+            isOpen: c.isOpen ?? c.is_open ?? true,
+            canOrderNow: c.canOrderNow ?? c.isOpen ?? c.is_open ?? true,
+            hasWfc: c.hasWfc ?? c.coworking ?? true,
+        }))
+        : [];
+
+    const findCafeByParam = (param) => {
+        if (!param) return null;
+        const normalized = String(param).toLowerCase();
+        return cafes.find(
+            (c) => String(c.slug || '').toLowerCase() === normalized || String(c.id) === String(param)
+        ) || null;
+    };
+
+    const [focusedCafe, setFocusedCafe] = useState(() => findCafeByParam(selectedCafeSlug));
+
+    // Sync tab and selected cafe from URL search parameter if present
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
@@ -99,8 +81,31 @@ export default function VisitorDashboard({
             if (tabParam && ['discovery', 'leaderboard', 'promoted', 'orders', 'community'].includes(tabParam)) {
                 setActiveTab(tabParam);
             }
+
+            const cafeParam = params.get('cafe') || selectedCafeSlug;
+            const matched = findCafeByParam(cafeParam);
+            if (matched) {
+                setFocusedCafe(matched);
+                setActiveTab('orders');
+                if (matched.canOrderNow) {
+                    setSelectedOrderCafe(matched);
+                    setOrderModalOpen(true);
+                } else {
+                    setSelectedReservationCafe(matched);
+                    setReservationModalOpen(true);
+                }
+            }
         }
-    }, []);
+    }, [selectedCafeSlug]);
+
+    const handleClearFocusedCafe = () => {
+        setFocusedCafe(null);
+        if (typeof window !== 'undefined' && window.history) {
+            const url = new URL(window.location);
+            url.searchParams.delete('cafe');
+            window.history.replaceState({}, '', url);
+        }
+    };
 
     const changeTab = (tab) => {
         setActiveTab(tab);
@@ -125,47 +130,55 @@ export default function VisitorDashboard({
     const [cuppingModalOpen, setCuppingModalOpen] = useState(false);
 
     // Active live order state
-    const [liveOrder, setLiveOrder] = useState({
-        ...safeDefaultOrder,
-        customerName: userName,
-    });
+    const [liveOrder, setLiveOrder] = useState(
+        safeDefaultOrder
+            ? {
+                ...safeDefaultOrder,
+                customerName: userName,
+            }
+            : null
+    );
 
     // Passport stamps
     const [stamps, setStamps] = useState(
-        Array.isArray(visitorStamps) && visitorStamps.length > 0 ? visitorStamps : defaultVisitorStamps
+        Array.isArray(visitorStamps) ? visitorStamps : []
     );
 
     // Cafe Filter in Orders Tab
     const [activeOrderFilter, setActiveOrderFilter] = useState('buka');
 
     // Favorites state
-    const [favorites, setFavorites] = useState({
-        'common-grounds': true,
-        'tanamera-batam': true,
-        'manner-coffee': true,
-    });
+    const [favorites, setFavorites] = useState({});
 
     const toggleFavorite = (id) => {
         setFavorites(prev => ({ ...prev, [id]: !prev[id] }));
     };
 
     // Review like counter
-    const [helpfulCount, setHelpfulCount] = useState(safeReview?.helpfulCount ?? 38);
-    const [hasVotedHelpful, setHasVotedHelpful] = useState(false);
+    const [helpfulCount, setHelpfulCount] = useState(safeReview?.helpfulCount ?? 0);
+    const [hasVotedHelpful, setHasVotedHelpful] = useState(safeReview?.hasVotedHelpful ?? false);
+    const [isVotingHelpful, setIsVotingHelpful] = useState(false);
     const [showComments, setShowComments] = useState(false);
 
+    useEffect(() => {
+        setHelpfulCount(safeReview?.helpfulCount ?? 0);
+        setHasVotedHelpful(safeReview?.hasVotedHelpful ?? false);
+    }, [safeReview?.id, safeReview?.helpfulCount, safeReview?.hasVotedHelpful]);
+
     const handleHelpfulClick = () => {
-        if (!hasVotedHelpful) {
-            setHelpfulCount(c => c + 1);
-            setHasVotedHelpful(true);
-        } else {
-            setHelpfulCount(c => c - 1);
-            setHasVotedHelpful(false);
+        if (!safeReview?.id || isVotingHelpful) {
+            return;
         }
+
+        setIsVotingHelpful(true);
+        router.post(route('visitor.reviews.helpful', safeReview.id), {}, {
+            preserveScroll: true,
+            onFinish: () => setIsVotingHelpful(false),
+        });
     };
 
     // Toast notification state
-    const [showBaristaToast, setShowBaristaToast] = useState(true);
+    const [showBaristaToast, setShowBaristaToast] = useState(Boolean(safeDefaultOrder));
     const [baristaCallNotification, setBaristaCallNotification] = useState(null);
 
     // Profile dropdown
@@ -173,7 +186,14 @@ export default function VisitorDashboard({
 
     // Call Barista Action
     const handleCallBarista = () => {
-        setBaristaCallNotification(`Barista ${liveOrder.barista || 'Reza M.'} telah menerima notifikasi dan sedang menuju Meja #${liveOrder.tableNumber} (Est. 1-2 menit)`);
+        if (!liveOrder) {
+            setBaristaCallNotification('Belum ada pesanan aktif saat ini.');
+            setTimeout(() => {
+                setBaristaCallNotification(null);
+            }, 4000);
+            return;
+        }
+        setBaristaCallNotification(`Barista ${liveOrder.barista || 'bertugas'} telah menerima notifikasi dan sedang menuju Meja #${liveOrder.tableNumber} (Est. 1-2 menit)`);
         setTimeout(() => {
             setBaristaCallNotification(null);
         }, 5000);
@@ -210,22 +230,19 @@ export default function VisitorDashboard({
         }, 6000);
     };
 
-    // Cafe Cards Data for Orders Tab sourced from cafes.js
-    const cafes = (Array.isArray(visitorCafes) && visitorCafes.length > 0)
-        ? visitorCafes.map(c => ({
-            ...c,
-            image: c.image || c.image_url || '/images/cafe-placeholder.svg',
-            statusLabel: c.statusLabel || (c.is_open || c.isOpen ? 'Buka Sekarang' : 'Tutup'),
-            isOpen: c.isOpen ?? c.is_open ?? true,
-            hasWfc: c.hasWfc ?? c.coworking ?? true,
-        }))
-        : defaultVisitorCafes;
-
     const filteredCafes = cafes.filter(cafe => {
+        if (focusedCafe && cafe.id === focusedCafe.id) return true;
         if (activeOrderFilter === 'buka') return cafe.isOpen;
         if (activeOrderFilter === 'wfc') return cafe.hasWfc;
         return true;
     });
+
+    const orderedCafes = focusedCafe
+        ? [
+            ...filteredCafes.filter(c => c.id === focusedCafe.id),
+            ...filteredCafes.filter(c => c.id !== focusedCafe.id),
+        ]
+        : filteredCafes;
 
     // Dynamic Search Placeholder
     const searchPlaceholders = {
@@ -428,7 +445,7 @@ export default function VisitorDashboard({
                                     <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-stone-200 bg-white py-2 shadow-xl z-50">
                                         <div className="px-4 py-2 border-b border-stone-100">
                                             <p className="text-xs font-bold text-stone-900">{userName}</p>
-                                            <p className="text-[11px] text-stone-500 truncate">{auth?.user?.email || 'dimas@example.com'}</p>
+                                            <p className="text-[11px] text-stone-500 truncate">{auth?.user?.email || ''}</p>
                                         </div>
                                         <Link
                                             href={route('profile.edit')}
@@ -510,9 +527,15 @@ export default function VisitorDashboard({
                         userName={userName}
                         liveOrder={liveOrder}
                         stamps={stamps}
+                        visitorStats={visitorStats}
+                        totalCafesCount={cafes.length}
+                        openCafesCount={cafes.filter(c => c.isOpen).length}
+                        wfcCafesCount={cafes.filter(c => c.hasWfc).length}
+                        selectedCafe={focusedCafe}
+                        onClearSelectedCafe={handleClearFocusedCafe}
                         activeFilter={activeOrderFilter}
                         setActiveFilter={setActiveOrderFilter}
-                        filteredCafes={filteredCafes}
+                        filteredCafes={orderedCafes}
                         favorites={favorites}
                         toggleFavorite={toggleFavorite}
                         onOpenOrderModal={handleOpenOrderWithCafe}
@@ -525,6 +548,7 @@ export default function VisitorDashboard({
                         onCallBarista={handleCallBarista}
                         helpfulCount={helpfulCount}
                         hasVotedHelpful={hasVotedHelpful}
+                        isVotingHelpful={isVotingHelpful}
                         onHelpfulClick={handleHelpfulClick}
                         showComments={showComments}
                         setShowComments={setShowComments}
@@ -541,7 +565,7 @@ export default function VisitorDashboard({
             </main>
 
             {/* FLOATING REAL-TIME TOAST (BOTTOM-RIGHT) */}
-            {showBaristaToast && (
+            {showBaristaToast && liveOrder && (
                 <div className="fixed bottom-6 right-6 z-40 max-w-sm rounded-2xl border border-stone-200 bg-white p-4 shadow-xl transition-all duration-300 flex items-center gap-3">
                     <div className="h-10 w-10 rounded-xl bg-[#F6EFE6] text-[#56311F] flex items-center justify-center shrink-0">
                         <Coffee className="h-5 w-5 animate-spin" style={{ animationDuration: '6s' }} />

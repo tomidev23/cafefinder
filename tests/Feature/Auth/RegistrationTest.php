@@ -23,7 +23,46 @@ class RegistrationTest extends TestCase
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'role' => 'visitor',
+            'cafe_name' => '',
+            'cafe_area' => '',
+            'cafe_address' => '',
         ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard.role', ['role' => 'visitor'], absolute: false));
+    }
+
+    public function test_new_owner_can_register_with_cafe_details(): void
+    {
+        $response = $this->post('/register', [
+            'name' => 'Owner Test',
+            'email' => 'owner@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'role' => 'owner',
+            'cafe_name' => 'Kopi Baru',
+            'cafe_area' => 'Batam Center',
+            'cafe_address' => 'Jl. Engku Putri No. 10',
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard.role', ['role' => 'owner'], absolute: false));
+    }
+
+    public function test_visitor_registration_ignores_mismatched_role_intended_url(): void
+    {
+        $response = $this->withSession(['url.intended' => '/dashboard/owner'])
+            ->post('/register', [
+                'name' => 'Visitor User',
+                'email' => 'visitor-intended@example.com',
+                'password' => 'password',
+                'password_confirmation' => 'password',
+                'role' => 'visitor',
+                'cafe_name' => '',
+                'cafe_area' => '',
+                'cafe_address' => '',
+            ]);
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard.role', ['role' => 'visitor'], absolute: false));

@@ -18,24 +18,13 @@ import {
     Check
 } from 'lucide-react';
 
-import {
-    podium as defaultPodium,
-    ranking as defaultRanking,
-    areas as defaultAreas,
-} from '@/data/cafes';
 import { useFrontendData } from '@/utils/frontendData';
 
 export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
     const frontendData = useFrontendData('cafes');
-    const podium = (Array.isArray(frontendData?.podium) && frontendData.podium.length > 0)
-        ? frontendData.podium
-        : defaultPodium;
-    const ranking = (Array.isArray(frontendData?.ranking) && frontendData.ranking.length > 0)
-        ? frontendData.ranking
-        : defaultRanking;
-    const areas = (Array.isArray(frontendData?.areas) && frontendData.areas.length > 0)
-        ? frontendData.areas
-        : defaultAreas;
+    const podium = Array.isArray(frontendData?.podium) ? frontendData.podium : [];
+    const ranking = Array.isArray(frontendData?.ranking) ? frontendData.ranking : [];
+    const areas = Array.isArray(frontendData?.areas) ? frontendData.areas : [];
 
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [selectedRegion, setSelectedRegion] = useState(areas[0] || 'Seluruh Wilayah');

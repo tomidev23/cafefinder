@@ -47,6 +47,10 @@ export function buildMetrics(branch = {}, rangeId, customRange) {
     return {
         revenue: branch.revenue ?? 0,
         orders: branch.orders ?? 0,
+        average: branch.averageTicket ?? 0,
+        satisfaction: branch.averageRating ?? null,
+        reviewCount: branch.reviewCount ?? 0,
+        positive: branch.positiveReviews ?? 0,
         seatsOccupied: branch.seatsOccupied ?? 0,
         seatsTotal: branch.seatsTotal ?? 0,
         rangeId,

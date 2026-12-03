@@ -1,4 +1,4 @@
-import { ArrowRight, BellRing } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatRupiah } from '@/utils/frontendData';
 
 const rankTones = {
@@ -16,7 +16,6 @@ export default function TopItemsCard({
     items,
     expanded,
     onToggle,
-    onConfigureAlerts,
 }) {
     const visibleItems = expanded ? items : items.slice(0, 4);
 
@@ -32,28 +31,18 @@ export default function TopItemsCard({
                         id="top-items-title"
                         className="text-[17px] font-semibold tracking-[-0.02em] text-[#211D29]"
                     >
-                        Top Selling Menu Items &amp; Velocity
+                        Menu Terlaris
                     </h2>
                     <p className="mt-1 text-[12px] leading-4 text-[#77727F]">
-                        Ranked by gross sales volume and kitchen dispatch
-                        velocity
+                        Diurutkan berdasarkan nilai penjualan dari pesanan selesai
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={onConfigureAlerts}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E8F3] bg-[#F6F8FE] px-3 py-2 text-[11px] font-semibold text-[#7A3D12] transition hover:border-[#D5DAE9] hover:bg-[#F0F3FC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                >
-                    <BellRing aria-hidden="true" className="h-3.5 w-3.5" />
-                    Configure Stock Alerts
-                </button>
             </div>
 
             <div className="mt-4 hidden flex-1 overflow-x-auto sm:block">
                 <table className="w-full min-w-[560px] border-collapse text-left">
                     <caption className="sr-only">
-                        Top selling menu items with gross revenue, units
-                        dispatched, and inventory status. Showing{' '}
+                        Menu dengan nilai penjualan dan jumlah terjual. Menampilkan{' '}
                         {visibleItems.length} of {items.length} items.
                     </caption>
                     <thead>
@@ -97,7 +86,16 @@ export default function TopItemsCard({
                         </tr>
                     </thead>
                     <tbody>
-                        {visibleItems.map((item) => (
+                        {visibleItems.length === 0 ? (
+                            <tr>
+                                <td
+                                    colSpan={5}
+                                    className="py-8 text-center text-[11px] text-[#77727F]"
+                                >
+                                    Belum ada item terjual dari pesanan selesai.
+                                </td>
+                            </tr>
+                        ) : visibleItems.map((item) => (
                             <tr
                                 key={item.rank}
                                 className="border-b border-[#F4F3F7] transition last:border-0 hover:bg-[#FAFAFD]"
@@ -160,7 +158,11 @@ export default function TopItemsCard({
             </div>
 
             <ul className="mt-4 divide-y divide-[#F4F3F7] sm:hidden">
-                {visibleItems.map((item) => (
+                {visibleItems.length === 0 ? (
+                    <li className="py-8 text-center text-[11px] text-[#77727F]">
+                        Belum ada item terjual dari pesanan selesai.
+                    </li>
+                ) : visibleItems.map((item) => (
                     <li key={item.rank} className="py-3">
                         <div className="flex items-start gap-2.5">
                             <span
@@ -213,20 +215,21 @@ export default function TopItemsCard({
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFF4] pt-4 text-[10.5px]">
                 <p className="text-[#77727F]">
-                    Showing top {visibleItems.length} of 38 menu items in current
-                    cycle
+                    {items.length > 0
+                        ? `Menampilkan ${visibleItems.length} dari ${items.length} item terjual`
+                        : 'Data penjualan menu belum tersedia'}
                 </p>
-                <button
-                    type="button"
-                    onClick={onToggle}
-                    aria-expanded={expanded}
-                    className="inline-flex items-center gap-1 rounded font-semibold text-[#8D4B00] transition hover:text-[#603200] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
-                >
-                    {expanded
-                        ? 'Collapse catalog view'
-                        : 'Open Full Catalog Analytics'}
-                    <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
+                {items.length > 4 && (
+                    <button
+                        type="button"
+                        onClick={onToggle}
+                        aria-expanded={expanded}
+                        className="inline-flex items-center gap-1 rounded font-semibold text-[#8D4B00] transition hover:text-[#603200] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                    >
+                        {expanded ? 'Tampilkan lebih sedikit' : 'Lihat semua'}
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                    </button>
+                )}
             </div>
         </section>
     );

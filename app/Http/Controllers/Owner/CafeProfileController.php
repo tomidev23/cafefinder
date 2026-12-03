@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers\Owner;
+
+use App\Http\Controllers\Controller;
+use App\Models\Cafe;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class CafeProfileController extends Controller
+{
+    /**
+     * Update or create the authenticated owner's cafe profile.
+     */
+    public function updateProfile(Request $request): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'area' => ['required', 'string', 'max:120'],
+            'address' => ['required', 'string', 'max:500'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'maps_url' => ['nullable', 'url', 'max:500'],
+            'wifi_speed' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'price_min' => ['nullable', 'integer', 'min:0'],
+            'price_max' => ['nullable', 'integer', 'min:0'],
+            'is_open' => ['boolean'],
+            'coworking' => ['boolean'],
+            'long_table' => ['boolean'],
+            'smoking' => ['boolean'],
+            'mushola' => ['boolean'],
+            'image' => ['nullable', 'image', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $cafe = $this->resolveOwnerCafe($owner);
+        $latitude = $validated['latitude'] ?? $cafe?->latitude;
+        $longitude = $validated['longitude'] ?? $cafe?->longitude;
+
+        if ($latitude === null || $longitude === null) {
+            throw ValidationException::withMessages([
+                'latitude' => 'Koordinat latitude dan longitude wajib diisi untuk gerai baru.',
+                'longitude' => 'Koordinat latitude dan longitude wajib diisi untuk gerai baru.',
+            ]);
+        }
+
+        $imagePath = $cafe?->image ?? '/images/cafe-placeholder.svg';
+
+        if ($request->hasFile('image')) {
+            $storedPath = $request->file('image')->store('cafes', 'public');
+            $imagePath = '/storage/'.$storedPath;
+        } elseif (! empty($validated['image_url'])) {
+            $imagePath = $validated['image_url'];
+        }
+
+        $attributes = [
+            'name' => $validated['name'],
+            'area' => $validated['area'],
+            'address' => $validated['address'],
+            'note' => $validated['note'] ?? null,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'maps_url' => $validated['maps_url'] ?? null,
+            'wifi_speed' => $validated['wifi_speed'] ?? null,
+            'price_min' => $validated['price_min'] ?? null,
+            'price_max' => $validated['price_max'] ?? null,
+            'is_open' => (bool) ($validated['is_open'] ?? true),
+            'coworking' => (bool) ($validated['coworking'] ?? false),
+            'long_table' => (bool) ($validated['long_table'] ?? false),
+            'smoking' => (bool) ($validated['smoking'] ?? false),
+            'mushola' => (bool) ($validated['mushola'] ?? false),
+            'image' => $imagePath,
+        ];
+
+        if ($cafe) {
+            $cafe->update($attributes);
+        } else {
+            $storeCode = $owner->store_code ?: $this->nextStoreCode();
+            $cafe = Cafe::query()->create([
+                ...$attributes,
+                'store_code' => $storeCode,
+                'slug' => Str::slug($validated['name']).'-'.Str::lower(Str::random(5)),
+            ]);
+            $owner->update(['store_code' => $storeCode]);
+        }
+
+        return back()->with('status', 'Profil kafe berhasil disimpan.');
+    }
+
+    /**
+     * Store a new menu item for the owner's cafe.
+     */
+    public function storeMenuItem(Request $request): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+        $cafe = $this->resolveOwnerCafe($owner);
+
+        abort_unless($cafe, 422, 'Silakan lengkapi profil kafe terlebih dahulu.');
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category' => ['required', 'string', 'max:100'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'serving_temperature' => ['nullable', 'in:hot,ice,warm'],
+            'barista_recommendation' => ['boolean'],
+            'in_stock' => ['boolean'],
+        ]);
+
+        $categorySlug = Str::slug($validated['category']) ?: 'menu';
+        $categoryId = DB::table('menu_categories')
+            ->where('cafe_id', $cafe->id)
+            ->where('slug', $categorySlug)
+            ->value('id');
+
+        if (! $categoryId) {
+            $categoryId = DB::table('menu_categories')->insertGetId([
+                'cafe_id' => $cafe->id,
+                'name' => $validated['category'],
+                'slug' => $categorySlug,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        DB::table('menu_items')->insert([
+            'cafe_id' => $cafe->id,
+            'category_id' => $categoryId,
+            'name' => $validated['name'],
+            'description' => $validated['description'] ?? null,
+            'price' => $validated['price'],
+            'image' => '/images/cafe-placeholder.svg',
+            'in_stock' => (bool) ($validated['in_stock'] ?? true),
+            'barista_recommendation' => (bool) ($validated['barista_recommendation'] ?? false),
+            'serving_temperature' => $validated['serving_temperature'] ?? 'hot',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('status', "Menu \"{$validated['name']}\" berhasil ditambahkan.");
+    }
+
+    /**
+     * Delete a menu item belonging to the owner's cafe.
+     */
+    public function destroyMenuItem(Request $request, int $id): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+        $cafe = $this->resolveOwnerCafe($owner);
+
+        abort_unless($cafe, 404);
+
+        $deleted = DB::table('menu_items')
+            ->where('id', $id)
+            ->where('cafe_id', $cafe->id)
+            ->delete();
+
+        abort_unless($deleted > 0, 404);
+
+        return back()->with('status', 'Item menu berhasil dihapus.');
+    }
+
+    /**
+     * Store a new table for the owner's cafe.
+     */
+    public function storeTable(Request $request): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+        $cafe = $this->resolveOwnerCafe($owner);
+
+        abort_unless($cafe, 422, 'Silakan lengkapi profil kafe terlebih dahulu.');
+
+        $validated = $request->validate([
+            'table_number' => ['required', 'string', 'max:20'],
+            'capacity' => ['required', 'integer', 'min:1', 'max:30'],
+            'zone_name' => ['required', 'string', 'max:80'],
+            'status' => ['nullable', 'in:available,occupied'],
+        ]);
+
+        $zoneId = DB::table('table_zones')
+            ->where('cafe_id', $cafe->id)
+            ->where('name', $validated['zone_name'])
+            ->value('id');
+
+        if (! $zoneId) {
+            $zoneId = DB::table('table_zones')->insertGetId([
+                'cafe_id' => $cafe->id,
+                'name' => $validated['zone_name'],
+                'description' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        DB::table('cafe_tables')->updateOrInsert(
+            [
+                'zone_id' => $zoneId,
+                'table_number' => $validated['table_number'],
+            ],
+            [
+                'capacity' => $validated['capacity'],
+                'status' => $validated['status'] ?? 'available',
+                'qr_active' => true,
+                'updated_at' => now(),
+                'created_at' => now(),
+            ],
+        );
+
+        return back()->with('status', "Meja #{$validated['table_number']} berhasil disimpan.");
+    }
+
+    /**
+     * Delete a table belonging to the owner's cafe.
+     */
+    public function destroyTable(Request $request, int $id): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+        $cafe = $this->resolveOwnerCafe($owner);
+
+        abort_unless($cafe, 404);
+
+        $deleted = DB::table('cafe_tables')
+            ->where('id', $id)
+            ->whereIn('zone_id', function ($query) use ($cafe): void {
+                $query->select('id')->from('table_zones')->where('cafe_id', $cafe->id);
+            })
+            ->delete();
+
+        abort_unless($deleted > 0, 404);
+
+        return back()->with('status', 'Meja berhasil dihapus.');
+    }
+
+    private function authorizeOwner(Request $request): User
+    {
+        $owner = $request->user();
+
+        abort_unless($owner && $owner->role === 'owner', 403);
+
+        return $owner;
+    }
+
+    private function resolveOwnerCafe(User $owner): ?Cafe
+    {
+        if (! $owner->store_code) {
+            return null;
+        }
+
+        return Cafe::query()
+            ->where('store_code', $owner->store_code)
+            ->first();
+    }
+
+    private function nextStoreCode(): string
+    {
+        do {
+            $storeCode = 'CF-'.Str::upper(Str::random(6));
+        } while (Cafe::query()->where('store_code', $storeCode)->exists());
+
+        return $storeCode;
+    }
+}

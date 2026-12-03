@@ -11,9 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,9 +39,9 @@ class RegisteredUserController extends Controller
             'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'role' => 'nullable|in:visitor,owner',
-            'cafe_name' => 'required_if:role,owner|string|max:255',
-            'cafe_area' => 'required_if:role,owner|string|max:120',
-            'cafe_address' => 'required_if:role,owner|string|max:500',
+            'cafe_name' => 'nullable|required_if:role,owner|string|max:255',
+            'cafe_area' => 'nullable|required_if:role,owner|string|max:120',
+            'cafe_address' => 'nullable|required_if:role,owner|string|max:500',
         ]);
 
         $role = $validated['role'] ?? 'visitor';
@@ -58,6 +58,7 @@ class RegisteredUserController extends Controller
                     'address' => $validated['cafe_address'],
                     'latitude' => 1.132,
                     'longitude' => 104.04,
+                    'is_open' => true,
                     'image' => '/images/cafe-placeholder.svg',
                 ]);
             }
@@ -80,8 +81,29 @@ class RegisteredUserController extends Controller
             ? "Cafe berhasil didaftarkan. Kode gerai Anda: {$user->store_code}."
             : null;
 
-        return redirect(route('dashboard.role', ['role' => $user->role], absolute: false))
-            ->with('status', $status);
+        $fallback = route('dashboard.role', ['role' => $user->role], absolute: false);
+        $intended = $request->session()->pull('url.intended');
+
+        $target = ($intended && $this->isIntendedAllowedForRole($intended, (string) $user->role))
+            ? $intended
+            : $fallback;
+
+        return redirect($target)->with('status', $status);
+    }
+
+    private function isIntendedAllowedForRole(string $url, string $role): bool
+    {
+        $path = parse_url($url, PHP_URL_PATH) ?: '';
+
+        if (str_starts_with($path, '/dashboard/')) {
+            return str_starts_with($path, "/dashboard/{$role}");
+        }
+
+        if ($path === '/pos') {
+            return in_array($role, ['owner', 'cashier'], true);
+        }
+
+        return true;
     }
 
     private function nextStoreCode(): string

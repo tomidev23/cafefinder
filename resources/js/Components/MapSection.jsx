@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '@inertiajs/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -1005,8 +1006,20 @@ export default function MapSection({
                                     </p>
                                 )}
 
-                                {/* Share & Google Maps Action Bar (Priority 7) */}
+                                {/* Share, Order & Google Maps Action Bar (Priority 7) */}
                                 <div className="mt-4 flex items-center gap-2 pt-3 border-t border-stone-100">
+                                    <Link
+                                        href={
+                                            selected?.slug || selected?.id
+                                                ? `/dashboard/visitor?tab=orders&cafe=${encodeURIComponent(selected.slug || selected.id)}`
+                                                : '/dashboard/visitor?tab=orders'
+                                        }
+                                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-900 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-amber-950 transition"
+                                    >
+                                        <Coffee className="h-3.5 w-3.5" />
+                                        <span>Pesan Sekarang</span>
+                                    </Link>
+
                                     <a
                                         href={googleMapsUrl}
                                         target="_blank"
@@ -1014,7 +1027,7 @@ export default function MapSection({
                                         className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-blue-700 transition"
                                     >
                                         <ExternalLink className="h-3.5 w-3.5" />
-                                        <span>Buka Google Maps</span>
+                                        <span>Google Maps</span>
                                     </a>
 
                                     <button
