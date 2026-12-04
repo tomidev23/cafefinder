@@ -3,12 +3,8 @@ import {
     X,
     Calendar,
     Clock,
-    Users,
     MapPin,
     CheckCircle2,
-    Sparkles,
-    ChevronRight,
-    Coffee
 } from 'lucide-react';
 
 export default function ReservationModal({ isOpen, onClose, cafe, onReservationComplete }) {

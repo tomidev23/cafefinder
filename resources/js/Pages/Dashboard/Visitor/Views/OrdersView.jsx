@@ -2,7 +2,6 @@ import { useForm } from '@inertiajs/react';
 import {
     Coffee,
     QrCode,
-    Sparkles,
     CheckCircle2,
     Calendar,
     Receipt,

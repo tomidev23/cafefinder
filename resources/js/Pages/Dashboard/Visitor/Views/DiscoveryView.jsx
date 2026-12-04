@@ -10,7 +10,6 @@ import {
     Heart,
     ChevronDown,
     QrCode,
-    Sparkles,
     ZoomIn,
     ZoomOut,
     LocateFixed,
@@ -292,7 +291,9 @@ export default function DiscoveryView({ onOrderCafe, onReserveCafe }) {
                                                     ? Coffee
                                                     : lower.includes('tenang') || lower.includes('silent')
                                                     ? VolumeX
-                                                    : Sparkles;
+                                                    : lower.includes('rating') || lower.includes('bintang')
+                                                    ? Star
+                                                    : null;
                                                 return (
                                                     <span
                                                         key={idx}

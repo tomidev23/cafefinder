@@ -1,22 +1,12 @@
 import { useState } from 'react';
 import {
     Tag,
-    Gift,
-    Percent,
-    Zap,
-    Sparkles,
     CheckCircle2,
     Clock,
-    MapPin,
-    QrCode,
     ChevronDown,
-    ArrowRight,
-    ShoppingBag,
     Coffee,
     Award,
-    Compass,
     Check,
-    Bookmark
 } from 'lucide-react';
 
 import { useFrontendData } from '@/utils/frontendData';

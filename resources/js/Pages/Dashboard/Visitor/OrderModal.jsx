@@ -9,7 +9,6 @@ import {
     Zap,
     Users,
     CreditCard,
-    Sparkles,
     ChevronRight,
     ArrowLeft
 } from 'lucide-react';
@@ -343,7 +342,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete }) {
                                 }`}
                             >
                                 <div className="p-2.5 rounded-xl bg-amber-900 text-white shrink-0">
-                                    <Sparkles className="h-5 w-5" />
+                                    < CreditCard className="h-5 w-5" />
                                 </div>
                                 <div>
                                     <h4 className="text-sm font-bold text-stone-900">CafePoints Saldo</h4>

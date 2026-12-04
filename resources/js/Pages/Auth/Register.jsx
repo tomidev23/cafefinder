@@ -10,7 +10,6 @@ import {
     LockKeyhole,
     Mail,
     ShieldCheck,
-    Sparkles,
     Store,
     UserRound,
 } from 'lucide-react';
@@ -220,7 +219,6 @@ export default function Register() {
                                 <div className="absolute inset-0 bg-linear-to-t from-[#2A170D]/95 via-[#2A170D]/40 to-transparent" />
                                 <div className="absolute bottom-4 left-4 right-4">
                                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
-                                        <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
                                         {isOwner ? 'Kemitraan Pemilik Kafe' : 'Ekosistem Penikmat Kopi'}
                                     </span>
                                     <h2 className="mt-2 text-[22px] font-bold leading-tight tracking-[-0.03em] text-white">
