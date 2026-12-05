@@ -104,16 +104,13 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
           })
         : [];
 
-    const activeStore = store ?? {
-        code: 'ART-88',
-        name: 'Artisan Roastery',
-        branch: 'Senopati Flagship',
-    };
-    const activeCashier = cashier ?? {
-        name: 'Sarah Nurhaliza',
-        staff_code: 'CSR-001',
-        shift: 'Pagi (07.00 – 15.00)',
-    };
+    const activeStore = store;
+    const activeCashier = cashier;
+    const hasTenantContext =
+        typeof activeStore?.code === 'string' &&
+        activeStore.code.trim() !== '' &&
+        typeof activeCashier?.name === 'string' &&
+        activeCashier.name.trim() !== '';
 
     const [cart, setCart] = useState(initialPosCart);
     const [heldOrders, setHeldOrders] = useState(initialHeldOrders);
@@ -435,6 +432,29 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
         second: '2-digit',
         hour12: false,
     });
+
+    if (!hasTenantContext) {
+        return (
+            <div className="min-h-screen bg-[#F3F5FB] text-[#231F2B] antialiased">
+                <Head title="POS tidak tersedia" />
+                <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 px-4 py-10">
+                    <h1 className="text-xl font-bold tracking-[-0.03em]">
+                        Terminal POS belum tersedia
+                    </h1>
+                    <p className="text-sm leading-6 text-[#6F6A78]">
+                        Akun ini belum terhubung ke gerai yang valid. Hubungi
+                        pemilik gerai atau administrator.
+                    </p>
+                    <Link
+                        href="/"
+                        className="w-fit rounded-lg bg-[#56311F] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#56311F]"
+                    >
+                        Kembali ke CafeFinder
+                    </Link>
+                </main>
+            </div>
+        );
+    }
 
     return (
         <div

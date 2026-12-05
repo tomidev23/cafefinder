@@ -46,15 +46,16 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $user = Auth::user();
-        $selectedRole = $request->input('role', $user?->role ?? 'visitor');
-
-        if (is_string($selectedRole) && in_array($selectedRole, ['visitor', 'owner', 'admin', 'cashier'], true)) {
-            $user?->update(['role' => $selectedRole]);
-        }
+        abort_unless($user, 401);
 
         $request->session()->regenerate();
 
-        $role = (string) ($user?->fresh()?->role ?? 'visitor');
+        $role = (string) $user->role;
+        if ($role === 'owner' && ! $user->ownedCafe()->exists()) {
+            return redirect()->route('profile.edit')
+                ->with('status', 'Cafe belum terhubung. Akses operasional tersedia setelah onboarding atau provisioning yang terotorisasi.');
+        }
+
         $fallback = route('dashboard.role', ['role' => $role], absolute: false);
         $intended = $request->session()->pull('url.intended');
 

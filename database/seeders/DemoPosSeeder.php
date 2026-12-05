@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -17,6 +18,7 @@ class DemoPosSeeder extends Seeder
      */
     public function run(): void
     {
+        $cafe = Cafe::query()->oldest('id')->firstOrFail();
         $permissions = [
             'transactions',
             'discounts',
@@ -77,26 +79,29 @@ class DemoPosSeeder extends Seeder
             ],
         ];
 
-        User::query()->updateOrCreate(
+        $owner = User::query()->updateOrCreate(
             ['email' => 'owner@cafefinder.test'],
             [
                 'name' => 'Rina Wijaya',
                 'password' => Hash::make('password'),
                 'role' => 'owner',
-                'store_code' => config('pos.store.code'),
+                'store_code' => $cafe->store_code,
                 'email_verified_at' => now(),
             ],
         );
+        $cafe = $owner->ownedCafe()->first() ?? $cafe;
+        $cafe->owner()->associate($owner);
+        $cafe->save();
 
         foreach ($cashiers as $cashier) {
-            User::query()->updateOrCreate(
+            $cashierUser = User::query()->updateOrCreate(
                 ['email' => $cashier['email']],
                 [
                     'name' => $cashier['name'],
                     'password' => Hash::make(Str::password(32)),
                     'role' => 'cashier',
                     'staff_code' => $cashier['staff_code'],
-                    'store_code' => config('pos.store.code'),
+                    'store_code' => $cafe->store_code,
                     'cashier_pin' => Hash::make($cashier['pin']),
                     'phone' => $cashier['phone'],
                     'shift' => $cashier['shift'],
@@ -104,6 +109,8 @@ class DemoPosSeeder extends Seeder
                     'email_verified_at' => now(),
                 ],
             );
+            $cashierUser->cafe()->associate($cafe);
+            $cashierUser->save();
         }
     }
 }

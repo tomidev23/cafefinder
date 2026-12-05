@@ -232,7 +232,6 @@ class CafePageData
     {
         $cafe = $this->cafeForUser($user);
         $cafeId = $cafe?->id;
-        $storeCode = $cafe?->store_code ?? $user?->store_code;
         $menuItems = $cafeId
             ? DB::table('menu_items')
                 ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
@@ -259,13 +258,12 @@ class CafePageData
                 ->select('reviews.*', 'users.name as reviewer_name')
                 ->get()
             : collect();
-        $ownerReplies = $cafeId && $storeCode
+        $ownerReplies = $cafeId && $cafe->owner_id
             ? DB::table('review_replies')
                 ->join('reviews', 'reviews.id', '=', 'review_replies.review_id')
                 ->join('users', 'users.id', '=', 'review_replies.user_id')
                 ->where('reviews.cafe_id', $cafeId)
-                ->where('users.role', 'owner')
-                ->where('users.store_code', $storeCode)
+                ->where('review_replies.user_id', $cafe->owner_id)
                 ->orderBy('review_replies.replied_at')
                 ->select(
                     'review_replies.id',
@@ -360,10 +358,10 @@ class CafePageData
             ])
             ->values()
             ->all();
-        $cashierUsers = $storeCode
+        $cashierUsers = $cafeId
             ? User::query()
                 ->where('role', 'cashier')
-                ->where('store_code', $storeCode)
+                ->where('cafe_id', $cafeId)
                 ->orderBy('staff_code')
                 ->get()
             : collect();
@@ -534,31 +532,12 @@ class CafePageData
                 'orders' => $hourlyOrderCounts,
                 'revenue' => $hourlyRevenue,
             ],
-        ] : [
-            'id' => 'default',
-            'name' => 'Belum ada kafe',
-            'seatsOccupied' => 0,
-            'seatsTotal' => 0,
-            'tablesOccupied' => 0,
-            'tablesTotal' => 0,
-            'revenue' => 0,
-            'orders' => 0,
-            'averageTicket' => 0,
-            'reviewCount' => 0,
-            'averageRating' => null,
-            'positiveReviews' => 0,
-            'repeatRate' => 0,
-            'repeatCustomers' => 0,
-            'customerCount' => 0,
-            'chart' => ['orders' => [], 'revenue' => []],
-            'settlements' => [],
-            'heatmap' => [],
-        ];
+        ] : null;
 
         return [
             'cafeProfile' => $cafe ? $this->cafeCard($cafe) : null,
             'tablesList' => $tables->map(fn (object $table): array => (array) $table)->values()->all(),
-            'branches' => [$branch['id'] => $branch],
+            'branches' => $branch ? [$branch['id'] => $branch] : [],
             'defaultCustomRange' => ['start' => now()->startOfMonth()->toDateString(), 'end' => now()->toDateString()],
             'hourLabels' => array_map(
                 fn (int $hour): string => sprintf('%02d:00', $hour),
@@ -575,7 +554,7 @@ class CafePageData
             'topMenuItems' => $topMenuItems->all(),
             'rosterSuggestions' => [],
             'dashboardTargets' => [],
-            'branchOptions' => [$branch],
+            'branchOptions' => $branch ? [$branch] : [],
             'rangeOptions' => [['id' => 'all', 'label' => 'Semua Data']],
             'sparklineBars' => [],
             'cashierKpis' => [
@@ -763,6 +742,9 @@ class CafePageData
         $items = $cafe
             ? DB::table('menu_items')->where('cafe_id', $cafe->id)->where('in_stock', true)->orderBy('name')->get()
             : collect();
+        $categories = $cafe
+            ? DB::table('menu_categories')->where('cafe_id', $cafe->id)->orderBy('name')->get(['id', 'name'])
+            : collect();
         $tables = $cafe
             ? DB::table('cafe_tables')
                 ->join('table_zones', 'table_zones.id', '=', 'cafe_tables.zone_id')
@@ -782,10 +764,7 @@ class CafePageData
             ])->values()->all(),
             'posCategories' => [
                 ['id' => 'all', 'label' => 'Semua Menu'],
-                ...DB::table('menu_categories')
-                    ->when($cafe, fn ($query) => $query->where('cafe_id', $cafe->id))
-                    ->orderBy('name')
-                    ->get(['id', 'name'])
+                ...$categories
                     ->map(fn (object $category): array => [
                         'id' => $category->id,
                         'label' => $category->name,
@@ -849,12 +828,16 @@ class CafePageData
         return DB::table($table)->where('cafe_id', $cafeId)->get()->map(fn (object $record): array => (array) $record)->values()->all();
     }
 
-    private function cafeForUser(?User $user): ?Cafe
+    public function cafeForUser(?User $user): ?Cafe
     {
-        $storeCode = $user?->store_code ?? config('pos.store.code');
+        if (! $user) {
+            return null;
+        }
 
-        return Cafe::query()
-            ->where('store_code', $storeCode)
-            ->first();
+        return match ($user->role) {
+            'owner' => $user->ownedCafe()->first(),
+            'cashier' => $user->cafe()->first(),
+            default => null,
+        };
     }
 }

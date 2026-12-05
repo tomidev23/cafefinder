@@ -41,17 +41,19 @@ class CafeProfileController extends Controller
         ]);
 
         $cafe = $this->resolveOwnerCafe($owner);
-        $latitude = $validated['latitude'] ?? $cafe?->latitude;
-        $longitude = $validated['longitude'] ?? $cafe?->longitude;
+        abort_unless($cafe, 404);
+
+        $latitude = $validated['latitude'] ?? $cafe->latitude;
+        $longitude = $validated['longitude'] ?? $cafe->longitude;
 
         if ($latitude === null || $longitude === null) {
             throw ValidationException::withMessages([
-                'latitude' => 'Koordinat latitude dan longitude wajib diisi untuk gerai baru.',
-                'longitude' => 'Koordinat latitude dan longitude wajib diisi untuk gerai baru.',
+                'latitude' => 'Koordinat latitude dan longitude wajib diisi.',
+                'longitude' => 'Koordinat latitude dan longitude wajib diisi.',
             ]);
         }
 
-        $imagePath = $cafe?->image ?? '/images/cafe-placeholder.svg';
+        $imagePath = $cafe->image ?? '/images/cafe-placeholder.svg';
 
         if ($request->hasFile('image')) {
             $storedPath = $request->file('image')->store('cafes', 'public');
@@ -79,17 +81,7 @@ class CafeProfileController extends Controller
             'image' => $imagePath,
         ];
 
-        if ($cafe) {
-            $cafe->update($attributes);
-        } else {
-            $storeCode = $owner->store_code ?: $this->nextStoreCode();
-            $cafe = Cafe::query()->create([
-                ...$attributes,
-                'store_code' => $storeCode,
-                'slug' => Str::slug($validated['name']).'-'.Str::lower(Str::random(5)),
-            ]);
-            $owner->update(['store_code' => $storeCode]);
-        }
+        $cafe->update($attributes);
 
         return back()->with('status', 'Profil kafe berhasil disimpan.');
     }
@@ -249,21 +241,6 @@ class CafeProfileController extends Controller
 
     private function resolveOwnerCafe(User $owner): ?Cafe
     {
-        if (! $owner->store_code) {
-            return null;
-        }
-
-        return Cafe::query()
-            ->where('store_code', $owner->store_code)
-            ->first();
-    }
-
-    private function nextStoreCode(): string
-    {
-        do {
-            $storeCode = 'CF-'.Str::upper(Str::random(6));
-        } while (Cafe::query()->where('store_code', $storeCode)->exists());
-
-        return $storeCode;
+        return $owner->ownedCafe()->first();
     }
 }
