@@ -18,7 +18,6 @@ import {
     ArrowRight,
     Star,
     Navigation,
-    Sparkles,
 } from 'lucide-react';
 
 /* ── Haversine Distance Calculation (km) ── */

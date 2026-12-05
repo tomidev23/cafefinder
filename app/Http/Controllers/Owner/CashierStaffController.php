@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cafe;
 use App\Models\User;
+use App\Services\CafePageData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -14,11 +16,9 @@ class CashierStaffController extends Controller
     /**
      * Register a new cashier for the owner's POS terminal.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, CafePageData $pageData): RedirectResponse
     {
-        $owner = $request->user();
-
-        abort_unless($owner && $owner->role === 'owner', 403);
+        ['cafe' => $cafe] = $this->ownerContext($request, $pageData);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -30,13 +30,13 @@ class CashierStaffController extends Controller
             'privileges.*' => ['string', 'max:80'],
         ]);
 
-        $user = User::query()->create([
+        $user = $cafe->cashiers()->create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make(Str::password(32)),
             'role' => 'cashier',
             'staff_code' => $this->nextStaffCode(),
-            'store_code' => $owner->store_code ?? config('pos.store.code'),
+            'store_code' => $cafe->store_code,
             'cashier_pin' => Hash::make($validated['pin']),
             'phone' => $validated['phone'] ?? null,
             'shift' => $validated['shift'] ?? null,
@@ -72,15 +72,13 @@ class CashierStaffController extends Controller
     /**
      * Delete a cashier staff by staff_code.
      */
-    public function destroy(Request $request, string $staff_code): RedirectResponse
+    public function destroy(Request $request, CafePageData $pageData, string $staff_code): RedirectResponse
     {
-        $owner = $request->user();
-
-        abort_unless($owner && $owner->role === 'owner', 403);
+        ['owner' => $owner, 'cafe' => $cafe] = $this->ownerContext($request, $pageData);
 
         $cashier = User::query()
             ->where('role', 'cashier')
-            ->where('store_code', $owner->store_code ?? config('pos.store.code'))
+            ->where('cafe_id', $cafe->id)
             ->where('staff_code', $staff_code)
             ->first();
 
@@ -101,11 +99,9 @@ class CashierStaffController extends Controller
     /**
      * Update a cashier's primary shift.
      */
-    public function updateShift(Request $request, string $staff_code): RedirectResponse
+    public function updateShift(Request $request, CafePageData $pageData, string $staff_code): RedirectResponse
     {
-        $owner = $request->user();
-
-        abort_unless($owner && $owner->role === 'owner', 403);
+        ['cafe' => $cafe] = $this->ownerContext($request, $pageData);
 
         $validated = $request->validate([
             'shift' => ['nullable', 'string', 'max:80'],
@@ -113,7 +109,7 @@ class CashierStaffController extends Controller
 
         $cashier = User::query()
             ->where('role', 'cashier')
-            ->where('store_code', $owner->store_code ?? config('pos.store.code'))
+            ->where('cafe_id', $cafe->id)
             ->where('staff_code', $staff_code)
             ->first();
 
@@ -127,5 +123,23 @@ class CashierStaffController extends Controller
             : "Shift utama {$cashier->name} ({$staff_code}) dihapus.";
 
         return back()->with('status', $status);
+    }
+
+    /**
+     * @return array{owner: User, cafe: Cafe}
+     */
+    private function ownerContext(Request $request, CafePageData $pageData): array
+    {
+        $owner = $request->user();
+
+        abort_unless($owner instanceof User && $owner->role === 'owner', 403);
+
+        $cafe = $pageData->cafeForUser($owner);
+        abort_unless($cafe, 404);
+
+        return [
+            'owner' => $owner,
+            'cafe' => $cafe,
+        ];
     }
 }

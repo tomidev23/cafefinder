@@ -1,8 +1,8 @@
-import { useForm } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, router, useForm } from '@inertiajs/react';
 import {
     Coffee,
     QrCode,
-    Sparkles,
     CheckCircle2,
     Calendar,
     Receipt,
@@ -48,8 +48,20 @@ export default function OrdersView({
     showComments,
     setShowComments,
     latestVerifiedReview = null,
+    reviewCafes = [],
+    visitorOrders = [],
+    isAuthenticated = false,
 }) {
     const commentForm = useForm({ content: '' });
+    const reviewForm = useForm({
+        cafe_id: selectedCafe?.id ? String(selectedCafe.id) : '',
+        rating: '',
+        content: '',
+        order_id: '',
+    });
+    const [reviewRequestError, setReviewRequestError] = useState('');
+    const [reviewSuccessMessage, setReviewSuccessMessage] = useState('');
+    const reviewRequestActive = useRef(false);
     const reviewDate = latestVerifiedReview?.publishedAt
         ? new Date(latestVerifiedReview.publishedAt.replace(' ', 'T')).toLocaleDateString('id-ID', {
             day: 'numeric',
@@ -57,6 +69,84 @@ export default function OrdersView({
             year: 'numeric',
         })
         : null;
+
+    useEffect(() => {
+        if (selectedCafe?.id) {
+            reviewForm.setData('cafe_id', String(selectedCafe.id));
+            reviewForm.setData('order_id', '');
+        }
+    }, [selectedCafe?.id]);
+
+    useEffect(() => {
+        const removeExceptionListener = router.on('exception', (event) => {
+            if (!reviewRequestActive.current) {
+                return;
+            }
+
+            event.preventDefault();
+            setReviewRequestError('Koneksi terputus. Periksa jaringan Anda lalu coba kirim ulasan kembali.');
+        });
+        const removeInvalidListener = router.on('invalid', (event) => {
+            if (!reviewRequestActive.current) {
+                return;
+            }
+
+            event.preventDefault();
+            setReviewRequestError(event.detail.response.status === 419
+                ? 'Sesi Anda berakhir. Silakan masuk kembali lalu coba kirim ulasan.'
+                : 'Server tidak dapat memproses ulasan saat ini. Silakan coba beberapa saat lagi.');
+        });
+
+        return () => {
+            removeExceptionListener();
+            removeInvalidListener();
+        };
+    }, []);
+
+    const completedOrdersForCafe = visitorOrders.filter((order) => (
+        String(order.cafe_id) === String(reviewForm.data.cafe_id)
+        && order.status === 'completed'
+    ));
+
+    const updateReviewField = (field, value) => {
+        reviewForm.setData(field, value);
+        reviewForm.clearErrors(field);
+        setReviewRequestError('');
+        setReviewSuccessMessage('');
+    };
+
+    const handleReviewSubmit = (event) => {
+        event.preventDefault();
+
+        reviewForm.transform(({ order_id, ...data }) => (
+            order_id ? { ...data, order_id } : data
+        )).post(route('visitor.reviews.store'), {
+            preserveScroll: true,
+            onStart: () => {
+                reviewRequestActive.current = true;
+                setReviewRequestError('');
+                setReviewSuccessMessage('');
+            },
+            onSuccess: (page) => {
+                const submittedReview = page.props.latestVerifiedReview;
+                const isSelectedCafeReview = String(submittedReview?.cafeId) === String(reviewForm.data.cafe_id);
+
+                setReviewSuccessMessage(
+                    isSelectedCafeReview && submittedReview.verified
+                        ? 'Ulasan berhasil disimpan dan pesanan terverifikasi.'
+                        : isSelectedCafeReview
+                            ? 'Ulasan berhasil disimpan tanpa verifikasi pesanan.'
+                            : 'Ulasan berhasil disimpan.',
+                );
+                reviewForm.setData('rating', '');
+                reviewForm.setData('content', '');
+                reviewForm.setData('order_id', '');
+            },
+            onFinish: () => {
+                reviewRequestActive.current = false;
+            },
+        });
+    };
 
     const handleCommentSubmit = (event) => {
         event.preventDefault();
@@ -592,6 +682,164 @@ export default function OrdersView({
                             Catatan rasa dan impresi seduhan yang Anda bagikan untuk komunitas pencinta kopi.
                         </p>
                     </div>
+                </div>
+
+                <div className="rounded-3xl border border-[#EFEAE3] bg-white p-5 sm:p-6 shadow-xs">
+                    <h3 className="text-base font-bold text-stone-900">Tulis ulasan cafe</h3>
+                    <p className="mt-1 text-xs text-stone-500">
+                        Ulasan dapat dikirim tanpa pesanan. Pesanan selesai hanya menjadi kandidat; backend memeriksa pembayaran sebelum memberi status terverifikasi.
+                    </p>
+
+                    {!isAuthenticated ? (
+                        <p className="mt-4 text-sm text-stone-600">
+                            <Link href={route('login')} className="font-semibold text-[#56311F] underline underline-offset-2">
+                                Masuk
+                            </Link>
+                            {' '}untuk menulis ulasan.
+                        </p>
+                    ) : reviewCafes.length === 0 ? (
+                        <p className="mt-4 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">
+                            Belum ada cafe yang tersedia untuk diberi ulasan.
+                        </p>
+                    ) : (
+                        <form onSubmit={handleReviewSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label htmlFor="review-cafe" className="mb-1.5 block text-xs font-semibold text-stone-700">
+                                    Cafe
+                                </label>
+                                <select
+                                    id="review-cafe"
+                                    value={reviewForm.data.cafe_id}
+                                    onChange={(event) => {
+                                        updateReviewField('cafe_id', event.target.value);
+                                        reviewForm.setData('order_id', '');
+                                        reviewForm.clearErrors('order_id');
+                                    }}
+                                    required
+                                    aria-invalid={Boolean(reviewForm.errors.cafe_id)}
+                                    aria-describedby={reviewForm.errors.cafe_id ? 'review-cafe-error' : undefined}
+                                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                >
+                                    <option value="">Pilih cafe</option>
+                                    {reviewCafes.map((cafe) => (
+                                        <option key={cafe.id} value={cafe.id}>
+                                            {cafe.name}{cafe.area ? ` — ${cafe.area}` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                {reviewForm.errors.cafe_id && (
+                                    <p id="review-cafe-error" className="mt-1 text-xs text-rose-700">
+                                        {reviewForm.errors.cafe_id}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label htmlFor="review-rating" className="mb-1.5 block text-xs font-semibold text-stone-700">
+                                    Rating
+                                </label>
+                                <select
+                                    id="review-rating"
+                                    value={reviewForm.data.rating}
+                                    onChange={(event) => updateReviewField(
+                                        'rating',
+                                        event.target.value ? Number(event.target.value) : '',
+                                    )}
+                                    required
+                                    aria-invalid={Boolean(reviewForm.errors.rating)}
+                                    aria-describedby={reviewForm.errors.rating ? 'review-rating-error' : undefined}
+                                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                >
+                                    <option value="">Pilih rating</option>
+                                    {[5, 4, 3, 2, 1].map((rating) => (
+                                        <option key={rating} value={rating}>{rating} dari 5</option>
+                                    ))}
+                                </select>
+                                {reviewForm.errors.rating && (
+                                    <p id="review-rating-error" className="mt-1 text-xs text-rose-700">
+                                        {reviewForm.errors.rating}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="sm:col-span-2">
+                                <label htmlFor="review-content" className="mb-1.5 block text-xs font-semibold text-stone-700">
+                                    Komentar
+                                </label>
+                                <textarea
+                                    id="review-content"
+                                    value={reviewForm.data.content}
+                                    onChange={(event) => updateReviewField('content', event.target.value)}
+                                    required
+                                    minLength={5}
+                                    maxLength={1000}
+                                    rows={4}
+                                    aria-invalid={Boolean(reviewForm.errors.content)}
+                                    aria-describedby={reviewForm.errors.content ? 'review-content-error' : undefined}
+                                    className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 placeholder:text-stone-400 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                    placeholder="Ceritakan pengalaman Anda..."
+                                />
+                                {reviewForm.errors.content && (
+                                    <p id="review-content-error" className="mt-1 text-xs text-rose-700">
+                                        {reviewForm.errors.content}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="sm:col-span-2">
+                                <label htmlFor="review-order" className="mb-1.5 block text-xs font-semibold text-stone-700">
+                                    Pesanan selesai (opsional)
+                                </label>
+                                <select
+                                    id="review-order"
+                                    value={reviewForm.data.order_id}
+                                    onChange={(event) => updateReviewField('order_id', event.target.value)}
+                                    disabled={!reviewForm.data.cafe_id || completedOrdersForCafe.length === 0}
+                                    aria-invalid={Boolean(reviewForm.errors.order_id)}
+                                    aria-describedby={reviewForm.errors.order_id ? 'review-order-error' : 'review-order-help'}
+                                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F] disabled:cursor-not-allowed disabled:bg-stone-50"
+                                >
+                                    <option value="">Kirim tanpa pesanan</option>
+                                    {completedOrdersForCafe.map((order) => (
+                                        <option key={order.id} value={order.id}>
+                                            {order.order_code || `Pesanan #${order.id}`}
+                                        </option>
+                                    ))}
+                                </select>
+                                <p id="review-order-help" className="mt-1 text-xs text-stone-500">
+                                    {completedOrdersForCafe.length > 0
+                                        ? 'Pembayaran diverifikasi oleh server. Jika pesanan tidak memenuhi syarat, ulasan tetap tersimpan tanpa status terverifikasi.'
+                                        : 'Tidak ada pesanan selesai untuk cafe ini. Ulasan tetap dapat dikirim tanpa pesanan.'}
+                                </p>
+                                {reviewForm.errors.order_id && (
+                                    <p id="review-order-error" className="mt-1 text-xs text-rose-700">
+                                        {reviewForm.errors.order_id}
+                                    </p>
+                                )}
+                            </div>
+
+                            {reviewRequestError && (
+                                <p role="alert" className="sm:col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+                                    {reviewRequestError}
+                                </p>
+                            )}
+                            {reviewSuccessMessage && (
+                                <p role="status" className="sm:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                                    {reviewSuccessMessage}
+                                </p>
+                            )}
+
+                            <div className="sm:col-span-2 flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={reviewForm.processing || !reviewForm.data.cafe_id || !reviewForm.data.rating || reviewForm.data.content.trim().length < 5}
+                                    className="inline-flex items-center justify-center rounded-xl bg-[#56311F] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#432516] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {reviewForm.processing ? 'Mengirim ulasan...' : 'Kirim ulasan'}
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </div>
 
                 {!latestVerifiedReview ? (

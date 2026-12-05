@@ -3095,9 +3095,7 @@ class CafeSeeder extends Seeder
                 'image' => '/images/cafe-placeholder.svg',
             ]);
             $cafe->update([
-                'store_code' => $index === 0
-                    ? config('pos.store.code', 'ART-88')
-                    : 'CF-'.str_pad((string) $cafe->id, 3, '0', STR_PAD_LEFT),
+                'store_code' => 'CF-'.str_pad((string) $cafe->id, 3, '0', STR_PAD_LEFT),
             ]);
             $cafes->push($cafe);
         }
@@ -3162,7 +3160,7 @@ class CafeSeeder extends Seeder
     {
         $userId = User::query()->value('id');
         foreach (array_slice($data['reviews']['reviews'], 0, 20) as $review) {
-            DB::table('reviews')->insert(['cafe_id' => $cafe->id, 'user_id' => $userId, 'rating' => $review['rating'], 'category' => $review['category'] ?? null, 'content' => trim($review['text'], '“”'), 'verified' => (bool) ($review['verified'] ?? false), 'helpful_count' => (int) ($review['helpful'] ?? 0), 'published_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('reviews')->insert(['cafe_id' => $cafe->id, 'user_id' => $userId, 'rating' => $review['rating'], 'category' => $review['category'] ?? null, 'content' => trim($review['text'], '“”'), 'verified' => false, 'helpful_count' => (int) ($review['helpful'] ?? 0), 'published_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 

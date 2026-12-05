@@ -2,9 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cafe extends Model
 {
@@ -38,6 +41,17 @@ class Cafe extends Model
         'note',
         'image',
     ];
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function cashiers(): HasMany
+    {
+        return $this->hasMany(User::class, 'cafe_id')
+            ->where('role', UserRole::CASHIER->value);
+    }
 
     /**
      * The accessors to append to the model's array form.

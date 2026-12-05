@@ -10,7 +10,6 @@ import {
     LockKeyhole,
     Mail,
     ShieldCheck,
-    Sparkles,
     Store,
     UserRound,
 } from 'lucide-react';
@@ -68,6 +67,8 @@ export default function Register() {
         cafe_name: '',
         cafe_area: '',
         cafe_address: '',
+        cafe_latitude: '',
+        cafe_longitude: '',
     });
 
     useEffect(() => {
@@ -220,7 +221,6 @@ export default function Register() {
                                 <div className="absolute inset-0 bg-linear-to-t from-[#2A170D]/95 via-[#2A170D]/40 to-transparent" />
                                 <div className="absolute bottom-4 left-4 right-4">
                                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
-                                        <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
                                         {isOwner ? 'Kemitraan Pemilik Kafe' : 'Ekosistem Penikmat Kopi'}
                                     </span>
                                     <h2 className="mt-2 text-[22px] font-bold leading-tight tracking-[-0.03em] text-white">
@@ -372,7 +372,6 @@ export default function Register() {
                                             <input
                                                 value={data.cafe_name}
                                                 onChange={(e) => setData('cafe_name', e.target.value)}
-                                                required
                                                 placeholder="Contoh: Kopi Senja"
                                                 className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 focus:ring-0 dark:text-stone-100"
                                             />
@@ -386,7 +385,6 @@ export default function Register() {
                                             <input
                                                 value={data.cafe_area}
                                                 onChange={(e) => setData('cafe_area', e.target.value)}
-                                                required
                                                 placeholder="Contoh: Batam Center"
                                                 className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
                                             />
@@ -397,11 +395,36 @@ export default function Register() {
                                             <input
                                                 value={data.cafe_address}
                                                 onChange={(e) => setData('cafe_address', e.target.value)}
-                                                required
                                                 placeholder="Alamat lengkap gerai"
                                                 className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
                                             />
                                             {errors.cafe_address && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_address}</span>}
+                                        </label>
+                                    </div>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <label className="block">
+                                            <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Latitude</span>
+                                            <input
+                                                type="number"
+                                                step="any"
+                                                value={data.cafe_latitude}
+                                                onChange={(e) => setData('cafe_latitude', e.target.value)}
+                                                placeholder="Contoh: 1.132"
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                            />
+                                            {errors.cafe_latitude && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_latitude}</span>}
+                                        </label>
+                                        <label className="block">
+                                            <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Longitude</span>
+                                            <input
+                                                type="number"
+                                                step="any"
+                                                value={data.cafe_longitude}
+                                                onChange={(e) => setData('cafe_longitude', e.target.value)}
+                                                placeholder="Contoh: 104.04"
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                            />
+                                            {errors.cafe_longitude && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_longitude}</span>}
                                         </label>
                                     </div>
                                 </>

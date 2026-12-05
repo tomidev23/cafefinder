@@ -11,7 +11,6 @@ import {
     LockKeyhole,
     Monitor,
     ShieldCheck,
-    Sparkles,
     Store,
     UserRound,
 } from 'lucide-react';

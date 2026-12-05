@@ -34,6 +34,7 @@ class CashierLoginController extends Controller
 
         $cashier = User::query()
             ->where('role', 'cashier')
+            ->whereHas('cafe')
             ->where('store_code', $storeCode)
             ->where(function ($query) use ($staff) {
                 $query->where('staff_code', $staff)

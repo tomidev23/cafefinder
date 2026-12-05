@@ -5,7 +5,6 @@ use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Visitor\ReviewController;
-use App\Models\Cafe;
 use App\Models\User;
 use App\Services\CafePageData;
 use Illuminate\Foundation\Application;
@@ -73,11 +72,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
             return redirect()->route('pos');
         }
 
-        $storeCode = $user->store_code ?? config('pos.store.code');
+        $cafeId = null;
+
+        if ($role === UserRole::OWNER_CAFFE->value) {
+            $cafe = $pageData->cafeForUser($user);
+            abort_unless($cafe, 404);
+            $cafeId = $cafe->id;
+        }
+
         $cashiers = $role === UserRole::OWNER_CAFFE->value
             ? User::query()
                 ->where('role', 'cashier')
-                ->where('store_code', $storeCode)
+                ->where('cafe_id', $cafeId)
                 ->orderBy('staff_code')
                 ->get([
                     'id',
@@ -140,22 +146,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         abort_unless(in_array($role, ['owner', 'cashier'], true), 403);
 
-        $storeCode = $user->store_code ?? config('pos.store.code');
-        $cafe = Cafe::query()->where('store_code', $storeCode)->first();
-        $store = array_merge(config('pos.store'), [
-            'code' => $storeCode,
-            'name' => $cafe?->name ?? config('pos.store.name'),
-            'branch' => $cafe?->area ?? config('pos.store.branch'),
-            'address' => $cafe?->address ?? config('pos.store.address'),
-            'image' => $cafe?->image ?? config('pos.store.image'),
-        ]);
+        $cafe = $pageData->cafeForUser($user);
+        abort_unless($cafe, 404);
+        $store = [
+            'code' => $cafe->store_code,
+            'name' => $cafe->name,
+            'branch' => $cafe->area ?? '',
+            'address' => $cafe->address ?? '',
+            'terminal' => 'POS Terminal',
+            'shift' => $user->shift ?? '',
+            'image' => $cafe->image ?? '/images/cafe-placeholder.svg',
+        ];
 
         return Inertia::render('POS/Terminal', [
             'store' => $store,
             'cashier' => [
                 'name' => $user->name,
                 'staff_code' => $user->staff_code,
-                'shift' => $user->shift ?? config('pos.store.shift'),
+                'shift' => $user->shift ?? '',
             ],
             'preview' => $role === 'owner',
             'posData' => $pageData->pos($user),

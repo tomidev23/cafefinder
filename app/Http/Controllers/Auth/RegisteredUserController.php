@@ -39,38 +39,71 @@ class RegisteredUserController extends Controller
             'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'role' => 'nullable|in:visitor,owner',
-            'cafe_name' => 'nullable|required_if:role,owner|string|max:255',
-            'cafe_area' => 'nullable|required_if:role,owner|string|max:120',
-            'cafe_address' => 'nullable|required_if:role,owner|string|max:500',
+            'cafe_name' => [
+                'exclude_unless:role,owner',
+                'nullable',
+                'required_with:cafe_area,cafe_address,cafe_latitude,cafe_longitude',
+                'string',
+                'max:255',
+            ],
+            'cafe_area' => [
+                'exclude_unless:role,owner',
+                'nullable',
+                'required_with:cafe_name,cafe_address,cafe_latitude,cafe_longitude',
+                'string',
+                'max:120',
+            ],
+            'cafe_address' => [
+                'exclude_unless:role,owner',
+                'nullable',
+                'required_with:cafe_name,cafe_area,cafe_latitude,cafe_longitude',
+                'string',
+                'max:500',
+            ],
+            'cafe_latitude' => [
+                'exclude_unless:role,owner',
+                'nullable',
+                'required_with:cafe_name,cafe_area,cafe_address,cafe_longitude',
+                'numeric',
+                'between:-90,90',
+            ],
+            'cafe_longitude' => [
+                'exclude_unless:role,owner',
+                'nullable',
+                'required_with:cafe_name,cafe_area,cafe_address,cafe_latitude',
+                'numeric',
+                'between:-180,180',
+            ],
         ]);
 
         $role = $validated['role'] ?? 'visitor';
 
         $user = DB::transaction(function () use ($validated, $role): User {
-            $cafe = null;
-
-            if ($role === 'owner') {
-                $cafe = Cafe::create([
-                    'store_code' => $this->nextStoreCode(),
-                    'name' => $validated['cafe_name'],
-                    'slug' => Str::slug($validated['cafe_name']).'-'.Str::lower(Str::random(5)),
-                    'area' => $validated['cafe_area'],
-                    'address' => $validated['cafe_address'],
-                    'latitude' => 1.132,
-                    'longitude' => 104.04,
-                    'is_open' => true,
-                    'image' => '/images/cafe-placeholder.svg',
-                ]);
-            }
-
-            return User::create([
+            $user = User::create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
                 'role' => $role,
-                'store_code' => $cafe?->store_code,
                 'email_verified_at' => now(),
             ]);
+
+            if ($role === 'owner' && isset($validated['cafe_name'])) {
+                $storeCode = $this->nextStoreCode();
+                $user->ownedCafe()->create([
+                    'store_code' => $storeCode,
+                    'name' => $validated['cafe_name'],
+                    'slug' => Str::slug($validated['cafe_name']).'-'.Str::lower(Str::random(5)),
+                    'area' => $validated['cafe_area'],
+                    'address' => $validated['cafe_address'],
+                    'latitude' => $validated['cafe_latitude'],
+                    'longitude' => $validated['cafe_longitude'],
+                    'is_open' => true,
+                    'image' => '/images/cafe-placeholder.svg',
+                ]);
+                $user->update(['store_code' => $storeCode]);
+            }
+
+            return $user;
         });
 
         event(new Registered($user));
@@ -79,9 +112,13 @@ class RegisteredUserController extends Controller
 
         $status = $user->store_code
             ? "Cafe berhasil didaftarkan. Kode gerai Anda: {$user->store_code}."
-            : null;
+            : ($role === 'owner'
+                ? 'Akun owner berhasil dibuat tanpa cafe. Hubungi administrator untuk provisioning sebelum mengakses fitur operasional.'
+                : null);
 
-        $fallback = route('dashboard.role', ['role' => $user->role], absolute: false);
+        $fallback = $role === 'owner' && ! $user->store_code
+            ? route('profile.edit', absolute: false)
+            : route('dashboard.role', ['role' => $user->role], absolute: false);
         $intended = $request->session()->pull('url.intended');
 
         $target = ($intended && $this->isIntendedAllowedForRole($intended, (string) $user->role))

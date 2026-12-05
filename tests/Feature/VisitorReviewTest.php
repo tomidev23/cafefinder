@@ -6,6 +6,7 @@ use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class VisitorReviewTest extends TestCase
@@ -125,6 +126,85 @@ class VisitorReviewTest extends TestCase
         ]);
     }
 
+    #[DataProvider('nonVisitorRoles')]
+    public function test_non_visitors_cannot_comment_or_vote_on_reviews(string $role): void
+    {
+        $cafe = Cafe::factory()->create();
+        $visitor = User::factory()->create(['role' => 'visitor']);
+        $user = User::factory()->create(['role' => $role]);
+        $reviewId = DB::table('reviews')->insertGetId([
+            'cafe_id' => $cafe->id,
+            'user_id' => $visitor->id,
+            'rating' => 4,
+            'content' => 'Ulasan untuk pengujian akses.',
+            'verified' => false,
+            'helpful_count' => 0,
+            'published_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('visitor.reviews.replies.store', $reviewId), [
+                'content' => 'Komentar yang tidak diizinkan.',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->post(route('visitor.reviews.helpful', $reviewId))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('review_replies', 0);
+        $this->assertDatabaseCount('review_votes', 0);
+    }
+
+    public static function nonVisitorRoles(): array
+    {
+        return [
+            'owner' => ['owner'],
+            'cashier' => ['cashier'],
+            'admin' => ['admin'],
+        ];
+    }
+
+    #[DataProvider('nonOwnerRoles')]
+    public function test_cashiers_and_admins_cannot_submit_owner_replies(string $role): void
+    {
+        $cafe = Cafe::factory()->create(['store_code' => 'CF-OWNER1']);
+        $visitor = User::factory()->create(['role' => 'visitor']);
+        $user = User::factory()->create([
+            'role' => $role,
+            'store_code' => 'CF-OWNER1',
+        ]);
+        $reviewId = DB::table('reviews')->insertGetId([
+            'cafe_id' => $cafe->id,
+            'user_id' => $visitor->id,
+            'rating' => 5,
+            'content' => 'Ulasan untuk pengujian role owner.',
+            'verified' => false,
+            'helpful_count' => 0,
+            'published_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('owner.reviews.replies.store', $reviewId), [
+                'content' => 'Balasan yang tidak diizinkan.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('review_replies', 0);
+    }
+
+    public static function nonOwnerRoles(): array
+    {
+        return [
+            'cashier' => ['cashier'],
+            'admin' => ['admin'],
+        ];
+    }
+
     public function test_owner_can_reply_only_to_reviews_for_their_cafe_and_dashboard_loads_reply(): void
     {
         $cafe = Cafe::factory()->create(['store_code' => 'CF-OWNER1']);
@@ -199,5 +279,34 @@ class VisitorReviewTest extends TestCase
                 ->where('reviewMetrics.positiveRate', '100%')
                 ->where('ratingDistribution.0.count', 1)
                 ->where('reviews.0.ownerReply.text', 'Terima kasih sudah berkunjung.'));
+    }
+
+    public function test_owner_without_store_code_cannot_reply_to_a_cafe_without_store_code(): void
+    {
+        $cafe = Cafe::factory()->create(['store_code' => null]);
+        $owner = User::factory()->create([
+            'role' => 'owner',
+            'store_code' => null,
+        ]);
+        $visitor = User::factory()->create(['role' => 'visitor']);
+        $reviewId = DB::table('reviews')->insertGetId([
+            'cafe_id' => $cafe->id,
+            'user_id' => $visitor->id,
+            'rating' => 5,
+            'content' => 'Ulasan untuk cafe tanpa tenant.',
+            'verified' => false,
+            'helpful_count' => 0,
+            'published_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($owner)
+            ->post(route('owner.reviews.replies.store', $reviewId), [
+                'content' => 'Balasan tanpa gerai valid.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('review_replies', 0);
     }
 }

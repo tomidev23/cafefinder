@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Cafe;
 use App\Models\User;
+use App\Services\CafePageData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DashboardRoleAccessTest extends TestCase
@@ -14,8 +16,13 @@ class DashboardRoleAccessTest extends TestCase
 
     public function test_owner_user_can_only_access_owner_dashboard(): void
     {
+        $cafe = Cafe::factory()->create([
+            'store_code' => 'CF-OWN001',
+        ]);
+
         $user = User::factory()->create([
             'role' => 'owner',
+            'store_code' => $cafe->store_code,
         ]);
 
         $this->actingAs($user)
@@ -29,6 +36,96 @@ class DashboardRoleAccessTest extends TestCase
             ->from(route('dashboard.role', ['role' => 'owner']))
             ->get(route('dashboard.role', ['role' => 'admin']))
             ->assertForbidden();
+    }
+
+    #[DataProvider('invalidStoreCodes')]
+    public function test_owner_without_a_matching_cafe_cannot_access_operational_dashboard(?string $storeCode): void
+    {
+        Cafe::factory()->create([
+            'store_code' => 'ART-88',
+            'name' => 'Default Tenant Cafe',
+        ]);
+
+        $owner = User::factory()->create([
+            'role' => 'owner',
+            'store_code' => $storeCode,
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('dashboard.role', ['role' => 'owner']))
+            ->assertNotFound();
+    }
+
+    #[DataProvider('invalidStoreCodes')]
+    public function test_owner_page_data_does_not_include_a_default_or_missing_cafe(?string $storeCode): void
+    {
+        $cafe = Cafe::factory()->create([
+            'store_code' => 'ART-88',
+            'name' => 'Default Tenant Cafe',
+        ]);
+
+        User::factory()->create([
+            'role' => 'cashier',
+            'store_code' => $cafe->store_code,
+        ]);
+
+        $owner = User::factory()->create([
+            'role' => 'owner',
+            'store_code' => $storeCode,
+        ]);
+
+        $pageData = app(CafePageData::class)->owner($owner);
+
+        $this->assertNull($pageData['cafeProfile']);
+        $this->assertSame([], $pageData['liveOrders']);
+        $this->assertSame(0, $pageData['cashierKpis']['totalCashiers']);
+    }
+
+    #[DataProvider('invalidStoreCodes')]
+    public function test_pos_page_data_does_not_include_a_default_or_missing_cafe(?string $storeCode): void
+    {
+        $cafe = Cafe::factory()->create([
+            'store_code' => 'ART-88',
+            'name' => 'Default Tenant Cafe',
+        ]);
+        $categoryId = DB::table('menu_categories')->insertGetId([
+            'cafe_id' => $cafe->id,
+            'name' => 'Tenant Category',
+            'slug' => 'tenant-category',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('menu_items')->insert([
+            'cafe_id' => $cafe->id,
+            'category_id' => $categoryId,
+            'name' => 'Tenant Menu Item',
+            'price' => 25000,
+            'in_stock' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $cashier = User::factory()->create([
+            'role' => 'cashier',
+            'store_code' => $storeCode,
+        ]);
+
+        $pageData = app(CafePageData::class)->pos($cashier);
+
+        $this->assertSame([], $pageData['posProducts']);
+        $this->assertSame([
+            ['id' => 'all', 'label' => 'Semua Menu'],
+        ], $pageData['posCategories']);
+    }
+
+    /**
+     * @return array<string, array{string|null}>
+     */
+    public static function invalidStoreCodes(): array
+    {
+        return [
+            'unassigned' => [null],
+            'unknown' => ['CF-MISSING'],
+        ];
     }
 
     public function test_visitor_receives_selected_cafe_from_landing_page_query(): void
@@ -60,6 +157,7 @@ class DashboardRoleAccessTest extends TestCase
                 ->component('Dashboard')
                 ->where('role', 'visitor')
                 ->where('tab', 'orders')
+                ->where('storeCode', null)
                 ->where('selectedCafeSlug', $cafe->slug)
                 ->where('visitorCafes.0.slug', $cafe->slug)
                 ->where('visitorCafes.0.canOrderNow', true));

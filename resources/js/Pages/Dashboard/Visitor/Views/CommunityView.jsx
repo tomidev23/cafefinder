@@ -9,7 +9,6 @@ import {
     Calendar,
     MapPin,
     Coffee,
-    Sparkles,
     SlidersHorizontal,
     Plus,
     Copy,
@@ -250,9 +249,9 @@ export default function CommunityView({ onCuppingRSVP }) {
                             </p>
 
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">🌸 Floral Jasmine</span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">🍑 White Peach</span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-900 border border-orange-200 text-xs font-semibold">🍯 Cane Sugar</span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">Floral Jasmine</span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">White Peach</span>
+                                <span className="px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-900 border border-orange-200 text-xs font-semibold">Cane Sugar</span>
                                 <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[11px] font-medium">Acidity: Sparkling Citric (4/5)</span>
                                 <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[11px] font-medium">Body: Silky Tea-like (2.5/5)</span>
                             </div>

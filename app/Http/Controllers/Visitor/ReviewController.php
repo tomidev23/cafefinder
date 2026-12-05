@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Visitor;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReviewController extends Controller
 {
@@ -18,46 +21,83 @@ class ReviewController extends Controller
         $user = $request->user();
 
         abort_unless($user, 401);
+        abort_unless($user->role === UserRole::VISITOR->value, 403);
 
         $validated = $request->validate([
             'cafe_id' => ['required', 'integer', 'exists:cafes,id'],
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
             'category' => ['nullable', 'string', 'max:120'],
             'content' => ['required', 'string', 'min:5', 'max:1000'],
+            'order_id' => ['nullable', 'integer'],
         ]);
 
-        $hasOrder = DB::table('orders')
-            ->where('user_id', $user->id)
-            ->where('cafe_id', $validated['cafe_id'])
-            ->exists();
+        try {
+            DB::transaction(function () use ($user, $validated): void {
+                $order = null;
 
-        DB::transaction(function () use ($user, $validated, $hasOrder): void {
-            DB::table('reviews')->insert([
-                'cafe_id' => $validated['cafe_id'],
-                'user_id' => $user->id,
-                'order_id' => null,
-                'rating' => $validated['rating'],
-                'category' => $validated['category'] ?? null,
-                'content' => $validated['content'],
-                'verified' => $hasOrder,
-                'helpful_count' => 0,
-                'published_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+                if (isset($validated['order_id'])) {
+                    $order = DB::table('orders')
+                        ->where('id', $validated['order_id'])
+                        ->where('user_id', $user->id)
+                        ->where('cafe_id', $validated['cafe_id'])
+                        ->where('status', 'completed')
+                        ->lockForUpdate()
+                        ->first();
+                }
 
-            $stats = DB::table('reviews')
-                ->where('cafe_id', $validated['cafe_id'])
-                ->selectRaw('COUNT(*) as total, AVG(rating) as avg_rating')
-                ->first();
+                $orderId = null;
 
-            Cafe::query()
-                ->where('id', $validated['cafe_id'])
-                ->update([
-                    'reviews_count' => (int) ($stats->total ?? 0),
-                    'rating' => round((float) ($stats->avg_rating ?? $validated['rating']), 1),
+                if ($order !== null && DB::table('payments')
+                    ->where('order_id', $order->id)
+                    ->where('status', 'paid')
+                    ->exists()) {
+                    $orderId = (int) $order->id;
+                }
+
+                if ($orderId !== null && DB::table('reviews')->where('order_id', $orderId)->exists()) {
+                    throw ValidationException::withMessages([
+                        'order_id' => 'Pesanan ini sudah digunakan untuk ulasan.',
+                    ]);
+                }
+
+                DB::table('reviews')->insert([
+                    'cafe_id' => $validated['cafe_id'],
+                    'user_id' => $user->id,
+                    'order_id' => $orderId,
+                    'rating' => $validated['rating'],
+                    'category' => $validated['category'] ?? null,
+                    'content' => $validated['content'],
+                    'verified' => $orderId !== null,
+                    'helpful_count' => 0,
+                    'published_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
-        });
+
+                $stats = DB::table('reviews')
+                    ->where('cafe_id', $validated['cafe_id'])
+                    ->selectRaw('COUNT(*) as total, AVG(rating) as avg_rating')
+                    ->first();
+
+                Cafe::query()
+                    ->where('id', $validated['cafe_id'])
+                    ->update([
+                        'reviews_count' => (int) ($stats->total ?? 0),
+                        'rating' => round((float) ($stats->avg_rating ?? $validated['rating']), 1),
+                    ]);
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $isOrderReviewDuplicate = $exception->index === 'reviews_order_id_unique'
+                || ($exception->index === null && $exception->columns === ['order_id']);
+
+            if (! $isOrderReviewDuplicate) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages([
+                'order_id' => 'Pesanan ini sudah digunakan untuk ulasan.',
+            ]);
+        }
 
         return back()->with('status', 'Ulasan Anda berhasil dipublikasikan.');
     }
@@ -69,7 +109,7 @@ class ReviewController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user, 401);
+        abort_unless($user && $user->role === UserRole::VISITOR->value, 403);
 
         $exists = DB::table('reviews')->where('id', $review)->exists();
         abort_unless($exists, 404);
@@ -98,16 +138,12 @@ class ReviewController extends Controller
         $owner = $request->user();
 
         abort_unless($owner && $owner->role === 'owner', 403);
-
-        $cafeId = Cafe::query()
-            ->where('store_code', $owner->store_code)
-            ->value('id');
-
-        abort_unless($cafeId, 403);
+        $cafe = $owner->ownedCafe()->first();
+        abort_unless($cafe, 403);
         abort_unless(
             DB::table('reviews')
                 ->where('id', $review)
-                ->where('cafe_id', $cafeId)
+                ->where('cafe_id', $cafe->id)
                 ->exists(),
             404,
         );
@@ -115,8 +151,7 @@ class ReviewController extends Controller
         $hasOwnerReply = DB::table('review_replies')
             ->join('users', 'users.id', '=', 'review_replies.user_id')
             ->where('review_replies.review_id', $review)
-            ->where('users.role', 'owner')
-            ->where('users.store_code', $owner->store_code)
+            ->where('review_replies.user_id', $owner->id)
             ->exists();
 
         abort_if($hasOwnerReply, 409, 'An owner response already exists for this review.');
@@ -144,7 +179,7 @@ class ReviewController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user, 401);
+        abort_unless($user && $user->role === UserRole::VISITOR->value, 403);
 
         $exists = DB::table('reviews')->where('id', $review)->exists();
         abort_unless($exists, 404);

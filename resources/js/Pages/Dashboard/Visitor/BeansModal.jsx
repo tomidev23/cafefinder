@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Coffee, CheckCircle2, ShieldCheck, ShoppingBag, Sparkles } from 'lucide-react';
+import { X, Coffee, CheckCircle2,  ShoppingBag,  } from 'lucide-react';
 
 export default function BeansModal({ isOpen, onClose }) {
     if (!isOpen) return null;

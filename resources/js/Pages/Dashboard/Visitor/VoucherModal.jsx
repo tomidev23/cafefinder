@@ -1,4 +1,4 @@
-import { X, Gift, Sparkles, CheckCircle2, Ticket, QrCode } from 'lucide-react';
+import { X, Gift, QrCode } from 'lucide-react';
 
 export default function VoucherModal({ isOpen, onClose, stampsCount = 7 }) {
     if (!isOpen) return null;

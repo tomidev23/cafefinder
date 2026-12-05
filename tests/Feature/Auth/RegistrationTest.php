@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -48,6 +49,36 @@ class RegistrationTest extends TestCase
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard.role', ['role' => 'owner'], absolute: false));
+    }
+
+    #[DataProvider('nonPublicRoles')]
+    public function test_public_registration_rejects_privileged_roles(string $role): void
+    {
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Admin Attempt',
+            'email' => "{$role}-attempt@example.com",
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'role' => $role,
+        ]);
+
+        $this->assertGuest();
+        $response->assertRedirect('/register');
+        $response->assertSessionHasErrors('role');
+        $this->assertDatabaseMissing('users', [
+            'email' => "{$role}-attempt@example.com",
+        ]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nonPublicRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'cashier' => ['cashier'],
+        ];
     }
 
     public function test_visitor_registration_ignores_mismatched_role_intended_url(): void

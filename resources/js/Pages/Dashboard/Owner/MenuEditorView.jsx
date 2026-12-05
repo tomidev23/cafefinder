@@ -10,7 +10,6 @@ import {
     Plus,
     RefreshCw,
     Save,
-    Sparkles,
     Star,
     Upload,
     Wallet,
@@ -391,10 +390,7 @@ export default function MenuEditorView({ notify }) {
                         <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
                             <div className="flex items-center gap-3 rounded-xl border border-[#E7ECF9] bg-[#F6F8FE] p-3">
                                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#5D6B96] shadow-sm">
-                                    <Sparkles
-                                        aria-hidden="true"
-                                        className="h-4 w-4"
-                                    />
+                                   
                                 </span>
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[10.5px] font-semibold text-[#3F3B47]">

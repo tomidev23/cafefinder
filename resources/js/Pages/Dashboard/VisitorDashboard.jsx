@@ -37,6 +37,7 @@ export default function VisitorDashboard({
     initialTab = 'orders',
     selectedCafeSlug = null,
     visitorCafes = [],
+    orders = [],
     visitorStamps = [],
     visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
     defaultLiveOrder = null,
@@ -553,6 +554,9 @@ export default function VisitorDashboard({
                         showComments={showComments}
                         setShowComments={setShowComments}
                         latestVerifiedReview={safeReview}
+                        reviewCafes={cafes}
+                        visitorOrders={orders}
+                        isAuthenticated={Boolean(auth?.user)}
                     />
                 )}
 
