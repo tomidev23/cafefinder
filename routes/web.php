@@ -73,11 +73,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         }
 
         $cafeId = null;
+        $storeCode = null;
 
         if ($role === UserRole::OWNER_CAFFE->value) {
             $cafe = $pageData->cafeForUser($user);
             abort_unless($cafe, 404);
             $cafeId = $cafe->id;
+            $storeCode = $cafe->store_code;
         }
 
         $cashiers = $role === UserRole::OWNER_CAFFE->value
