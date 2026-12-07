@@ -48,8 +48,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('cafe_id')->constrained()->cascadeOnDelete();
             $table->string('name');
-           $table->dateTime('starts_at');
-$table->dateTime('ends_at');
+            $table->timestamp('starts_at')->nullable();
+            $table->timestamp('ends_at')->nullable();
             $table->string('status')->default('scheduled');
             $table->timestamps();
         });
