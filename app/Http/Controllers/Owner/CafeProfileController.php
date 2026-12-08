@@ -191,19 +191,32 @@ class CafeProfileController extends Controller
             ]);
         }
 
-        DB::table('cafe_tables')->updateOrInsert(
-            [
+        $now = now();
+        $existingTable = DB::table('cafe_tables')
+            ->where('zone_id', $zoneId)
+            ->where('table_number', $validated['table_number'])
+            ->first(['id']);
+
+        if ($existingTable) {
+            DB::table('cafe_tables')
+                ->where('id', $existingTable->id)
+                ->update([
+                    'capacity' => $validated['capacity'],
+                    'status' => $validated['status'] ?? 'available',
+                    'qr_active' => true,
+                    'updated_at' => $now,
+                ]);
+        } else {
+            DB::table('cafe_tables')->insert([
                 'zone_id' => $zoneId,
                 'table_number' => $validated['table_number'],
-            ],
-            [
                 'capacity' => $validated['capacity'],
                 'status' => $validated['status'] ?? 'available',
                 'qr_active' => true,
-                'updated_at' => now(),
-                'created_at' => now(),
-            ],
-        );
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
 
         return back()->with('status', "Meja #{$validated['table_number']} berhasil disimpan.");
     }

@@ -609,7 +609,15 @@ class CafePageData
             'defaultCashierPrivileges' => ['transactions', 'receipt', 'discounts'],
             'baristaOfMonth' => null,
             'performanceStaff' => [],
-            'rosterStaff' => [],
+            'rosterStaff' => $cashierUsers
+                ->map(fn (User $cashier): array => [
+                    'id' => $cashier->id,
+                    'name' => $cashier->name,
+                    'staffCode' => $cashier->staff_code,
+                    'shift' => $cashier->shift,
+                ])
+                ->values()
+                ->all(),
             'scheduleDays' => [],
             'scheduleShifts' => $scheduleShifts,
             'scheduleKpis' => [],

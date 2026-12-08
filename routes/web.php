@@ -3,6 +3,8 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
+use App\Http\Controllers\Owner\DeviceController;
+use App\Http\Controllers\Owner\ScheduleController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Visitor\ReviewController;
 use App\Models\User;
@@ -189,6 +191,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.tables.store');
     Route::delete('/owner/tables/{id}', [CafeProfileController::class, 'destroyTable'])
         ->name('owner.tables.destroy');
+
+    Route::post('/owner/schedules/shifts', [ScheduleController::class, 'storeShift'])
+        ->name('owner.schedules.shifts.store');
+    Route::delete('/owner/schedules/shifts/{id}', [ScheduleController::class, 'destroyShift'])
+        ->name('owner.schedules.shifts.destroy');
+    Route::post('/owner/schedules/shifts/{shiftId}/assignments', [ScheduleController::class, 'assignStaff'])
+        ->name('owner.schedules.assignments.store');
+    Route::delete('/owner/schedules/shifts/{shiftId}/assignments/{userId}', [ScheduleController::class, 'removeAssignment'])
+        ->name('owner.schedules.assignments.destroy');
+
+    Route::post('/owner/devices', [DeviceController::class, 'store'])
+        ->name('owner.devices.store');
+    Route::patch('/owner/devices/{id}/status', [DeviceController::class, 'updateStatus'])
+        ->name('owner.devices.status');
+    Route::delete('/owner/devices/{id}', [DeviceController::class, 'destroy'])
+        ->name('owner.devices.destroy');
 
     Route::post('/visitor/reviews', [ReviewController::class, 'store'])
         ->name('visitor.reviews.store');
