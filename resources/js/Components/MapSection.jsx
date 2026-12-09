@@ -1143,7 +1143,11 @@ export default function MapSection({
                                                         {dist != null ? formatDistance(dist) : formatPrice(c)}
                                                     </span>
                                                     <span className="text-[10px] text-stone-400">
-                                                        WiFi {c.wifi ?? c.wifi_rating ?? 4}/5
+                                                        {c.wifi ?? c.wifi_rating
+                                                            ? `WiFi ${c.wifi ?? c.wifi_rating}/5`
+                                                            : c.wifi_speed
+                                                            ? `${c.wifi_speed} Mbps`
+                                                            : 'WiFi -'}
                                                     </span>
                                                 </div>
                                             </button>

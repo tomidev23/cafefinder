@@ -155,10 +155,10 @@ export default function Hero({
     }, [namedCafes]);
 
     const mapFacts = useMemo(() => [
-        { label: 'Kafe terdata', value: namedCafes.length },
-        { label: 'WiFi 4+', value: `${namedCafes.filter((c) => (c.wifi ?? 0) >= 4).length} kafe` },
+        { label: 'Kafe terdata', value: stats?.cafeCount ?? namedCafes.length },
+        { label: 'Ulasan', value: `${stats?.reviewCount ?? 0}` },
         { label: 'Harga mulai', value: Number.isFinite(cheapest) && cheapest > 0 ? `Rp ${Math.round(cheapest / 1000)}k` : '-' },
-    ], [namedCafes, cheapest]);
+    ], [stats, namedCafes, cheapest]);
 
     // Close search dropdown on click outside
     useEffect(() => {

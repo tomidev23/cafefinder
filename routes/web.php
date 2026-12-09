@@ -6,6 +6,7 @@ use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\ScheduleController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Visitor\FavoriteController;
 use App\Http\Controllers\Visitor\ReviewController;
 use App\Models\User;
 use App\Services\CafePageData;
@@ -208,6 +209,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/owner/devices/{id}', [DeviceController::class, 'destroy'])
         ->name('owner.devices.destroy');
 
+    Route::post('/visitor/favorites/{cafe}', [FavoriteController::class, 'toggle'])
+        ->name('visitor.favorites.toggle');
     Route::post('/visitor/reviews', [ReviewController::class, 'store'])
         ->name('visitor.reviews.store');
     Route::post('/visitor/reviews/{review}/replies', [ReviewController::class, 'storeReply'])

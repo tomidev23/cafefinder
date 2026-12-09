@@ -68,7 +68,11 @@ export default function Welcome({ homeData = {} }) {
                         externalSelectedId={externalSelectedId}
                         externalFilters={externalFilters}
                     />
-                    <Featured featured={homeData.featured} />
+                    <Featured
+                        featured={homeData.featured}
+                        favoriteCafeIds={homeData.favoriteCafeIds}
+                        onSelectCafe={handleHeroSelectCafe}
+                    />
                     <OwnerCta />
                 </main>
                 <Footer />
