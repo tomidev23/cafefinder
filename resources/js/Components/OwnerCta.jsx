@@ -47,7 +47,7 @@ export default function OwnerCta() {
                             Lihat paket promosi
                         </Link>
                         <Link
-                            href={route('login')}
+                            href={route('login', { role: 'owner' })}
                             className="rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-950"
                         >
                             Lihat portal pemilik

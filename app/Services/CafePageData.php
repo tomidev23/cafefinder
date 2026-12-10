@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class CafePageData
@@ -21,10 +22,21 @@ class CafePageData
             ->values()
             ->all();
 
+        $userId = Auth::id();
+        $favoriteCafeIds = $userId
+            ? DB::table('favorites')
+                ->where('user_id', $userId)
+                ->pluck('cafe_id')
+                ->map(fn ($id): int => (int) $id)
+                ->values()
+                ->all()
+            : [];
+
         return [
             'cafes' => $cafes,
             'ranking' => $cafes,
             'featured' => array_slice($cafes, 0, 3),
+            'favoriteCafeIds' => $favoriteCafeIds,
             'stats' => [
                 'cafeCount' => count($cafes),
                 'reviewCount' => (int) DB::table('reviews')->count(),
@@ -609,7 +621,15 @@ class CafePageData
             'defaultCashierPrivileges' => ['transactions', 'receipt', 'discounts'],
             'baristaOfMonth' => null,
             'performanceStaff' => [],
-            'rosterStaff' => [],
+            'rosterStaff' => $cashierUsers
+                ->map(fn (User $cashier): array => [
+                    'id' => $cashier->id,
+                    'name' => $cashier->name,
+                    'staffCode' => $cashier->staff_code,
+                    'shift' => $cashier->shift,
+                ])
+                ->values()
+                ->all(),
             'scheduleDays' => [],
             'scheduleShifts' => $scheduleShifts,
             'scheduleKpis' => [],
@@ -790,6 +810,24 @@ class CafePageData
      */
     private function cafeCard(Cafe $cafe): array
     {
+        $priceRange = null;
+
+        if ($cafe->price_min !== null && $cafe->price_max !== null && $cafe->price_max > 0) {
+            $minK = (int) round($cafe->price_min / 1000);
+            $maxK = (int) round($cafe->price_max / 1000);
+            $priceRange = $minK === $maxK ? "Rp {$minK}k" : "Rp {$minK}k–{$maxK}k";
+        } elseif ($cafe->price_min !== null && $cafe->price_min > 0) {
+            $priceRange = 'Rp '.(int) round($cafe->price_min / 1000).'k+';
+        }
+
+        $tags = array_values(array_filter([
+            $cafe->coworking ? 'WFH Friendly' : null,
+            ($cafe->wifi_speed >= 100 || $cafe->wifi >= 4) ? 'WiFi Cepat' : null,
+            $cafe->long_table ? 'Long Table' : null,
+            $cafe->mushola ? 'Ada Mushola' : null,
+            $cafe->smoking ? 'Smoking Area' : null,
+        ]));
+
         return [
             'id' => $cafe->id,
             'slug' => $cafe->slug,
@@ -803,12 +841,18 @@ class CafePageData
             'wifi_speed' => $cafe->wifi_speed,
             'price_min' => $cafe->price_min,
             'price_max' => $cafe->price_max,
+            'price' => $priceRange,
+            'price_range' => $priceRange,
+            'image' => $cafe->image,
             'image_url' => $cafe->image,
             'lat' => $cafe->lat,
             'lng' => $cafe->lng,
             'maps_url' => $cafe->maps_url,
             'is_open' => $cafe->is_open,
+            'supports_online_order' => (bool) ($cafe->is_open ?? true),
             'note' => $cafe->note,
+            'desc' => $cafe->note,
+            'tags' => $tags,
             'coworking' => $cafe->coworking,
             'long_table' => $cafe->long_table,
             'smoking' => $cafe->smoking,
