@@ -7,7 +7,7 @@ function LoyaltyRing({ value }) {
     const dash = (value / 100) * circumference;
 
     return (
-        <div className="relative h-[86px] w-[86px] shrink-0">
+        <div className="relative h-21.5 w-21.5 shrink-0">
             <svg
                 viewBox="0 0 80 80"
                 role="img"
@@ -48,7 +48,7 @@ export default function RetentionCard({ branch, revenue }) {
         <section
             id="retention-settlements"
             aria-labelledby="retention-title"
-            className="flex h-full min-w-0 scroll-mt-24 flex-col rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/[0.03]"
+            className="flex h-full min-w-0 scroll-mt-24 flex-col rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/3"
         >
             <div className="flex items-start justify-between gap-3">
                 <div>
@@ -56,11 +56,11 @@ export default function RetentionCard({ branch, revenue }) {
                         id="retention-title"
                         className="text-[17px] font-semibold tracking-[-0.02em] text-[#211D29]"
                     >
-                        Retention &amp; Settlements
+                        Retensi &amp; Penyelesaian
                     </h2>
                     <p className="sr-only">
-                        Repeat customer share, loyalty movement, and settlement
-                        mix for {branch.label}.
+                        Pembagian pelanggan berulang, pergerakan loyalitas, dan penyelesaian
+                        campur untuk {branch.label}.
                     </p>
                 </div>
                 <span

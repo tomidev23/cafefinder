@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -47,12 +48,47 @@ class AuthenticationTest extends TestCase
             'role' => $requestedRole,
         ]);
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
         $this->assertDatabaseHas('users', [
             'id' => $user->id,
             'role' => $existingRole,
         ]);
-        $response->assertRedirect(route('dashboard.role', ['role' => $existingRole], absolute: false));
+        $response->assertSessionHasErrors('email');
+    }
+
+    public function test_visitor_and_owner_can_login_when_portal_role_matches(): void
+    {
+        $visitor = User::factory()->create([
+            'role' => 'visitor',
+        ]);
+
+        $this->post('/login', [
+            'email' => $visitor->email,
+            'password' => 'password',
+            'role' => 'visitor',
+        ])
+            ->assertRedirect(route('dashboard.role', ['role' => 'visitor'], absolute: false));
+
+        $this->assertAuthenticatedAs($visitor);
+        $this->post('/logout');
+
+        $owner = User::factory()->create([
+            'role' => 'owner',
+        ]);
+
+        Cafe::factory()->create([
+            'owner_id' => $owner->id,
+            'store_code' => 'CF-AUTH1',
+        ]);
+
+        $this->post('/login', [
+            'email' => $owner->email,
+            'password' => 'password',
+            'role' => 'owner',
+        ])
+            ->assertRedirect(route('dashboard.role', ['role' => 'owner'], absolute: false));
+
+        $this->assertAuthenticatedAs($owner);
     }
 
     /**

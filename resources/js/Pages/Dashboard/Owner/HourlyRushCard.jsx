@@ -15,7 +15,7 @@ export default function HourlyRushCard({
         <section
             id="hourly-rush"
             aria-labelledby="hourly-rush-title"
-            className="scroll-mt-24 rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/[0.03]"
+            className="scroll-mt-24 rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/3"
         >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
@@ -25,7 +25,7 @@ export default function HourlyRushCard({
                     >
                         Pesanan Selesai per Jam
                     </h2>
-                    <p className="mt-1 max-w-[430px] text-[12px] leading-4 text-[#77727F]">
+                    <p className="mt-1 max-w-107.5 text-[12px] leading-4 text-[#77727F]">
                         Jumlah pesanan selesai dan pendapatannya berdasarkan jam transaksi.
                     </p>
                 </div>
@@ -43,12 +43,12 @@ export default function HourlyRushCard({
             <div className="mt-4 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FDF1E7] px-2.5 py-1.5 text-[10px] font-medium leading-4 text-[#7A4A22]">
                     <Clock3 aria-hidden="true" className="h-3 w-3" />
-                    Data pesanan selesai dari database
+                    Pesanan Selesai
                 </span>
             </div>
 
             <div className="relative mt-5 pt-6">
-                <div className="relative h-[210px] sm:h-[232px]">
+                <div className="relative h-52.5 sm:h-58">
                     {hasOrders ? (
                         <div
                             role="img"
@@ -59,7 +59,7 @@ export default function HourlyRushCard({
                                 <span
                                     key={label}
                                     title={`${label} · ${orders[index] ?? 0} pesanan · Rp ${(revenue[index] ?? 0).toLocaleString('id-ID')}`}
-                                    className="w-[10px] flex-1 rounded-t-[3px] bg-[#8D4B00] transition-colors hover:bg-[#743D00] sm:w-[11px]"
+                                    className="w-2.5 flex-1 rounded-t-[3px] bg-[#8D4B00] transition-colors hover:bg-[#743D00] sm:w-2.75"
                                     style={{
                                         height: `${Math.max(4, ((orders[index] ?? 0) / maxValue) * 100)}%`,
                                     }}

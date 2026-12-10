@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -46,11 +48,30 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $user = Auth::user();
-        abort_unless($user, 401);
+        if (! $user instanceof User) {
+            abort(401);
+        }
+
+        $role = (string) $user->role;
+        $requestedRole = $request->input('role');
+
+        if (is_string($requestedRole) && $requestedRole !== '' && $role !== $requestedRole) {
+            Auth::guard('web')->logout();
+
+            $message = match ($role) {
+                'owner' => 'Akun ini terdaftar sebagai Pemilik Kafe. Silakan login melalui tab Pemilik Kafe.',
+                'visitor' => 'Akun ini terdaftar sebagai Penikmat Kopi. Silakan login melalui tab Penikmat Kopi.',
+                'cashier' => 'Akun ini terdaftar sebagai Kasir POS. Silakan login melalui tab Kasir POS.',
+                default => 'Akun ini tidak sesuai dengan portal login yang dipilih.',
+            };
+
+            throw ValidationException::withMessages([
+                'email' => $message,
+            ]);
+        }
 
         $request->session()->regenerate();
 
-        $role = (string) $user->role;
         if ($role === 'owner' && ! $user->ownedCafe()->exists()) {
             return redirect()->route('profile.edit')
                 ->with('status', 'Cafe belum terhubung. Akses operasional tersedia setelah onboarding atau provisioning yang terotorisasi.');
