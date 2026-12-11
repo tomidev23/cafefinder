@@ -117,7 +117,7 @@ class CashierPinResetTest extends TestCase
             'cashier_pin' => $role === 'cashier' ? Hash::make('738291') : null,
         ]);
 
-        $this->actingAsWithCashierSession($user)
+        ($role === 'admin' ? $this->actingAsAdmin($user) : $this->actingAsWithCashierSession($user))
             ->patch(route('owner.cashiers.pin', $cashier->staff_code), ['pin' => '012345'])
             ->assertForbidden();
 

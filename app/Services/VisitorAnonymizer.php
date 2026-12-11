@@ -18,6 +18,9 @@ class VisitorAnonymizer
             abort_unless($account->role === UserRole::VISITOR->value && $account->deactivated_at === null, 403);
 
             $now = now();
+            $cafeIds = DB::table('reviews')->where('user_id', $account->id)
+                ->distinct()->orderBy('cafe_id')->pluck('cafe_id');
+            DB::table('cafes')->whereIn('id', $cafeIds)->orderBy('id')->lockForUpdate()->get(['id']);
             $reviewIds = DB::table('review_votes')->where('user_id', $account->id)->pluck('review_id');
 
             DB::table('review_votes')->where('user_id', $account->id)->delete();
@@ -38,6 +41,10 @@ class VisitorAnonymizer
             DB::table('reviews')->where('user_id', $account->id)->update([
                 'category' => null, 'order_id' => null, 'moderation_pending_at' => $now, 'updated_at' => $now,
             ]);
+            $reviewVisibility = app(ReviewVisibility::class);
+            foreach ($cafeIds as $cafeId) {
+                $reviewVisibility->reconcileCafe((int) $cafeId);
+            }
             DB::table('review_replies')->where('user_id', $account->id)->update([
                 'moderation_pending_at' => $now, 'updated_at' => $now,
             ]);

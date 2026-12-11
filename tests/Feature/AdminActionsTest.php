@@ -23,7 +23,7 @@ class AdminActionsTest extends TestCase
             'id' => 'target-active-session', 'user_id' => $target->id, 'payload' => 'session', 'last_activity' => now()->timestamp,
         ]);
 
-        $this->actingAs($admin)->patch(route('admin.users.deactivate', $target->id), ['reason_code' => 'security_review'])
+        $this->actingAsAdmin($admin)->patch(route('admin.users.deactivate', $target->id), ['reason_code' => 'security_review', 'current_password' => 'password'])
             ->assertRedirect();
 
         $this->assertNotNull($target->fresh()->deactivated_at);
@@ -43,14 +43,30 @@ class AdminActionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $visitor = User::factory()->create(['role' => 'visitor', 'email' => 'anon-private@deleted.invalid']);
 
-        $this->actingAs($admin)->patch(route('admin.users.deactivate', $admin->id), ['reason_code' => 'other'])
+        $this->actingAsAdmin($admin)->patch(route('admin.users.deactivate', $admin->id), ['reason_code' => 'other', 'current_password' => 'password'])
             ->assertSessionHasErrors('action');
-        $this->patch(route('admin.users.activate', $visitor->id), ['reason_code' => 'other'])
+        $this->patch(route('admin.users.activate', $visitor->id), ['reason_code' => 'other', 'current_password' => 'password'])
             ->assertSessionHasErrors('action');
 
         $this->assertNull($admin->fresh()->deactivated_at);
         $this->assertNull($visitor->fresh()->deactivated_at);
         $this->assertDatabaseCount('platform_audit_logs', 0);
+    }
+
+    public function test_admin_mutations_are_rate_limited_per_administrator_and_ip(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $visitor = User::factory()->create(['role' => 'visitor']);
+
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->actingAsAdmin($admin)->patch(route('admin.users.activate', $visitor->id), [
+                'reason_code' => 'account_request', 'current_password' => 'password',
+            ])->assertRedirect();
+        }
+
+        $this->actingAsAdmin($admin)->patch(route('admin.users.activate', $visitor->id), [
+            'reason_code' => 'account_request', 'current_password' => 'password',
+        ])->assertTooManyRequests();
     }
 
     public function test_admin_user_deactivation_is_blocked_while_owner_has_open_operational_obligations(): void
@@ -66,7 +82,7 @@ class AdminActionsTest extends TestCase
             'terminal' => 'POS', 'status' => 'open', 'opened_at' => now(),
         ]);
 
-        $this->actingAs($admin)->patch(route('admin.users.deactivate', $owner->id), ['reason_code' => 'operational_review'])
+        $this->actingAsAdmin($admin)->patch(route('admin.users.deactivate', $owner->id), ['reason_code' => 'operational_review', 'current_password' => 'password'])
             ->assertSessionHasErrors('action');
 
         $this->assertNull($owner->fresh()->deactivated_at);
@@ -79,11 +95,11 @@ class AdminActionsTest extends TestCase
         $owner = User::factory()->create(['role' => 'owner']);
         $cafe = Cafe::factory()->for($owner, 'owner')->create(['verification_status' => 'pending']);
 
-        $this->actingAs($admin)->patch(route('admin.cafes.approve', $cafe->id), ['reason_code' => 'verification_complete'])
+        $this->actingAsAdmin($admin)->patch(route('admin.cafes.approve', $cafe->id), ['reason_code' => 'verification_complete', 'current_password' => 'password'])
             ->assertRedirect();
         $this->assertDatabaseHas('cafes', ['id' => $cafe->id, 'verification_status' => 'approved']);
 
-        $this->patch(route('admin.cafes.suspend', $cafe->id), ['reason_code' => 'risk_review'])->assertRedirect();
+        $this->patch(route('admin.cafes.suspend', $cafe->id), ['reason_code' => 'risk_review', 'current_password' => 'password'])->assertRedirect();
         $this->assertNotNull($cafe->fresh()->suspended_at);
         $this->assertDatabaseCount('platform_audit_logs', 2);
 
@@ -115,9 +131,9 @@ class AdminActionsTest extends TestCase
             'total_amount' => '10.00', 'ordered_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->patch(route('admin.cafes.suspend', $cafe->id), ['reason_code' => 'risk_review'])
+        $this->actingAsAdmin($admin)->patch(route('admin.cafes.suspend', $cafe->id), ['reason_code' => 'risk_review', 'current_password' => 'password'])
             ->assertSessionHasErrors('action');
-        $this->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'operational_review'])
+        $this->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'operational_review', 'current_password' => 'password'])
             ->assertSessionHasErrors('action');
 
         $this->assertNull($cafe->fresh()->suspended_at);
@@ -140,7 +156,7 @@ class AdminActionsTest extends TestCase
             'paid_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'operational_review'])
+        $this->actingAsAdmin($admin)->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'operational_review', 'current_password' => 'password'])
             ->assertRedirect();
         $this->assertDatabaseHas('orders', ['id' => $order, 'total_amount' => '110.00']);
         $this->assertDatabaseHas('payments', ['order_id' => $order, 'amount' => '110.00', 'status' => 'paid']);
@@ -161,10 +177,19 @@ class AdminActionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         User::factory()->create(['role' => 'admin']);
         $target = User::factory()->create(['role' => 'visitor']);
-        DB::statement("CREATE TRIGGER fail_platform_audit BEFORE INSERT ON platform_audit_logs BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+        $failAuditWrite = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$failAuditWrite): void {
+            if ($failAuditWrite && str_starts_with(strtolower(ltrim($query)), 'insert') && str_contains($query, 'platform_audit_logs')) {
+                throw new \RuntimeException('Simulated audit write failure.');
+            }
+        });
 
-        $this->actingAs($admin)->patch(route('admin.users.deactivate', $target->id), ['reason_code' => 'security_review'])
-            ->assertServerError();
+        try {
+            $this->actingAsAdmin($admin)->patch(route('admin.users.deactivate', $target->id), ['reason_code' => 'security_review', 'current_password' => 'password'])
+                ->assertServerError();
+        } finally {
+            $failAuditWrite = false;
+        }
 
         $this->assertNull($target->fresh()->deactivated_at);
         $this->assertDatabaseCount('platform_audit_logs', 0);
@@ -175,7 +200,7 @@ class AdminActionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $owner = User::factory()->create(['role' => 'owner']);
         $cafe = Cafe::factory()->for($owner, 'owner')->create();
-        $this->actingAs($admin)->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'other'])->assertRedirect();
+        $this->actingAsAdmin($admin)->patch(route('admin.cafes.archive', $cafe->id), ['reason_code' => 'other', 'current_password' => 'password'])->assertRedirect();
 
         $audit = DB::table('platform_audit_logs')->first();
         foreach (['owner', 'cashier', 'visitor'] as $role) {
@@ -189,7 +214,7 @@ class AdminActionsTest extends TestCase
             }
             $this->assertContains($response->getStatusCode(), [302, 403]);
         }
-        $this->actingAs($admin)->patch(route('admin.audit.show', $audit->id), [])->assertMethodNotAllowed();
+        $this->actingAsAdmin($admin)->patch(route('admin.audit.show', $audit->id), [])->assertMethodNotAllowed();
         $this->delete(route('admin.audit.show', $audit->id))->assertMethodNotAllowed();
         $this->assertDatabaseCount('platform_audit_logs', 1);
     }

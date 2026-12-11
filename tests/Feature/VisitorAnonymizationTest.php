@@ -72,6 +72,8 @@ class VisitorAnonymizationTest extends TestCase
         $this->assertDatabaseHas('reservations', ['id' => $reservation, 'user_id' => $visitor->id, 'notes' => null]);
         $this->assertDatabaseHas('reviews', ['id' => $review, 'order_id' => null]);
         $this->assertNotNull(DB::table('reviews')->where('id', $review)->value('moderation_pending_at'));
+        $this->assertSame(0, DB::table('cafes')->where('id', $cafe->id)->value('reviews_count'));
+        $this->assertEquals(0, (float) DB::table('cafes')->where('id', $cafe->id)->value('rating'));
         $this->assertNotNull(DB::table('review_replies')->where('review_id', $review)->value('moderation_pending_at'));
         $this->actingAs($owner)->get(route('dashboard.role', 'owner'))->assertOk()->assertDontSee($originalEmail);
         $this->actingAs($account)->get(route('dashboard.role', 'visitor'))->assertRedirect();

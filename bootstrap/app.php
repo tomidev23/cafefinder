@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureCurrentCashierSession;
+use App\Http\Middleware\EnsureAdminTwoFactor;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Services\PostAuthRedirect;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             EnsureActiveAccount::class,
             EnsureCurrentCashierSession::class,
+            EnsureAdminTwoFactor::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
@@ -33,10 +35,10 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['pin', 'cashier_pin']);
+        $exceptions->dontFlash(['pin', 'cashier_pin', 'current_password', 'code', 'authenticator_code', 'recovery_code', 'secret']);
 
         $exceptions->render(function (Throwable $exception, Request $request): void {
-            foreach (['pin', 'cashier_pin'] as $field) {
+            foreach (['pin', 'cashier_pin', 'current_password', 'code', 'authenticator_code', 'recovery_code', 'secret'] as $field) {
                 $request->request->remove($field);
                 $request->query->remove($field);
 

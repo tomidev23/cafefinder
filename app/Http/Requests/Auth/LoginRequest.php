@@ -54,7 +54,7 @@ class LoginRequest extends FormRequest
                     $query->where('role', $requiredRole);
                 }
             },
-        ], $this->boolean('remember'))) {
+        ], $this->boolean('remember') && $this->input('role') !== 'admin')) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

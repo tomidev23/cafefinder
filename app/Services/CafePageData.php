@@ -21,6 +21,7 @@ class CafePageData
      */
     public function home(): array
     {
+        $reviewVisibility = app(ReviewVisibility::class);
         $cafes = Cafe::query()
             ->with('owner:id,deactivated_at')
             ->whereNull('archived_at')
@@ -49,7 +50,7 @@ class CafePageData
             'favoriteCafeIds' => $favoriteCafeIds,
             'stats' => [
                 'cafeCount' => count($cafes),
-                'reviewCount' => (int) DB::table('reviews')->count(),
+                'reviewCount' => (int) $reviewVisibility->publicReviews()->count(),
                 'orderCount' => (int) DB::table('orders')->count(),
             ],
         ];
@@ -60,6 +61,7 @@ class CafePageData
      */
     public function visitor(?User $user): array
     {
+        $reviewVisibility = app(ReviewVisibility::class);
         $menuByCafe = DB::table('menu_items')
             ->leftJoin('menu_categories', $this->joinMenuCategory(...))
             ->where('menu_items.in_stock', true)
@@ -181,7 +183,7 @@ class CafePageData
             : [];
 
         $latestReview = $user
-            ? DB::table('reviews')
+            ? $reviewVisibility->publicReviews()
                 ->join('cafes', 'cafes.id', '=', 'reviews.cafe_id')
                 ->where('reviews.user_id', $user->id)
                 ->latest('reviews.published_at')
@@ -201,10 +203,8 @@ class CafePageData
                 ->first()
             : null;
         $reviewComments = $latestReview
-            ? DB::table('review_replies')
+            ? $reviewVisibility->publicReplies((int) $latestReview->id)
                 ->leftJoin('users', 'users.id', '=', 'review_replies.user_id')
-                ->where('review_replies.review_id', $latestReview->id)
-                ->whereNull('review_replies.moderation_pending_at')
                 ->orderBy('review_replies.replied_at')
                 ->select(
                     'review_replies.id',
@@ -284,6 +284,7 @@ class CafePageData
      */
     public function owner(?User $user): array
     {
+        $reviewVisibility = app(ReviewVisibility::class);
         $cafe = $user?->role === UserRole::OWNER_CAFFE->value ? $this->cafeForUser($user) : null;
         $cafeId = $cafe?->id;
         $menuItems = $cafeId
@@ -305,22 +306,17 @@ class CafePageData
                 ->get()
             : collect();
         $reviews = $cafeId
-            ? DB::table('reviews')
+            ? $reviewVisibility->publicReviews($cafeId)
                 ->leftJoin('users', 'users.id', '=', 'reviews.user_id')
-                ->where('reviews.cafe_id', $cafeId)
-                ->whereNull('reviews.moderation_pending_at')
                 ->latest('reviews.created_at')
                 ->select('reviews.*', 'users.name as reviewer_name')
                 ->get()
             : collect();
         $ownerReplies = $cafeId && $cafe->owner_id
-            ? DB::table('review_replies')
-                ->join('reviews', 'reviews.id', '=', 'review_replies.review_id')
+            ? $reviewVisibility->publicReplies()
                 ->join('users', 'users.id', '=', 'review_replies.user_id')
                 ->where('reviews.cafe_id', $cafeId)
-                ->whereNull('reviews.moderation_pending_at')
                 ->where('review_replies.user_id', $cafe->owner_id)
-                ->whereNull('review_replies.moderation_pending_at')
                 ->orderBy('review_replies.replied_at')
                 ->select(
                     'review_replies.id',
@@ -905,7 +901,7 @@ class CafePageData
             'name' => $cafe->name,
             'area' => $cafe->area,
             'address' => $cafe->address,
-            'rating' => $cafe->rating,
+            'rating' => $cafe->reviews_count > 0 ? $cafe->rating : null,
             'reviewsCount' => $cafe->reviews_count,
             'wifi' => $cafe->wifi,
             'wifi_speed' => $cafe->wifi_speed,

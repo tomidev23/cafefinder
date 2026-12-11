@@ -26,7 +26,7 @@ class AdminManagementTest extends TestCase
             'deactivated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get(route('admin.users.index'))
+        $this->actingAsAdmin($admin)->get(route('admin.users.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('Admin/Users/Index')
                 ->where('users.total', 24)
@@ -71,7 +71,7 @@ class AdminManagementTest extends TestCase
             'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get(route('admin.users.show', $visitor->id))
+        $this->actingAsAdmin($admin)->get(route('admin.users.show', $visitor->id))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('Admin/Users/Show')
                 ->where('user.name', 'Pengunjung Anonim')
@@ -112,7 +112,7 @@ class AdminManagementTest extends TestCase
             'status' => 'confirmed', 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get(route('admin.cafes.index', ['search' => 'Cafe Detail', 'status' => 'active', 'operation' => 'open']))
+        $this->actingAsAdmin($admin)->get(route('admin.cafes.index', ['search' => 'Cafe Detail', 'status' => 'active', 'operation' => 'open']))
             ->assertOk()->assertInertia(fn ($page) => $page->component('Admin/Cafes/Index')
             ->where('cafes.total', 1)
             ->where('cafes.data.0.name', 'Cafe Detail Test')
@@ -159,7 +159,7 @@ class AdminManagementTest extends TestCase
         }
 
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->get(route('admin.users.show', 999999))->assertNotFound();
+        $this->actingAsAdmin($admin)->get(route('admin.users.show', 999999))->assertNotFound();
         $this->get(route('admin.cafes.show', 999999))->assertNotFound();
     }
 
@@ -168,6 +168,7 @@ class AdminManagementTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         User::factory()->count(25)->create(['role' => 'visitor']);
         Cafe::factory()->count(25)->create();
+        $this->actingAsAdmin($admin);
         $queries = [];
         DB::listen(function (QueryExecuted $query) use (&$queries): void {
             if (str_starts_with(strtolower(ltrim($query->sql)), 'select')) {
@@ -175,8 +176,9 @@ class AdminManagementTest extends TestCase
             }
         });
 
-        $this->actingAs($admin)->get(route('admin.users.index'))->assertOk();
+        $this->get(route('admin.users.index'))->assertOk();
         $userListQueryCount = count($queries);
+        $userListQueries = $queries;
         $queries = [];
         $this->get(route('admin.cafes.index'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('cafes.total', 25)
@@ -184,7 +186,7 @@ class AdminManagementTest extends TestCase
                 ->has('cafes.data', 20));
         $cafeListQueryCount = count($queries);
 
-        $this->assertLessThanOrEqual(4, $userListQueryCount);
+        $this->assertLessThanOrEqual(4, $userListQueryCount, implode("\n", $userListQueries));
         $this->assertLessThanOrEqual(4, $cafeListQueryCount);
     }
 

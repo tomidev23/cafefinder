@@ -34,7 +34,8 @@ class PosAuthorizationTest extends TestCase
             $user->cafe()->associate($cafe)->save();
         }
 
-        $this->actingAsWithCashierSession($user)->get(route('pos'))->assertStatus($expectedStatus);
+        ($role === 'admin' ? $this->actingAsAdmin($user) : $this->actingAsWithCashierSession($user))
+            ->get(route('pos'))->assertStatus($expectedStatus);
     }
 
     public function test_guest_is_redirected_to_login_for_pos(): void

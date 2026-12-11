@@ -148,13 +148,13 @@ class VisitorReviewTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAsWithCashierSession($user)
+        ($role === 'admin' ? $this->actingAsAdmin($user) : $this->actingAsWithCashierSession($user))
             ->post(route('visitor.reviews.replies.store', $reviewId), [
                 'content' => 'Komentar yang tidak diizinkan.',
             ])
             ->assertForbidden();
 
-        $this->actingAsWithCashierSession($user)
+        ($role === 'admin' ? $this->actingAsAdmin($user) : $this->actingAsWithCashierSession($user))
             ->post(route('visitor.reviews.helpful', $reviewId))
             ->assertForbidden();
 
@@ -193,7 +193,7 @@ class VisitorReviewTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAsWithCashierSession($user)
+        ($role === 'admin' ? $this->actingAsAdmin($user) : $this->actingAsWithCashierSession($user))
             ->post(route('owner.reviews.replies.store', $reviewId), [
                 'content' => 'Balasan yang tidak diizinkan.',
             ])

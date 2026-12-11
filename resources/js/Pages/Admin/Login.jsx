@@ -4,7 +4,7 @@ import { ArrowRight, Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react'
 
 export default function AdminLogin({ status }) {
     const [showPassword, setShowPassword] = useState(false);
-    const form = useForm({ email: '', password: '', remember: false });
+    const form = useForm({ email: '', password: '' });
 
     const submit = (event) => {
         event.preventDefault();
@@ -56,11 +56,6 @@ export default function AdminLogin({ status }) {
                                 </div>
                                 {form.errors.password && <p id="admin-password-error" role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">{form.errors.password}</p>}
                             </div>
-
-                            <label className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300">
-                                <input type="checkbox" checked={form.data.remember} onChange={(event) => form.setData('remember', event.target.checked)} className="rounded border-stone-300 text-amber-900 focus:ring-amber-800 dark:border-stone-700" />
-                                Ingat sesi pada perangkat ini
-                            </label>
 
                             <button type="submit" disabled={form.processing} className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#56311F] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#432516] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:cursor-wait disabled:opacity-60">
                                 {form.processing ? 'Memverifikasi…' : 'Masuk ke dashboard'}

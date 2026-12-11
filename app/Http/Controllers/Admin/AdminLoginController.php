@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
+use App\Services\AdminTwoFactor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,20 +22,14 @@ class AdminLoginController extends Controller
         ]);
     }
 
-    public function store(LoginRequest $request): RedirectResponse
+    public function store(LoginRequest $request, AdminTwoFactor $twoFactor): RedirectResponse
     {
         $request->authenticate(UserRole::ADMIN->value);
-
-        $request->session()->regenerate();
 
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        if (! $user->hasVerifiedEmail()) {
-            return redirect()->route('verification.notice');
-        }
-
-        return redirect()->route('admin.index');
+        return redirect()->to($twoFactor->beginPasswordStage($request, $user));
     }
 
     public function destroy(Request $request): RedirectResponse

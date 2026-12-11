@@ -76,7 +76,7 @@ class AdministrativeActionsController extends Controller
         $filters = $request->validate([
             'action' => ['nullable', 'string', 'max:100'],
             'actor' => ['nullable', 'integer', 'min:1'],
-            'target_type' => ['nullable', 'in:user,cafe'],
+            'target_type' => ['nullable', 'in:user,cafe,review,review_reply'],
             'target_id' => ['nullable', 'string', 'max:64'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
@@ -130,10 +130,13 @@ class AdministrativeActionsController extends Controller
         ]);
     }
 
-    /** @return array{reason_code: string} */
+    /** @return array{reason_code: string, current_password: string} */
     private function reason(Request $request, PlatformAdminActions $actions): array
     {
-        return $request->validate(['reason_code' => ['required', 'string', 'in:'.implode(',', $actions::REASONS)]]);
+        return $request->validate([
+            'reason_code' => ['required', 'string', 'in:'.implode(',', $actions::REASONS)],
+            'current_password' => ['required', 'current_password'],
+        ]);
     }
 
     private function actor(Request $request): User

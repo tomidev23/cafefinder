@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -14,6 +15,24 @@ use Tests\TestCase;
 class AuthRedirectSecurityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_authentication_and_verification_endpoints_are_registered_once(): void
+    {
+        foreach ([
+            ['verify-email', 'GET'],
+            ['verify-email/{id}/{hash}', 'GET'],
+            ['email/verification-notification', 'POST'],
+            ['confirm-password', 'GET'],
+            ['confirm-password', 'POST'],
+            ['password', 'PUT'],
+            ['logout', 'POST'],
+        ] as [$uri, $method]) {
+            $matches = collect(Route::getRoutes())->filter(fn ($route): bool => $route->uri() === $uri
+                && in_array($method, $route->methods(), true));
+
+            $this->assertCount(1, $matches, "Expected one {$method} route for {$uri}.");
+        }
+    }
 
     #[TestWith(['/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
     #[TestWith(['http://localhost:8000/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]

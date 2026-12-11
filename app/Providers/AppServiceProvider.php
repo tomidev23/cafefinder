@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\AdminTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +30,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('access-admin', fn ($user): bool => $user instanceof User
             && $user->role === UserRole::ADMIN->value
             && $user->deactivated_at === null
-            && $user->hasVerifiedEmail());
+            && $user->hasVerifiedEmail()
+            && request()->attributes->get(AdminTwoFactor::VALIDATED_USER_ATTRIBUTE) === (int) $user->id);
 
         RateLimiter::for('public-cafes', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
         RateLimiter::for('public-geocoding', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
@@ -37,6 +39,10 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
             Limit::perMinute(120)->by('application'),
         ]);
+        RateLimiter::for('admin-actions', fn (Request $request) => Limit::perMinute(10)
+            ->by('admin-actions:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
+        RateLimiter::for('admin-two-factor', fn (Request $request) => Limit::perMinute(5)
+            ->by('admin-two-factor:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
 
         Vite::prefetch(concurrency: 3);
     }

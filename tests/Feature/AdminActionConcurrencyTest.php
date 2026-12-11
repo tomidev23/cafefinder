@@ -20,11 +20,13 @@ class AdminActionConcurrencyTest extends TestCase
         $this->requireMariaDb();
         $firstAdmin = User::factory()->create(['role' => 'admin']);
         $secondAdmin = User::factory()->create(['role' => 'admin']);
-        $first = fn (): int => $this->actingAs($firstAdmin)->patch(route('admin.users.deactivate', $secondAdmin->id), [
+        $first = fn (): int => $this->actingAsAdmin($firstAdmin)->patch(route('admin.users.deactivate', $secondAdmin->id), [
             'reason_code' => 'security_review',
+            'current_password' => 'password',
         ])->status();
-        $second = fn (): int => $this->actingAs($secondAdmin)->patch(route('admin.users.deactivate', $firstAdmin->id), [
+        $second = fn (): int => $this->actingAsAdmin($secondAdmin)->patch(route('admin.users.deactivate', $firstAdmin->id), [
             'reason_code' => 'security_review',
+            'current_password' => 'password',
         ])->status();
 
         $statuses = $this->race($first, $second);
@@ -53,8 +55,9 @@ class AdminActionConcurrencyTest extends TestCase
             'items' => [['menu_item_id' => $menu, 'quantity' => 1]],
         ];
         $order = fn (): int => $this->actingAs($visitor)->postJson(route('visitor.orders.store'), $orderPayload)->status();
-        $suspend = fn (): int => $this->actingAs($admin)->patch(route('admin.cafes.suspend', $cafe->id), [
+        $suspend = fn (): int => $this->actingAsAdmin($admin)->patch(route('admin.cafes.suspend', $cafe->id), [
             'reason_code' => 'risk_review',
+            'current_password' => 'password',
         ])->status();
 
         $this->race($order, $suspend);
@@ -93,8 +96,9 @@ class AdminActionConcurrencyTest extends TestCase
         ]);
         $openShift = fn (): int => $this->actingAsWithCashierSession($cashier)
             ->postJson(route('pos.shift.open'), ['opening_float' => '0'])->status();
-        $archive = fn (): int => $this->actingAs($admin)->patch(route('admin.cafes.archive', $cafe->id), [
+        $archive = fn (): int => $this->actingAsAdmin($admin)->patch(route('admin.cafes.archive', $cafe->id), [
             'reason_code' => 'operational_review',
+            'current_password' => 'password',
         ])->status();
 
         $this->race($openShift, $archive);
@@ -121,8 +125,9 @@ class AdminActionConcurrencyTest extends TestCase
             'order_type' => 'take-away', 'payment_method' => 'cash_on_site',
             'items' => [['menu_item_id' => $menu, 'quantity' => 1]],
         ])->status();
-        $deactivateOwner = fn (): int => $this->actingAs($admin)->patch(route('admin.users.deactivate', $owner->id), [
+        $deactivateOwner = fn (): int => $this->actingAsAdmin($admin)->patch(route('admin.users.deactivate', $owner->id), [
             'reason_code' => 'operational_review',
+            'current_password' => 'password',
         ])->status();
 
         $this->race($placeOrder, $deactivateOwner);

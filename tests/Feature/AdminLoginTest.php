@@ -19,7 +19,7 @@ class AdminLoginTest extends TestCase
             ->assertInertia(fn ($page) => $page->component('Admin/Login'));
     }
 
-    public function test_active_admin_can_login_through_admin_portal_and_logout(): void
+    public function test_admin_password_login_requires_two_factor_enrollment_before_dashboard_access(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $this->get(route('admin.login'))->assertOk();
@@ -28,11 +28,11 @@ class AdminLoginTest extends TestCase
         $this->post(route('admin.login.store'), [
             'email' => $admin->email,
             'password' => 'password',
-        ])->assertRedirect(route('admin.index'));
+        ])->assertRedirect(route('admin.two-factor.setup'));
 
         $this->assertAuthenticatedAs($admin);
         $this->assertNotSame($sessionId, $this->app['session']->driver()->getId());
-        $this->get(route('admin.index'))->assertOk();
+        $this->get(route('admin.index'))->assertRedirect(route('admin.two-factor.setup'));
 
         $this->post(route('admin.logout'))->assertRedirect(route('admin.login'));
         $this->assertGuest();

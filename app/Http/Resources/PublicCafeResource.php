@@ -25,6 +25,7 @@ class PublicCafeResource extends JsonResource
                 'wifi_rating', 'wifi', 'price_min', 'price_max', 'coworking',
                 'long_table', 'smoking', 'mushola', 'is_open', 'note', 'image',
             ]),
+            'rating' => $cafe->reviews_count > 0 ? $cafe->rating : null,
             'distance' => $this->whenHas('distance'),
             'distance_formatted' => $this->whenHas('distance_formatted'),
         ];

@@ -16,7 +16,7 @@ class AdminAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->actingAs($admin)->get(route('admin.index'))
+        $this->actingAsAdmin($admin)->get(route('admin.index'))
             ->assertOk()->assertInertia(fn ($page) => $page->component('Admin/Overview'));
         $this->get('/dashboard/admin')->assertRedirect(route('admin.index'));
     }
@@ -44,7 +44,7 @@ class AdminAccessTest extends TestCase
     public function test_admin_cannot_access_pos_or_delete_account_through_profile(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->get(route('pos'))->assertForbidden();
+        $this->actingAsAdmin($admin)->get(route('pos'))->assertForbidden();
         $this->delete(route('profile.destroy'), ['password' => 'password'])
             ->assertSessionHasErrors('password');
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'deactivated_at' => null]);
@@ -54,7 +54,7 @@ class AdminAccessTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $this->post(route('login'), ['email' => $admin->email, 'password' => 'password'])
-            ->assertRedirect(route('admin.index'));
+            ->assertRedirect(route('admin.two-factor.setup'));
         $this->post(route('logout'));
 
         Notification::fake();

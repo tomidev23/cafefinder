@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminLoginController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\CashierLoginController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
@@ -50,29 +51,16 @@ Route::middleware('auth')->group(function () {
     Route::post('admin/logout', [AdminLoginController::class, 'destroy'])
         ->name('admin.logout');
 
-    Route::get('verify-email', EmailVerificationPromptController::class)
-        ->name('verification.notice');
+    Route::prefix('admin/two-factor')->name('admin.two-factor.')->group(function (): void {
+        Route::get('/setup', [TwoFactorController::class, 'setup'])->name('setup');
+        Route::post('/setup', [TwoFactorController::class, 'beginSetup'])->middleware('throttle:admin-two-factor')->name('setup.begin');
+        Route::post('/setup/confirm', [TwoFactorController::class, 'confirmSetup'])->middleware('throttle:admin-two-factor')->name('setup.confirm');
+        Route::get('/challenge', [TwoFactorController::class, 'challenge'])->name('challenge');
+        Route::post('/challenge', [TwoFactorController::class, 'verifyChallenge'])->middleware('throttle:admin-two-factor')->name('verify');
+        Route::get('/security', [TwoFactorController::class, 'security'])->name('security');
+        Route::post('/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:admin-two-factor')->name('recovery-codes.regenerate');
+    });
 
-    Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
-        ->middleware(['signed', 'throttle:6,1'])
-        ->name('verification.verify');
-
-    Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
-        ->middleware('throttle:6,1')
-        ->name('verification.send');
-
-    Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
-        ->name('password.confirm');
-
-    Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
-
-    Route::put('password', [PasswordController::class, 'update'])->name('password.update');
-
-    Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
-        ->name('logout');
-});
-
-Route::middleware('auth')->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 

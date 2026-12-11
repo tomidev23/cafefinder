@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\User;
+use App\Services\ReviewVisibility;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +36,7 @@ class ReviewController extends Controller
         try {
             DB::transaction(function () use ($user, $validated): void {
                 $this->lockVisitor($user);
+                Cafe::query()->whereKey($validated['cafe_id'])->lockForUpdate()->firstOrFail();
                 $order = null;
 
                 if (isset($validated['order_id'])) {
@@ -76,17 +78,7 @@ class ReviewController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                $stats = DB::table('reviews')
-                    ->where('cafe_id', $validated['cafe_id'])
-                    ->selectRaw('COUNT(*) as total, AVG(rating) as avg_rating')
-                    ->first();
-
-                Cafe::query()
-                    ->where('id', $validated['cafe_id'])
-                    ->update([
-                        'reviews_count' => (int) ($stats->total ?? 0),
-                        'rating' => round((float) ($stats->avg_rating ?? $validated['rating']), 1),
-                    ]);
+                app(ReviewVisibility::class)->reconcileCafe((int) $validated['cafe_id']);
             });
         } catch (UniqueConstraintViolationException $exception) {
             $isOrderReviewDuplicate = $exception->index === 'reviews_order_id_unique'
@@ -119,8 +111,12 @@ class ReviewController extends Controller
 
         DB::transaction(function () use ($user, $review, $validated): void {
             $this->lockVisitor($user);
-            abort_unless(DB::table('reviews')->where('id', $review)
-                ->whereNull('moderation_pending_at')->exists(), 404);
+            $cafeId = DB::table('reviews')->where('id', $review)->value('cafe_id');
+            abort_unless($cafeId !== null, 404);
+            Cafe::query()->whereKey($cafeId)->lockForUpdate()->firstOrFail();
+            $reviewRecord = DB::table('reviews')->where('id', $review)->lockForUpdate()->first();
+            abort_unless($reviewRecord !== null && app(ReviewVisibility::class)->publicReviews((int) $cafeId)
+                ->where('reviews.id', $review)->exists(), 404);
 
             DB::table('review_replies')->insert([
                 'review_id' => $review,
@@ -153,26 +149,28 @@ class ReviewController extends Controller
             404,
         );
 
-        $hasOwnerReply = DB::table('review_replies')
-            ->join('users', 'users.id', '=', 'review_replies.user_id')
-            ->where('review_replies.review_id', $review)
-            ->where('review_replies.user_id', $owner->id)
-            ->exists();
-
-        abort_if($hasOwnerReply, 409, 'An owner response already exists for this review.');
-
         $validated = $request->validate([
             'content' => ['required', 'string', 'min:2', 'max:500'],
         ]);
 
-        DB::table('review_replies')->insert([
-            'review_id' => $review,
-            'user_id' => $owner->id,
-            'content' => $validated['content'],
-            'replied_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($owner, $cafe, $review, $validated): void {
+            Cafe::query()->whereKey($cafe->id)->lockForUpdate()->firstOrFail();
+            $reviewRecord = DB::table('reviews')->where('id', $review)->where('cafe_id', $cafe->id)->lockForUpdate()->first();
+            abort_unless($reviewRecord !== null && app(ReviewVisibility::class)->publicReviews((int) $cafe->id)
+                ->where('reviews.id', $review)->exists(), 404);
+
+            $hasOwnerReply = DB::table('review_replies')->where('review_id', $review)->where('user_id', $owner->id)->exists();
+            abort_if($hasOwnerReply, 409, 'An owner response already exists for this review.');
+
+            DB::table('review_replies')->insert([
+                'review_id' => $review,
+                'user_id' => $owner->id,
+                'content' => $validated['content'],
+                'replied_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
 
         return back()->with('status', 'Balasan ulasan berhasil disimpan.');
     }
@@ -186,11 +184,14 @@ class ReviewController extends Controller
 
         abort_unless($user instanceof User && $user->role === UserRole::VISITOR->value, 403);
 
-        $exists = DB::table('reviews')->where('id', $review)->whereNull('moderation_pending_at')->exists();
-        abort_unless($exists, 404);
-
         DB::transaction(function () use ($user, $review): void {
             $this->lockVisitor($user);
+            $cafeId = DB::table('reviews')->where('id', $review)->value('cafe_id');
+            abort_unless($cafeId !== null, 404);
+            Cafe::query()->whereKey($cafeId)->lockForUpdate()->firstOrFail();
+            $reviewRecord = DB::table('reviews')->where('id', $review)->lockForUpdate()->first();
+            abort_unless($reviewRecord !== null && app(ReviewVisibility::class)->publicReviews((int) $cafeId)
+                ->where('reviews.id', $review)->exists(), 404);
             $existing = DB::table('review_votes')
                 ->where('review_id', $review)
                 ->where('user_id', $user->id)

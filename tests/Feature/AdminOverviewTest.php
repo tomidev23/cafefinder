@@ -47,7 +47,7 @@ class AdminOverviewTest extends TestCase
             'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get(route('admin.index', ['period' => 'today']))
+        $this->actingAsAdmin($admin)->get(route('admin.index', ['period' => 'today']))
             ->assertOk()->assertInertia(fn ($page) => $page->component('Admin/Overview')
             ->where('stats.users.total', 5)
             ->where('stats.users.active', 4)
@@ -77,7 +77,7 @@ class AdminOverviewTest extends TestCase
     public function test_overview_empty_database_has_zero_values_and_empty_activity(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->get(route('admin.index'))
+        $this->actingAsAdmin($admin)->get(route('admin.index'))
             ->assertOk()->assertInertia(fn ($page) => $page->where('stats.users.total', 1)
             ->where('stats.orders.total', 0)->where('stats.payments.amount', '0.00')
             ->where('recentActivity', []));
@@ -86,7 +86,7 @@ class AdminOverviewTest extends TestCase
     public function test_custom_period_is_validated_and_other_roles_cannot_read_overview(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->get(route('admin.index', ['period' => 'custom', 'from' => '2026-12-20', 'to' => '2026-12-01']))
+        $this->actingAsAdmin($admin)->get(route('admin.index', ['period' => 'custom', 'from' => '2026-12-20', 'to' => '2026-12-01']))
             ->assertSessionHasErrors(['to']);
 
         foreach (['owner', 'cashier', 'visitor'] as $role) {

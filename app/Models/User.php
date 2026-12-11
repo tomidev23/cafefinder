@@ -56,6 +56,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Cafe::class, 'cafe_id');
     }
 
+    public function adminTwoFactorCredential(): HasOne
+    {
+        return $this->hasOne(AdminTwoFactorCredential::class);
+    }
+
     public function cashierSessionFingerprint(): ?string
     {
         return $this->cashier_pin

@@ -15,6 +15,7 @@ import {
     Settings,
     ShieldCheck,
     Users,
+    Wallet,
     X,
 } from 'lucide-react';
 
@@ -35,10 +36,11 @@ const navigationGroups = [
     {
         title: 'Pemantauan',
         items: [
-            { label: 'Transactions', icon: ClipboardList, enabled: false },
-            { label: 'Reservations', icon: CalendarDays, enabled: false },
-            { label: 'Reviews', icon: FileText, enabled: false },
-            { label: 'Reports', icon: ChartNoAxesCombined, enabled: false },
+            { label: 'Transactions', icon: ClipboardList, route: 'admin.transactions.index', href: '/admin/transactions', enabled: true },
+            { label: 'POS Sessions', icon: Wallet, route: 'admin.pos-sessions.index', href: '/admin/pos-sessions', enabled: true },
+            { label: 'Reservations', icon: CalendarDays, route: 'admin.reservations.index', href: '/admin/reservations', enabled: true },
+            { label: 'Reviews', icon: FileText, route: 'admin.reviews.index', href: '/admin/reviews', enabled: true },
+            { label: 'Reports', icon: ChartNoAxesCombined, route: 'admin.reports.index', href: '/admin/reports', enabled: true },
         ],
     },
     {
@@ -49,7 +51,7 @@ const navigationGroups = [
             { label: 'Billing & Invoices', icon: ClipboardList, enabled: false, phase: '3B' },
             { label: 'Platform Revenue', icon: ChartNoAxesCombined, enabled: false, phase: '3B' },
             { label: 'Audit Logs', icon: Activity, route: 'admin.audit.index', href: '/admin/audit-logs', enabled: true },
-            { label: 'Settings', icon: Settings, enabled: false },
+            { label: 'Settings', icon: Settings, route: 'admin.settings.index', href: '/admin/settings', enabled: true },
         ],
     },
 ];
@@ -114,6 +116,7 @@ export default function AdminLayout({ children, title = 'Super Admin' }) {
                             </div>
                             <div className="flex items-center gap-2.5 sm:gap-3">
                                 <div className="hidden text-right sm:block"><p className="max-w-48 truncate text-sm font-semibold">{name}</p><p className="text-[11px] text-stone-500">Administrator platform</p></div>
+                                <Link href={route('admin.two-factor.security')} aria-label="Pengaturan keamanan akun" title="Keamanan akun" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"><Settings aria-hidden="true" className="h-4 w-4" /></Link>
                                 <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#56311F] text-xs font-bold text-white">{initials}</span>
                                 <Link href={route('admin.logout')} method="post" as="button" aria-label="Keluar" className="inline-flex h-10 items-center gap-2 rounded-xl border border-stone-200 px-3 text-sm font-semibold text-stone-600 transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"><LogOut aria-hidden="true" className="h-4 w-4" /><span className="hidden md:inline">Keluar</span></Link>
                             </div>
