@@ -28,5 +28,5 @@ Thumbs.db
 .agents
 .github
 /cafes.json
-.claude
-ROADMAP.md
+.claude/ROADMAP.md
+/ROADMAP.md
