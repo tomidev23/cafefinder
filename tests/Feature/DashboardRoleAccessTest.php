@@ -20,19 +20,20 @@ class DashboardRoleAccessTest extends TestCase
             'store_code' => 'CF-OWN001',
         ]);
 
-        $user = User::factory()->create([
+        $owner = User::factory()->create([
             'role' => 'owner',
             'store_code' => $cafe->store_code,
         ]);
+        $cafe->owner()->associate($owner)->save();
 
-        $this->actingAs($user)
+        $this->actingAs($owner)
             ->get(route('dashboard.role', ['role' => 'owner']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Dashboard')
                 ->where('role', 'owner'));
 
-        $this->actingAs($user)
+        $this->actingAs($owner)
             ->from(route('dashboard.role', ['role' => 'owner']))
             ->get(route('dashboard.role', ['role' => 'admin']))
             ->assertForbidden();
@@ -130,6 +131,7 @@ class DashboardRoleAccessTest extends TestCase
 
     public function test_visitor_receives_selected_cafe_from_landing_page_query(): void
     {
+        $owner = User::factory()->create(['role' => 'owner']);
         $cafe = Cafe::query()->create([
             'store_code' => 'CF-TEST01',
             'name' => 'Kopi Pilihan Kita',
@@ -141,6 +143,7 @@ class DashboardRoleAccessTest extends TestCase
             'is_open' => true,
             'image' => '/images/cafe-placeholder.svg',
         ]);
+        $cafe->forceFill(['owner_id' => $owner->id, 'verification_status' => 'approved'])->save();
 
         $visitor = User::factory()->create([
             'role' => 'visitor',
@@ -160,7 +163,8 @@ class DashboardRoleAccessTest extends TestCase
                 ->where('storeCode', null)
                 ->where('selectedCafeSlug', $cafe->slug)
                 ->where('visitorCafes.0.slug', $cafe->slug)
-                ->where('visitorCafes.0.canOrderNow', true));
+                ->where('visitorCafes.0.canOrderNow', true)
+                ->where('visitorCafes.0.canReserve', true));
     }
 
     public function test_guest_selecting_cafe_is_redirected_back_to_selected_cafe_after_login(): void
@@ -220,6 +224,8 @@ class DashboardRoleAccessTest extends TestCase
             'role' => 'owner',
             'store_code' => $cafe->store_code,
         ]);
+        $cafe->owner()->associate($owner);
+        $cafe->forceFill(['verification_status' => 'approved'])->save();
 
         $this->actingAs($owner)
             ->patch(route('owner.cafe.update'), [
@@ -288,11 +294,13 @@ class DashboardRoleAccessTest extends TestCase
             'role' => 'owner',
             'store_code' => $cafe->store_code,
         ]);
+        $cafe->owner()->associate($owner)->save();
 
         $cashier = User::factory()->create([
             'role' => 'cashier',
             'store_code' => $cafe->store_code,
             'staff_code' => 'CSR-010',
+            'cafe_id' => $cafe->id,
             'shift' => 'Pagi (07.00 – 15.00)',
         ]);
 
@@ -302,7 +310,8 @@ class DashboardRoleAccessTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('cafeProfile.name', 'Kopi Shift Test')
                 ->has('cashierShiftOptions', 1)
-                ->has('cashierPrivileges', 6)
+                ->has('cashierPrivileges', 7)
+                ->where('cashierPrivileges.5.id', 'reservations')
                 ->where('cashierKpis.totalCashiers', 1)
                 ->where('cashierKpis.activeSessions', 0)
                 ->where('cashierKpis.cashiersWithPin', 0)
@@ -343,6 +352,7 @@ class DashboardRoleAccessTest extends TestCase
             'role' => 'owner',
             'store_code' => $cafe->store_code,
         ]);
+        $cafe->owner()->associate($owner)->save();
         $repeatCustomer = User::factory()->create(['role' => 'visitor']);
         $anotherCustomer = User::factory()->create(['role' => 'visitor']);
         $categoryId = DB::table('menu_categories')->insertGetId([

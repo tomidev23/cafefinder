@@ -46,16 +46,7 @@ const initialsFor = (name = '') =>
         .toUpperCase();
 
 const generatePin = () => {
-    const values = new Uint32Array(6);
-
-    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-        window.crypto.getRandomValues(values);
-    } else {
-        values.forEach((_, index) => {
-            values[index] = Math.floor(Math.random() * 10);
-        });
-    }
-
+    const values = globalThis.crypto.getRandomValues(new Uint32Array(6));
     return Array.from(values, (value) => value % 10).join('');
 };
 
@@ -96,7 +87,8 @@ export default function CashierStaffView({
     const [page, setPage] = useState(1);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [deleteDialog, setDeleteDialog] = useState(null);
-    const [generatedPin, setGeneratedPin] = useState(generatePin());
+    const [pinResetTarget, setPinResetTarget] = useState(null);
+    const [generatedPin, setGeneratedPin] = useState(generatePin);
     const formRef = useRef(null);
     const notifiedFlash = useRef(null);
 
@@ -108,6 +100,28 @@ export default function CashierStaffView({
         shift: cashierShiftOptions[0] ?? '',
         privileges: defaultCashierPrivileges,
     });
+    const pinResetForm = useForm({ pin: '' });
+    const privilegeError = Object.entries(form.errors).find(
+        ([field]) => field === 'privileges' || field.startsWith('privileges.'),
+    )?.[1];
+
+    const closePinReset = () => {
+        if (!pinResetForm.processing) {
+            pinResetForm.resetAndClearErrors();
+            setPinResetTarget(null);
+        }
+    };
+
+    const submitPinReset = (event) => {
+        event.preventDefault();
+
+        pinResetForm.patch(route('owner.cashiers.pin', pinResetTarget.staff_code), {
+            preserveScroll: true,
+            errorBag: 'cashierPinReset',
+            onSuccess: () => setPinResetTarget(null),
+            onFinish: () => pinResetForm.reset('pin'),
+        });
+    };
 
     useEffect(() => {
         if (!form.data.shift && cashierShiftOptions.length > 0) {
@@ -239,13 +253,13 @@ export default function CashierStaffView({
                 setDeleteDialog(null);
             },
             onError: () => {
-                notify('Gagal menghapus akses kasir. Coba lagi.', 'error');
+                notify('Gagal menonaktifkan kasir. Tutup shift aktif lalu coba lagi.', 'error');
             },
         });
     };
 
     const shareGuideLink = `https://wa.me/?text=${encodeURIComponent(
-        `Panduan masuk terminal POS CafeFinder:\n1. Buka Terminal Kasir\n2. Pilih nama kasir\n3. Ketik PIN 6-digit\n\nStore code: ${storeCode}`,
+        `Panduan masuk terminal POS CafeFinder:\n1. Buka Terminal Kasir\n2. Masukkan kode gerai dan kode staf\n3. Ketik PIN 6-digit\n\nKode gerai: ${storeCode}`,
     )}`;
 
     return (
@@ -560,6 +574,14 @@ export default function CashierStaffView({
                                                 <KeyRound aria-hidden="true" className="h-2.5 w-2.5" />
                                                 {staff.privileges?.length ?? 0} hak akses
                                             </span>
+                                            <OwnerButton
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => setPinResetTarget(staff)}
+                                                aria-label={`Reset PIN ${staff.name}`}
+                                            >
+                                                Reset PIN
+                                            </OwnerButton>
                                         </div>
                                         <p className="mt-1.5 text-[8px] text-[#8B8694]">
                                             {staff.detail}
@@ -794,6 +816,7 @@ export default function CashierStaffView({
                                         <input
                                             type="checkbox"
                                             checked={form.data.privileges.includes(privilege.id)}
+                                            disabled={privilege.supervisorOnly}
                                             onChange={() => togglePrivilege(privilege.id)}
                                             className="mt-0.5 h-3.5 w-3.5 rounded border-[#CFCBD6] text-[#8D4B00] focus:ring-[#8D4B00]"
                                         />
@@ -813,6 +836,11 @@ export default function CashierStaffView({
                                     </label>
                                 ))}
                             </div>
+                            {privilegeError && (
+                                <p role="alert" className="mt-1 text-[9px] text-[#B42318]">
+                                    {privilegeError}
+                                </p>
+                            )}
                         </fieldset>
 
                         <div className="flex items-center justify-end gap-2 border-t border-[#F0EFF4] pt-3">
@@ -893,10 +921,50 @@ export default function CashierStaffView({
             </OwnerModal>
 
             <OwnerModal
+                show={!!pinResetTarget}
+                onClose={closePinReset}
+                title="Reset PIN Kasir"
+                description={pinResetTarget?.name}
+                maxWidth="md"
+            >
+                <form onSubmit={submitPinReset}>
+                    <div className="px-5 py-5">
+                        <label htmlFor="cashier-reset-pin" className="block text-[11.5px] font-semibold text-[#211D29]">
+                            PIN baru (6 digit)
+                        </label>
+                        <input
+                            id="cashier-reset-pin"
+                            type="password"
+                            autoComplete="new-password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={pinResetForm.data.pin}
+                            onChange={(event) => pinResetForm.setData('pin', event.target.value.replace(/[^0-9]/g, ''))}
+                            disabled={pinResetForm.processing}
+                            aria-invalid={!!pinResetForm.errors.pin}
+                            aria-describedby={pinResetForm.errors.pin ? 'cashier-reset-pin-error' : undefined}
+                            className="mt-1.5 h-9 w-full rounded-lg border border-[#E2E5EF] text-[12px] focus:border-[#8D4B00] focus:ring-[#8D4B00]"
+                        />
+                        {pinResetForm.errors.pin && (
+                            <p id="cashier-reset-pin-error" role="alert" className="mt-1 text-[10.5px] text-[#B42318]">
+                                {pinResetForm.errors.pin}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex justify-end gap-2 border-t border-[#F0EFF4] px-5 py-3.5">
+                        <OwnerButton onClick={closePinReset} disabled={pinResetForm.processing}>Batal</OwnerButton>
+                        <OwnerButton type="submit" variant="primary" disabled={pinResetForm.processing || pinResetForm.data.pin.length !== 6}>
+                            {pinResetForm.processing ? 'Menyimpan…' : 'Simpan PIN'}
+                        </OwnerButton>
+                    </div>
+                </form>
+            </OwnerModal>
+
+            <OwnerModal
                 show={!!deleteDialog}
                 onClose={() => setDeleteDialog(null)}
-                title="Hapus Akses Kasir"
-                description="Tindakan ini tidak dapat dibatalkan. Kasir tidak akan bisa login ke POS."
+                title="Nonaktifkan Kasir"
+                description="Kasir tidak dapat login setelah dinonaktifkan. Tutup shift aktif terlebih dahulu."
                 maxWidth="md"
             >
                 <div className="px-5 py-5">
@@ -906,7 +974,7 @@ export default function CashierStaffView({
                                 <Trash2 aria-hidden="true" className="h-6 w-6" />
                             </div>
                             <h3 className="mt-3 text-[15px] font-semibold text-[#211D29]">
-                                Hapus akses kasir untuk <span className="font-bold text-[#8D4B00]">{deleteDialog.name}</span>?
+                                Nonaktifkan akses kasir untuk <span className="font-bold text-[#8D4B00]">{deleteDialog.name}</span>?
                             </h3>
                             <p className="mt-1.5 text-[10.5px] text-[#6F6A78]">
                                 ID: {deleteDialog.staff_code} · {deleteDialog.email}
@@ -930,7 +998,7 @@ export default function CashierStaffView({
                         onClick={executeDelete}
                         className="rounded-lg bg-[#B42318] px-4 py-2 text-[10px] font-semibold text-white hover:bg-[#8F1C14]"
                     >
-                        Hapus Sekarang
+                        Nonaktifkan Sekarang
                     </button>
                 </div>
             </OwnerModal>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -16,10 +17,10 @@ class RouteController extends Controller
     public function getRoute(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'from_lat' => ['required', 'numeric', 'between:-90,90'],
-            'from_lng' => ['required', 'numeric', 'between:-180,180'],
-            'to_lat' => ['required', 'numeric', 'between:-90,90'],
-            'to_lng' => ['required', 'numeric', 'between:-180,180'],
+            'from_lat' => ['bail', 'required', 'numeric', 'between:-90,90'],
+            'from_lng' => ['bail', 'required', 'numeric', 'between:-180,180'],
+            'to_lat' => ['bail', 'required', 'numeric', 'between:-90,90'],
+            'to_lng' => ['bail', 'required', 'numeric', 'between:-180,180'],
             'profile' => ['nullable', 'string', 'in:driving-car,foot-walking,driving,walking,car,foot,bike'],
         ]);
 
@@ -31,13 +32,13 @@ class RouteController extends Controller
         $rawProfile = $validated['profile'] ?? 'driving-car';
         $osrmProfile = match ($rawProfile) {
             'foot-walking', 'walking', 'foot' => 'foot',
-            'bike', 'cycling' => 'bike',
+            'bike' => 'bike',
             default => 'car',
         };
 
         // Cache key based on rounded coordinates and profile
         $cacheKey = sprintf(
-            'osrm_route_%s_%.4f_%.4f_%.4f_%.4f',
+            'osrm_route_v2_%s_%.4F_%.4F_%.4F_%.4F',
             $osrmProfile,
             $fromLat,
             $fromLng,
@@ -45,9 +46,12 @@ class RouteController extends Controller
             $toLng
         );
 
-        $routeData = Cache::remember($cacheKey, now()->addHours(6), function () use ($osrmProfile, $fromLat, $fromLng, $toLat, $toLng) {
-            return $this->fetchFromOsrm($osrmProfile, $fromLat, $fromLng, $toLat, $toLng);
-        });
+        $routeData = Cache::get($cacheKey);
+
+        if ($routeData === null) {
+            $routeData = $this->fetchFromOsrm($osrmProfile, $fromLat, $fromLng, $toLat, $toLng);
+            Cache::put($cacheKey, $routeData, $routeData['source'] === 'osrm' ? now()->addHours(6) : 30);
+        }
 
         return response()->json($routeData);
     }
@@ -60,7 +64,7 @@ class RouteController extends Controller
     protected function fetchFromOsrm(string $profile, float $fromLat, float $fromLng, float $toLat, float $toLng): array
     {
         $url = sprintf(
-            'https://router.project-osrm.org/route/v1/%s/%f,%f;%f,%f?overview=full&geometries=geojson&steps=true',
+            'https://router.project-osrm.org/route/v1/%s/%F,%F;%F,%F?overview=full&geometries=geojson&steps=true',
             $profile,
             $fromLng,
             $fromLat,
@@ -69,32 +73,51 @@ class RouteController extends Controller
         );
 
         try {
-            $response = Http::withHeaders([
+            $response = Http::acceptJson()->withHeaders([
                 'User-Agent' => 'CafeFinder/1.0 (contact@cafefinder.id)',
             ])
+                ->withoutRedirecting()
+                ->connectTimeout(2)
                 ->timeout(4)
                 ->get($url);
 
             if ($response->successful()) {
                 $json = $response->json();
 
-                if (($json['code'] ?? '') === 'Ok' && ! empty($json['routes'][0])) {
+                if (($json['code'] ?? '') === 'Ok' && is_array($json['routes'][0] ?? null)) {
                     $route = $json['routes'][0];
                     $coordinates = [];
 
                     // Convert GeoJSON [lng, lat] to Leaflet [lat, lng]
-                    if (! empty($route['geometry']['coordinates'])) {
+                    if (is_array($route['geometry']['coordinates'] ?? null)) {
                         foreach ($route['geometry']['coordinates'] as $point) {
-                            $coordinates[] = [$point[1], $point[0]];
+                            if (is_array($point) && is_numeric($point[0] ?? null) && is_numeric($point[1] ?? null)
+                                && abs((float) $point[0]) <= 180 && abs((float) $point[1]) <= 90) {
+                                $coordinates[] = [(float) $point[1], (float) $point[0]];
+                            }
                         }
+                    }
+
+                    if (count($coordinates) < 2
+                        || ! is_numeric($route['distance'] ?? null) || ! is_finite((float) $route['distance'])
+                        || ! is_numeric($route['duration'] ?? null) || ! is_finite((float) $route['duration'])) {
+                        return $this->generateFallbackRoute($profile, $fromLat, $fromLng, $toLat, $toLng);
                     }
 
                     // Extract turn-by-turn instructions
                     $steps = [];
-                    if (! empty($route['legs'][0]['steps'])) {
-                        foreach ($route['legs'][0]['steps'] as $index => $step) {
+                    if (is_array($route['legs'][0]['steps'] ?? null)) {
+                        foreach ($route['legs'][0]['steps'] as $step) {
+                            if (! is_array($step)
+                                || ! is_numeric($step['distance'] ?? null) || ! is_finite((float) $step['distance'])
+                                || ! is_numeric($step['duration'] ?? null) || ! is_finite((float) $step['duration'])
+                                || ! is_string($step['name'] ?? '') || ! is_string($step['maneuver']['type'] ?? '')
+                                || ! is_string($step['maneuver']['modifier'] ?? '')) {
+                                continue;
+                            }
+
                             $steps[] = [
-                                'index' => $index + 1,
+                                'index' => count($steps) + 1,
                                 'instruction' => $this->formatInstruction($step),
                                 'distance' => round($step['distance'] ?? 0),
                                 'distance_formatted' => $this->formatDistance($step['distance'] ?? 0),
@@ -119,7 +142,7 @@ class RouteController extends Controller
                     ];
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (ConnectionException) {
             // Failover to fallback
         }
 
@@ -175,7 +198,7 @@ class RouteController extends Controller
         $dLat = deg2rad($toLat - $fromLat);
         $dLng = deg2rad($toLng - $fromLng);
         $a = sin($dLat / 2) ** 2 + cos(deg2rad($fromLat)) * cos(deg2rad($toLat)) * sin($dLng / 2) ** 2;
-        $straightMeters = 2 * asin(sqrt($a)) * $earthRadius;
+        $straightMeters = 2 * asin(sqrt(min(1, max(0, $a)))) * $earthRadius;
 
         // Road factor ~1.3x straight distance
         $distance = round($straightMeters * 1.32);
@@ -193,7 +216,7 @@ class RouteController extends Controller
             $offset = sin($t * M_PI) * 0.0015;
             $lat = $fromLat + ($toLat - $fromLat) * $t + $offset;
             $lng = $fromLng + ($toLng - $fromLng) * $t - $offset * 0.8;
-            $coordinates[] = [$lat, $lng];
+            $coordinates[] = [max(-90, min(90, $lat)), max(-180, min(180, $lng))];
         }
 
         $steps = [

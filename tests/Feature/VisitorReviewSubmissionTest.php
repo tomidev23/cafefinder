@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -183,9 +184,12 @@ class VisitorReviewSubmissionTest extends TestCase
     public function test_non_visitors_cannot_submit_visitor_reviews(string $role): void
     {
         $cafe = Cafe::factory()->create();
-        $user = User::factory()->create(['role' => $role]);
+        $user = User::factory()->create([
+            'role' => $role,
+            'cashier_pin' => $role === 'cashier' ? Hash::make('738291') : null,
+        ]);
 
-        $this->actingAs($user)
+        $this->actingAsWithCashierSession($user)
             ->post(route('visitor.reviews.store'), [
                 'cafe_id' => $cafe->id,
                 'rating' => 5,

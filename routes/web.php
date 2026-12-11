@@ -1,17 +1,29 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Admin\OverviewController;
+use App\Http\Controllers\Admin\UsersController;
+use App\Http\Controllers\Admin\CafesController;
+use App\Http\Controllers\Admin\AdministrativeActionsController;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
+use App\Http\Controllers\Owner\OperatingHoursController;
+use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
+use App\Http\Controllers\Pos\CheckoutController;
+use App\Http\Controllers\Pos\OperationsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Visitor\FavoriteController;
+use App\Http\Controllers\Visitor\OrderController;
+use App\Http\Controllers\Visitor\ReservationController;
 use App\Http\Controllers\Visitor\ReviewController;
+use App\Http\Middleware\EnsureRoleEmailIsVerified;
 use App\Models\User;
 use App\Services\CafePageData;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -29,7 +41,7 @@ Route::get('/pricing', function () {
     return Inertia::render('Pricing');
 })->name('pricing');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function () {
 
     Route::get('/dashboard', function () {
         $user = Auth::user();
@@ -75,6 +87,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             return redirect()->route('pos');
         }
 
+        if ($role === UserRole::ADMIN->value) {
+            return redirect()->route('admin.index');
+        }
+
         $cafeId = null;
         $storeCode = null;
 
@@ -108,7 +124,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'phone' => $cashier->phone,
                     'shift' => $cashier->shift,
                     'hasPin' => $cashier->cashier_pin !== null,
-                    'privileges' => $cashier->pos_permissions ?? [],
+                    'privileges' => $cashier->effectivePosPermissions(),
                 ])
                 ->values()
             : [];
@@ -140,6 +156,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         )
         ->name('dashboard.role');
 
+    Route::middleware('can:access-admin')->prefix('admin')->name('admin.')->group(function (): void {
+        Route::get('/', OverviewController::class)->name('index');
+        Route::get('/users', [UsersController::class, 'index'])->name('users.index');
+        Route::get('/users/{user}', [UsersController::class, 'show'])->whereNumber('user')->name('users.show');
+        Route::get('/cafes', [CafesController::class, 'index'])->name('cafes.index');
+        Route::get('/cafes/{cafe}', [CafesController::class, 'show'])->whereNumber('cafe')->name('cafes.show');
+        Route::patch('/users/{user}/activate', [AdministrativeActionsController::class, 'activateUser'])->whereNumber('user')->name('users.activate');
+        Route::patch('/users/{user}/deactivate', [AdministrativeActionsController::class, 'deactivateUser'])->whereNumber('user')->name('users.deactivate');
+        Route::patch('/cafes/{cafe}/approve', [AdministrativeActionsController::class, 'approveCafe'])->whereNumber('cafe')->name('cafes.approve');
+        Route::patch('/cafes/{cafe}/suspend', [AdministrativeActionsController::class, 'suspendCafe'])->whereNumber('cafe')->name('cafes.suspend');
+        Route::patch('/cafes/{cafe}/unsuspend', [AdministrativeActionsController::class, 'unsuspendCafe'])->whereNumber('cafe')->name('cafes.unsuspend');
+        Route::patch('/cafes/{cafe}/archive', [AdministrativeActionsController::class, 'archiveCafe'])->whereNumber('cafe')->name('cafes.archive');
+        Route::patch('/cafes/{cafe}/restore', [AdministrativeActionsController::class, 'restoreCafe'])->whereNumber('cafe')->name('cafes.restore');
+        Route::get('/audit-logs', [AdministrativeActionsController::class, 'auditIndex'])->name('audit.index');
+        Route::get('/audit-logs/{log}', [AdministrativeActionsController::class, 'auditShow'])->whereNumber('log')->name('audit.show');
+    });
+
     Route::get('/pos', function (CafePageData $pageData) {
         $user = Auth::user();
 
@@ -153,6 +186,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         $cafe = $pageData->cafeForUser($user);
         abort_unless($cafe, 404);
+        Gate::authorize('viewPos', $cafe);
+
         $store = [
             'code' => $cafe->store_code,
             'name' => $cafe->name,
@@ -171,17 +206,36 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'shift' => $user->shift ?? '',
             ],
             'preview' => $role === 'owner',
+            'checkoutRecoveryScope' => $role === 'cashier'
+                ? hash_hmac('sha256', "pos-recovery:{$cafe->id}:{$user->id}", config('app.key'))
+                : null,
             'posData' => $pageData->pos($user),
         ]);
     })->name('pos');
+
+    Route::prefix('pos')->name('pos.')->group(function () {
+        Route::post('/checkout', CheckoutController::class)->name('checkout');
+        Route::get('/checkout/{reference}', [OperationsController::class, 'recover'])->name('checkout.recover');
+        Route::get('/held-orders', [OperationsController::class, 'heldOrders'])->name('held.index');
+        Route::post('/held-orders', [OperationsController::class, 'hold'])->name('held.store');
+        Route::get('/held-orders/{order}', [OperationsController::class, 'restore'])->whereNumber('order')->name('held.show');
+        Route::get('/transactions', [OperationsController::class, 'history'])->name('transactions');
+        Route::get('/transactions/{order}/receipt', [OperationsController::class, 'receipt'])->whereNumber('order')->name('receipt');
+        Route::get('/shift', [OperationsController::class, 'shift'])->name('shift.show');
+        Route::post('/shift', [OperationsController::class, 'openShift'])->name('shift.open');
+        Route::post('/shift/{shift}/close', [OperationsController::class, 'closeShift'])->whereNumber('shift')->name('shift.close');
+    });
 
     Route::post('/owner/cashiers', [CashierStaffController::class, 'store'])
         ->name('owner.cashiers.store');
     Route::patch('/owner/cashiers/{staff_code}/shift', [CashierStaffController::class, 'updateShift'])
         ->name('owner.cashiers.shift');
+    Route::patch('/owner/cashiers/{staff_code}/pin', [CashierStaffController::class, 'resetPin'])
+        ->name('owner.cashiers.pin');
     Route::delete('/owner/cashiers/{staff_code}', [CashierStaffController::class, 'destroy'])
         ->name('owner.cashiers.destroy');
 
+    Route::post('/owner/cafe/archive', [CafeProfileController::class, 'archive'])->name('owner.cafe.archive');
     Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
         ->name('owner.cafe.update');
     Route::post('/owner/menu', [CafeProfileController::class, 'storeMenuItem'])
@@ -209,10 +263,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/owner/devices/{id}', [DeviceController::class, 'destroy'])
         ->name('owner.devices.destroy');
 
-    Route::post('/visitor/favorites/{cafe}', [FavoriteController::class, 'toggle'])
-        ->name('visitor.favorites.toggle');
     Route::post('/visitor/reviews', [ReviewController::class, 'store'])
         ->name('visitor.reviews.store');
+    Route::get('/visitor/orders', [OrderController::class, 'index'])->name('visitor.orders.index');
+    Route::post('/visitor/orders', [OrderController::class, 'store'])->name('visitor.orders.store');
+    Route::get('/visitor/orders/recover/{reference}', [OrderController::class, 'recover'])->name('visitor.orders.recover');
+    Route::get('/visitor/orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('visitor.orders.show');
+    Route::get('/visitor/reservations', [ReservationController::class, 'index'])->name('visitor.reservations.index');
+    Route::post('/visitor/reservations', [ReservationController::class, 'store'])->name('visitor.reservations.store');
+    Route::get('/visitor/reservations/recover/{reference}', [ReservationController::class, 'recover'])->name('visitor.reservations.recover');
+    Route::get('/visitor/reservations/slots/{cafe}', [ReservationController::class, 'slots'])
+        ->whereNumber('cafe')->name('visitor.reservations.slots');
+    Route::get('/visitor/reservations/{reservation}', [ReservationController::class, 'show'])
+        ->whereNumber('reservation')->name('visitor.reservations.show');
+    Route::put('/owner/operating-hours/{weekday}', [OperatingHoursController::class, 'update'])
+        ->whereNumber('weekday')->name('owner.operating-hours.update');
+    Route::get('/cafe/reservations', [ReservationManagementController::class, 'index'])
+        ->name('cafe.reservations.index');
+    Route::patch('/cafe/reservations/{reservation}', [ReservationManagementController::class, 'update'])
+        ->whereNumber('reservation')->name('cafe.reservations.update');
     Route::post('/visitor/reviews/{review}/replies', [ReviewController::class, 'storeReply'])
         ->name('visitor.reviews.replies.store');
     Route::post('/owner/reviews/{review}/replies', [ReviewController::class, 'storeOwnerReply'])
@@ -222,6 +291,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::post('/visitor/favorites/{cafe}', [FavoriteController::class, 'toggle'])
+        ->name('visitor.favorites.toggle');
+
     Route::get('/profile', [
         ProfileController::class,
         'edit',

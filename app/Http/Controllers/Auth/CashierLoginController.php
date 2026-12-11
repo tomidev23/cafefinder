@@ -3,73 +3,83 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureCurrentCashierSession;
 use App\Models\User;
-use Illuminate\Auth\Events\Lockout;
+use App\Services\PostAuthRedirect;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 
 class CashierLoginController extends Controller
 {
     /**
-     * Authenticate a cashier using their store code, staff identity, and PIN.
+     * Authenticate a cashier using their store code, staff code, and PIN.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, Timebox $timebox, PostAuthRedirect $redirect): RedirectResponse
     {
+        $this->countAttempt('cashier-login:ip:'.hash('sha256', (string) $request->ip()), 30);
+
         $validated = $request->validate([
             'store_code' => ['required', 'string', 'max:30'],
             'staff' => ['required', 'string', 'max:255'],
             'pin' => ['required', 'digits:6'],
         ]);
 
-        $staff = trim($validated['staff']);
+        $staffCode = Str::upper(trim($validated['staff']));
         $storeCode = Str::upper(trim($validated['store_code']));
-        $throttleKey = $this->throttleKey($staff, $request);
+        $identityKey = 'cashier-login:identity:'.hash('sha256', $storeCode.'|'.$staffCode);
 
-        $this->ensureIsNotRateLimited($request, $throttleKey);
+        $this->countAttempt($identityKey, 5);
 
-        $cashier = User::query()
-            ->where('role', 'cashier')
-            ->whereHas('cafe')
-            ->where('store_code', $storeCode)
-            ->where(function ($query) use ($staff) {
-                $query->where('staff_code', $staff)
-                    ->orWhere('email', Str::lower($staff));
-            })
-            ->first();
+        $cashier = $timebox->call(function () use ($storeCode, $staffCode, $validated): ?User {
+            $candidate = User::query()
+                ->where('role', 'cashier')
+                ->whereNull('deactivated_at')
+                ->whereHas('cafe', fn (Builder $query) => $query->where('store_code', $storeCode)
+                    ->whereNull('archived_at')->whereNull('suspended_at')->where('verification_status', 'approved'))
+                ->where('staff_code', $staffCode)
+                ->first();
 
-        if (! $cashier || ! $cashier->cashier_pin || ! Hash::check($validated['pin'], $cashier->cashier_pin)) {
-            RateLimiter::hit($throttleKey, 60);
+            if (! $candidate?->cashier_pin) {
+                Hash::make('000000');
 
+                return null;
+            }
+
+            return Hash::check($validated['pin'], $candidate->cashier_pin) ? $candidate : null;
+        }, (int) config('auth.timebox_duration', 200000));
+
+        if (! $cashier) {
             throw ValidationException::withMessages([
-                'pin' => 'PIN kasir tidak valid. Periksa kembali ID staff dan PIN Anda.',
+                'pin' => 'Kode gerai, kode staf, atau PIN tidak valid.',
             ]);
         }
 
-        RateLimiter::clear($throttleKey);
+        RateLimiter::clear($identityKey);
 
         Auth::login($cashier);
         $request->session()->regenerate();
+        $request->session()->put(EnsureCurrentCashierSession::SESSION_KEY, $cashier->cashierSessionFingerprint());
 
-        return redirect()->intended(route('pos'));
+        return $redirect->to($request);
     }
 
     /**
-     * Ensure the cashier login request is not rate limited.
+     * Count each attempt before processing credentials.
      */
-    private function ensureIsNotRateLimited(Request $request, string $throttleKey): void
+    private function countAttempt(string $key, int $maximumAttempts): void
     {
-        if (! RateLimiter::tooManyAttempts($throttleKey, 5)) {
+        if (RateLimiter::hit($key, 60) <= $maximumAttempts) {
             return;
         }
 
-        event(new Lockout($request));
-
-        $seconds = RateLimiter::availableIn($throttleKey);
+        $seconds = RateLimiter::availableIn($key);
 
         throw ValidationException::withMessages([
             'pin' => trans('auth.throttle', [
@@ -77,13 +87,5 @@ class CashierLoginController extends Controller
                 'minutes' => ceil($seconds / 60),
             ]),
         ]);
-    }
-
-    /**
-     * Build a throttle key scoped to the staff identity and IP address.
-     */
-    private function throttleKey(string $staff, Request $request): string
-    {
-        return Str::transliterate(Str::lower($staff).'|'.$request->ip());
     }
 }

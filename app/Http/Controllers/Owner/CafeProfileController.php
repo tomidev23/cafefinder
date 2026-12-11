@@ -149,14 +149,35 @@ class CafeProfileController extends Controller
 
         abort_unless($cafe, 404);
 
-        $deleted = DB::table('menu_items')
-            ->where('id', $id)
-            ->where('cafe_id', $cafe->id)
-            ->delete();
+        DB::transaction(function () use ($cafe, $id): void {
+            $item = DB::table('menu_items')->where('id', $id)->where('cafe_id', $cafe->id)->lockForUpdate()->first(['id']);
+            abort_unless($item, 404);
 
-        abort_unless($deleted > 0, 404);
+            DB::table('menu_items')->where('id', $id)->where('cafe_id', $cafe->id)
+                ->update(['archived_at' => now(), 'updated_at' => now()]);
+        });
 
-        return back()->with('status', 'Item menu berhasil dihapus.');
+        return back()->with('status', 'Item menu berhasil diarsipkan.');
+    }
+
+    public function archive(Request $request): RedirectResponse
+    {
+        $owner = $this->authorizeOwner($request);
+
+        DB::transaction(function () use ($owner): void {
+            User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
+            $cafe = Cafe::query()->where('owner_id', $owner->id)->lockForUpdate()->firstOrFail();
+
+            if (DB::table('pos_sessions')->where('cafe_id', $cafe->id)->where('status', 'open')->exists()
+                || DB::table('orders')->where('cafe_id', $cafe->id)->whereIn('status', ['held', 'pending'])->exists()
+                || DB::table('reservations')->where('cafe_id', $cafe->id)->whereIn('status', ['pending', 'confirmed'])->exists()) {
+                throw ValidationException::withMessages(['cafe' => 'Selesaikan shift, order aktif, dan reservasi yang menunggu sebelum mengarsipkan gerai.']);
+            }
+
+            $cafe->forceFill(['archived_at' => $cafe->archived_at ?? now()])->save();
+        }, attempts: 3);
+
+        return back()->with('status', 'Gerai berhasil diarsipkan. Histori transaksi tetap tersimpan.');
     }
 
     /**

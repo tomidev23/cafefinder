@@ -1,263 +1,163 @@
-import { useState } from 'react';
-import {
-    X,
-    Calendar,
-    Clock,
-    MapPin,
-    CheckCircle2,
-} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Calendar, Clock, MapPin, X } from 'lucide-react';
+import { jsonRequest } from '@/utils/jsonRequest';
 
-export default function ReservationModal({ isOpen, onClose, cafe, onReservationComplete }) {
+const today = () => new Date().toLocaleDateString('en-CA');
+
+export default function ReservationModal({ isOpen, onClose, cafe, onReservationComplete, isAuthenticated = false }) {
+    const [date, setDate] = useState('');
+    const [slots, setSlots] = useState([]);
+    const [slot, setSlot] = useState('');
+    const [tableId, setTableId] = useState('');
+    const [guests, setGuests] = useState(2);
+    const [notes, setNotes] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState('');
+    const [created, setCreated] = useState(null);
+    const storageKey = `visitor-reservation:${cafe?.id}`;
+
+    const currentSlot = slots.find((entry) => entry.time === slot);
+    const availableTables = currentSlot?.tables ?? [];
+    const table = useMemo(() => availableTables.find((entry) => String(entry.id) === String(tableId)), [availableTables, tableId]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        setDate('');
+        setSlots([]);
+        setSlot('');
+        setTableId('');
+        setGuests(2);
+        setNotes('');
+        setError('');
+        setCreated(null);
+        if (!isAuthenticated || !cafe?.id) return;
+        try {
+            const pending = JSON.parse(window.sessionStorage.getItem(storageKey) ?? 'null');
+            if (pending?.reference) {
+                setLoading(true);
+                jsonRequest('visitor.reservations.recover', {
+                    params: { reference: pending.reference, cafe_id: cafe.id },
+                }).then(({ reservation }) => {
+                    window.sessionStorage.removeItem(storageKey);
+                    setCreated(reservation);
+                    onReservationComplete?.(reservation);
+                }).catch((failure) => {
+                    if (failure.status === 404) window.sessionStorage.removeItem(storageKey);
+                    else setError(failure.message || 'Status reservasi belum dapat dipastikan. Coba periksa kembali.');
+                }).finally(() => setLoading(false));
+            }
+        } catch {
+            window.sessionStorage.removeItem(storageKey);
+        }
+    }, [isOpen, cafe?.id]);
+
+    useEffect(() => {
+        if (!isOpen || !date || !isAuthenticated || !cafe?.id) return;
+        const controller = new AbortController();
+        setLoading(true);
+        setError('');
+        jsonRequest('visitor.reservations.slots', {
+            params: { cafe: cafe.id, date }, signal: controller.signal,
+        }).then(({ slots: available }) => {
+            setSlots(available ?? []);
+            setSlot('');
+            setTableId('');
+        }).catch((failure) => {
+            if (failure.name !== 'AbortError') setError(failure.message);
+        }).finally(() => setLoading(false));
+        return () => controller.abort();
+    }, [isOpen, date, cafe?.id, isAuthenticated]);
+
     if (!isOpen) return null;
 
-    const [selectedDate, setSelectedDate] = useState('Besok (26 Okt)');
-    const [selectedTime, setSelectedTime] = useState('14:00 - 16:00');
-    const [guests, setGuests] = useState(2);
-    const [area, setArea] = useState('outdoor');
-    const [notes, setNotes] = useState('');
-    const [isSubmitted, setIsSubmitted] = useState(false);
-    const [bookingCode, setBookingCode] = useState('');
-
-    const dateOptions = [
-        { label: 'Hari Ini', sub: '25 Okt' },
-        { label: 'Besok', sub: '26 Okt' },
-        { label: 'Lusa', sub: '27 Okt' },
-        { label: 'Senin Depan', sub: '28 Okt' },
-    ];
-
-    const timeSlots = [
-        { time: '10:00 - 12:00', available: true },
-        { time: '12:00 - 14:00', available: true },
-        { time: '14:00 - 16:00', available: true },
-        { time: '16:00 - 18:00', available: true },
-        { time: '19:00 - 21:00', available: true },
-    ];
-
-    const areas = [
-        { id: 'indoor', title: 'Indoor Non-Smoking', desc: 'AC Sejuk, meja kerja luas & colokan melimpah' },
-        { id: 'outdoor', title: 'Secret Courtyard Outdoor', desc: 'Pet-friendly, pepohonan teduh & suasana tropis' },
-        { id: 'bar', title: 'Barista Slow Bar', desc: 'Interaksi langsung proses manual brew V60' },
-    ];
-
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        const code = `#RES-${(cafe?.name?.substring(0, 3) || 'CFE').toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-        setBookingCode(code);
-        setIsSubmitted(true);
-
-        const reservation = {
-            code,
-            cafeName: cafe?.name || 'Giyanti Coffee Roastery',
-            location: cafe?.area || 'Jl. Surabaya, Menteng',
-            date: selectedDate,
-            time: selectedTime,
-            guests,
-            area: areas.find(a => a.id === area)?.title || 'Secret Courtyard',
-            notes,
-        };
-
-        setTimeout(() => {
-            if (onReservationComplete) {
-                onReservationComplete(reservation);
-            }
-            onClose();
-            setIsSubmitted(false);
-        }, 2200);
+    const submit = async (event) => {
+        event.preventDefault();
+        if (!isAuthenticated) {
+            setError('Masuk dan verifikasi email terlebih dahulu untuk membuat reservasi.');
+            return;
+        }
+        setSubmitting(true);
+        setError('');
+        try {
+            const pending = JSON.parse(window.sessionStorage.getItem(storageKey) ?? 'null');
+            const reference = pending?.reference ?? globalThis.crypto.randomUUID();
+            window.sessionStorage.setItem(storageKey, JSON.stringify({ reference }));
+            const result = await jsonRequest('visitor.reservations.store', {
+                method: 'POST',
+                data: {
+                    cafe_id: cafe.id,
+                    idempotency_key: reference,
+                    table_id: Number(tableId),
+                    reservation_date: date,
+                    time_slot: slot,
+                    guests,
+                    notes: notes || null,
+                },
+            });
+            window.sessionStorage.removeItem(storageKey);
+            setCreated(result.reservation);
+            onReservationComplete?.(result.reservation);
+        } catch (failure) {
+            if (failure.status === 422) window.sessionStorage.removeItem(storageKey);
+            setError(failure.message);
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-            <div className="relative w-full max-w-xl rounded-3xl bg-white shadow-2xl border border-stone-200 overflow-hidden my-6 transition-all">
-                
-                {/* Header */}
-                <div className="border-b border-stone-200 bg-[#FAF8F5] px-6 py-4 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4" role="presentation">
+            <section role="dialog" aria-modal="true" aria-labelledby="visitor-reservation-title" className="my-6 w-full max-w-xl overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
+                <header className="flex items-center justify-between border-b border-stone-200 bg-[#FAF8F5] px-6 py-4">
                     <div>
-                        <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-amber-900" />
-                            <span className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                                Reservasi Meja Nanti
-                            </span>
-                        </div>
-                        <h2 className="text-xl font-bold text-stone-900 mt-0.5">
-                            {cafe?.name || 'Giyanti Coffee Roastery'}
-                        </h2>
-                        <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
-                            <MapPin className="h-3 w-3 text-stone-400" />
-                            {cafe?.area || 'Jl. Surabaya, Menteng'}
-                        </p>
+                        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900"><Calendar className="h-4 w-4" />Reservasi meja</p>
+                        <h2 id="visitor-reservation-title" className="mt-1 text-xl font-bold text-stone-900">{cafe?.name}</h2>
+                        <p className="mt-1 flex items-center gap-1 text-xs text-stone-500"><MapPin className="h-3 w-3" />{cafe?.area}</p>
                     </div>
-                    <button
-                        onClick={onClose}
-                        className="rounded-full p-2 text-stone-400 hover:bg-stone-200 hover:text-stone-700 transition"
-                    >
-                        <X className="h-5 w-5" />
-                    </button>
-                </div>
-
-                {!isSubmitted ? (
-                    <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-                        
-                        {/* 1. Pilih Tanggal */}
-                        <div>
-                            <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2.5">
-                                1. Pilih Tanggal Reservasi
-                            </label>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                {dateOptions.map(d => {
-                                    const fullStr = `${d.label} (${d.sub})`;
-                                    const active = selectedDate === fullStr;
-                                    return (
-                                        <button
-                                            key={d.label}
-                                            type="button"
-                                            onClick={() => setSelectedDate(fullStr)}
-                                            className={`p-3 rounded-2xl border text-center transition ${
-                                                active
-                                                    ? 'border-[#56311F] bg-[#56311F] text-white shadow-sm'
-                                                    : 'border-stone-200 bg-white hover:border-amber-700/50 text-stone-800'
-                                            }`}
-                                        >
-                                            <span className="block text-xs font-bold">{d.label}</span>
-                                            <span className={`block text-[11px] mt-0.5 ${active ? 'text-amber-100' : 'text-stone-500'}`}>
-                                                {d.sub}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                    <button type="button" onClick={onClose} aria-label="Tutup dialog reservasi" className="rounded-full p-2 text-stone-500 hover:bg-stone-200"><X className="h-5 w-5" /></button>
+                </header>
+                {created ? (
+                    <div role="status" className="p-6">
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+                            <h3 className="font-bold text-emerald-900">Permintaan reservasi tersimpan</h3>
+                            <p className="mt-2 text-sm text-emerald-900">{created.code} · {created.date} · {created.timeSlot}</p>
+                            <p className="mt-1 text-xs text-emerald-800">Status menunggu konfirmasi gerai.</p>
                         </div>
-
-                        {/* 2. Pilih Jam Slot */}
-                        <div>
-                            <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2.5">
-                                2. Sesi Jam Kunjungan
-                            </label>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                {timeSlots.map(t => (
-                                    <button
-                                        key={t.time}
-                                        type="button"
-                                        onClick={() => setSelectedTime(t.time)}
-                                        className={`px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
-                                            selectedTime === t.time
-                                                ? 'border-[#56311F] bg-amber-50 text-[#56311F] ring-1 ring-[#56311F]'
-                                                : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                                        }`}
-                                    >
-                                        <Clock className="h-3.5 w-3.5 text-stone-400" />
-                                        {t.time}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 3. Jumlah Tamu */}
-                        <div>
-                            <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2.5">
-                                3. Jumlah Orang / Tamu
-                            </label>
-                            <div className="flex items-center gap-2">
-                                {[1, 2, 3, 4, 6, 8].map(num => (
-                                    <button
-                                        key={num}
-                                        type="button"
-                                        onClick={() => setGuests(num)}
-                                        className={`h-10 w-11 rounded-xl border text-sm font-bold transition flex items-center justify-center ${
-                                            guests === num
-                                                ? 'border-[#56311F] bg-[#56311F] text-white shadow-xs'
-                                                : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                                        }`}
-                                    >
-                                        {num}
-                                    </button>
-                                ))}
-                                <span className="text-xs text-stone-500 ml-2">orang</span>
-                            </div>
-                        </div>
-
-                        {/* 4. Preferensi Area Duduk */}
-                        <div>
-                            <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-2.5">
-                                4. Preferensi Area Tempat Duduk
-                            </label>
-                            <div className="space-y-2">
-                                {areas.map(a => (
-                                    <button
-                                        key={a.id}
-                                        type="button"
-                                        onClick={() => setArea(a.id)}
-                                        className={`w-full p-3 rounded-2xl border text-left transition flex items-start gap-3 ${
-                                            area === a.id
-                                                ? 'border-[#56311F] bg-amber-50/50 ring-1 ring-[#56311F]'
-                                                : 'border-stone-200 bg-white hover:border-stone-300'
-                                        }`}
-                                    >
-                                        <div className={`mt-0.5 h-4 w-4 rounded-full border flex items-center justify-center ${
-                                            area === a.id ? 'border-[#56311F] bg-[#56311F]' : 'border-stone-300'
-                                        }`}>
-                                            {area === a.id && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
-                                        </div>
-                                        <div>
-                                            <h4 className="text-xs font-bold text-stone-900">{a.title}</h4>
-                                            <p className="text-[11px] text-stone-500 mt-0.5">{a.desc}</p>
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Catatan Tambahan */}
-                        <div>
-                            <label className="text-xs font-bold uppercase tracking-wider text-stone-600 block mb-1.5">
-                                Catatan Khusus (Opsional)
-                            </label>
-                            <input
-                                type="text"
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                placeholder="Misal: Membawa laptop untuk WFC, butuh meja dekat colokan..."
-                                className="w-full rounded-xl border border-stone-200 px-3.5 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#56311F] focus:ring-0"
-                            />
-                        </div>
-
-                        {/* Summary Box */}
-                        <div className="rounded-2xl border border-amber-200 bg-[#FAF8F5] p-3.5 text-xs text-stone-700 space-y-1">
-                            <div className="font-bold text-[#56311F] flex items-center gap-1.5">
-                                Garansi Reservasi Bebas Biaya Pembatalan
-                            </div>
-                            <p className="text-[11px] text-stone-500">
-                                Meja akan ditahan hingga 15 menit dari jam yang dijadwalkan. Reservasi gratis dengan benefit +1 Stamp Paspor Kopi saat check-in.
-                            </p>
-                        </div>
-
-                        <div className="pt-2">
-                            <button
-                                type="submit"
-                                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] py-3 text-sm font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
-                            >
-                                <CheckCircle2 className="h-4 w-4" />
-                                Konfirmasi Reservasi Meja
-                            </button>
-                        </div>
-                    </form>
+                        <button type="button" onClick={onClose} className="mt-5 rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white">Selesai</button>
+                    </div>
                 ) : (
-                    <div className="p-10 text-center space-y-4">
-                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 animate-bounce">
-                            <CheckCircle2 className="h-10 w-10" />
-                        </div>
-                        <h3 className="text-xl font-bold text-stone-900">Reservasi Meja Terkonfirmasi!</h3>
-                        <p className="text-xs text-stone-600 max-w-sm mx-auto">
-                            Kode Etiket Reservasi Anda: <span className="font-bold text-stone-900 font-mono text-sm">{bookingCode}</span>.
-                            Tunjukkan kode ini saat tiba di {cafe?.name || 'Giyanti Coffee Roastery'}.
-                        </p>
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 text-amber-900 text-xs font-semibold">
-                            <Calendar className="h-3.5 w-3.5" />
-                            {selectedDate} • {selectedTime} ({guests} Tamu)
-                        </div>
-                    </div>
+                    <form onSubmit={submit} className="max-h-[75vh] space-y-5 overflow-y-auto p-6">
+                        {!isAuthenticated && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Masuk dan verifikasi email sebelum membuat reservasi.</p>}
+                        <label className="block text-sm font-semibold text-stone-800">Tanggal
+                            <input type="date" min={today()} required value={date} onChange={(event) => setDate(event.target.value)} className="mt-2 block w-full rounded-xl border-stone-200" />
+                        </label>
+                        {date && <fieldset>
+                            <legend className="mb-2 text-sm font-semibold text-stone-800">Slot dua jam</legend>
+                            {loading ? <p role="status" className="text-sm text-stone-500">Memuat jam dan meja...</p> : slots.length ? (
+                                <div className="grid grid-cols-2 gap-2">
+                                    {slots.map((entry) => <button type="button" key={entry.time} disabled={entry.tables.length === 0} aria-pressed={slot === entry.time} onClick={() => { setSlot(entry.time); setTableId(''); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold disabled:opacity-40 ${slot === entry.time ? 'border-[#56311F] bg-amber-50 text-[#56311F]' : 'border-stone-200 text-stone-700'}`}><Clock className="mr-1 inline h-4 w-4" />{entry.time}</button>)}
+                                </div>
+                            ) : <p className="rounded-xl border border-dashed border-stone-200 p-4 text-sm text-stone-500">Tidak ada slot pada tanggal ini. Gerai belum mengatur jam atau semua meja sudah terisi.</p>}
+                        </fieldset>}
+                        {currentSlot && <label className="block text-sm font-semibold text-stone-800">Meja
+                            <select required value={tableId} onChange={(event) => setTableId(event.target.value)} className="mt-2 block w-full rounded-xl border-stone-200">
+                                <option value="">Pilih meja</option>
+                                {availableTables.filter((entry) => entry.capacity >= guests).map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.capacity} kursi · {entry.area}</option>)}
+                            </select>
+                        </label>}
+                        <label className="block text-sm font-semibold text-stone-800">Jumlah tamu
+                            <input type="number" min="1" max={table?.capacity ?? 100} required value={guests} onChange={(event) => setGuests(Number(event.target.value))} className="mt-2 block w-full rounded-xl border-stone-200" />
+                        </label>
+                        <label className="block text-sm font-semibold text-stone-800">Catatan (opsional)
+                            <textarea maxLength={500} rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-2 block w-full rounded-xl border-stone-200" />
+                        </label>
+                        {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+                        <p className="rounded-xl bg-[#FAF8F5] p-3 text-xs text-stone-600">Permintaan menunggu konfirmasi gerai. Slot dan kapasitas divalidasi kembali saat dikirim.</p>
+                        <button type="submit" disabled={!isAuthenticated || !slot || !tableId || loading || submitting} className="rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{submitting ? 'Mengirim...' : 'Kirim permintaan reservasi'}</button>
+                    </form>
                 )}
-            </div>
+            </section>
         </div>
     );
 }
-

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CafeVerificationStatus;
 use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -85,7 +86,18 @@ class Cafe extends Model
             'smoking' => 'boolean',
             'mushola' => 'boolean',
             'is_open' => 'boolean',
+            'archived_at' => 'datetime',
+            'suspended_at' => 'datetime',
         ];
+    }
+
+    public function canReceiveNewOperations(): bool
+    {
+        return $this->verification_status === CafeVerificationStatus::APPROVED->value
+            && $this->archived_at === null
+            && $this->suspended_at === null
+            && $this->owner_id !== null
+            && $this->owner()->whereNull('deactivated_at')->exists();
     }
 
     /**

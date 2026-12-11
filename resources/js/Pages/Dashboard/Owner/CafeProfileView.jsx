@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
+import OperatingHoursView from './OperatingHoursView';
 import {
     Armchair,
     CheckCircle2,
@@ -18,6 +19,7 @@ export default function CafeProfileView({
     cafeProfile = null,
     menuItems = [],
     tablesList = [],
+    operatingHours = [],
     storeCode = null,
     notify,
 }) {
@@ -334,6 +336,7 @@ export default function CafeProfileView({
                     ))}
                 </div>
                     </form>
+                    {cafeProfile && <OperatingHoursView operatingHours={operatingHours} notify={notify} />}
                 </>
             )}
 

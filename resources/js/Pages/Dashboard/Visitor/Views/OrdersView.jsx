@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 import {
     Coffee,
-    QrCode,
     CheckCircle2,
     Calendar,
-    Receipt,
-    HandMetal,
     Heart,
     Star,
     Share2,
@@ -20,7 +17,6 @@ import {
 
 export default function OrdersView({
     userName,
-    liveOrder,
     stamps,
     visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
     totalCafesCount = 0,
@@ -35,7 +31,6 @@ export default function OrdersView({
     toggleFavorite,
     onOpenOrderModal,
     onOpenReservationModal,
-    onOpenReceiptModal,
     onOpenVoucherModal,
     onOpenBeansModal,
     onOpenSeatingModal,
@@ -50,6 +45,7 @@ export default function OrdersView({
     latestVerifiedReview = null,
     reviewCafes = [],
     visitorOrders = [],
+    visitorReservations = [],
     isAuthenticated = false,
 }) {
     const commentForm = useForm({ content: '' });
@@ -179,10 +175,8 @@ export default function OrdersView({
                         </h1>
                         <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
                             {selectedCafe
-                                ? `Kamu memilih ${selectedCafe.name} dari beranda. Pesan menu & meja pilihanmu langsung di bawah ini.`
-                                : liveOrder
-                                    ? `Aroma biji sangrai segar menunggumu. Pesanan meja aktifmu sedang dalam tahap akhir ekstraksi di ${liveOrder.cafeName}.`
-                                    : 'Jelajahi kafe yang tersedia di bawah dan pesan menu langsung dari meja atau takeaway.'}
+                                ? `Kamu memilih ${selectedCafe.name} dari beranda. Pesan menu dan meja pilihanmu langsung di bawah ini.`
+                                : 'Jelajahi kafe yang tersedia dan kirim pesanan tunai di gerai.'}
                         </p>
                     </div>
 
@@ -190,32 +184,32 @@ export default function OrdersView({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
                         <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
                             <span className="self-start px-2 py-0.5 rounded-md bg-amber-100 text-[10px] font-extrabold text-amber-900">
-                                LVL 3
+                                VISITOR
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Pangkat Explorer</span>
-                                <h4 className="text-xs font-bold text-stone-900 mt-0.5 leading-snug">Roastery Connoisseur</h4>
+                                <h4 className="text-xs font-bold text-stone-900 mt-0.5 leading-snug">Akun pengunjung</h4>
                             </div>
                         </div>
 
                         <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
                             <span className="self-start px-2 py-0.5 rounded-md bg-emerald-100 text-[10px] font-extrabold text-emerald-800">
-                                {Math.max(0, 8 - (visitorStats?.stampsCount ?? 0))} Lagi
+                                Data tersimpan
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Stempel Kartu</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.stampsCount ?? 0} / 8 Stamp</h4>
+                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.stampsCount ?? 0} cap</h4>
                             </div>
                         </div>
 
                         <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
                             <span className="self-start px-2 py-0.5 rounded-md bg-orange-100 text-[10px] font-extrabold text-orange-800">
-                                QRIS
+                                Belum tersedia
                             </span>
                             <div className="mt-3">
                                 <span className="text-[10px] text-stone-400 block font-medium">Saldo CafePoints</span>
                                 <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">
-                                    Rp {Number(visitorStats?.pointsBalance ?? 0).toLocaleString('id-ID')}
+                                    Tidak ada saldo poin
                                 </h4>
                             </div>
                         </div>
@@ -277,10 +271,10 @@ export default function OrdersView({
                                     onClick={() => onOpenOrderModal(selectedCafe)}
                                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
                                 >
-                                    <QrCode className="h-4 w-4" />
-                                    Pesan di {selectedCafe.name}
+                                    <Coffee className="h-4 w-4" />
+                                    Pesan tunai di {selectedCafe.name}
                                 </button>
-                            ) : (
+                            ) : selectedCafe.canReserve ? (
                                 <button
                                     type="button"
                                     onClick={() => onOpenReservationModal(selectedCafe)}
@@ -289,7 +283,7 @@ export default function OrdersView({
                                     <Calendar className="h-4 w-4" />
                                     Reservasi di {selectedCafe.name}
                                 </button>
-                            )}
+                            ) : <span className="rounded-xl border border-stone-200 bg-stone-100 px-4 py-2.5 text-xs text-stone-500">Operasional gerai ditangguhkan</span>}
 
                             {onClearSelectedCafe && (
                                 <button
@@ -306,117 +300,48 @@ export default function OrdersView({
             )}
 
             {/* 2. TWO-COLUMN: LIVE ORDER CARD (LEFT) & PASPOR KOPI DIGITAL (RIGHT) */}
+            <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs">
+                <h3 className="text-base font-bold text-stone-900">Reservasi saya</h3>
+                <p className="mt-1 text-xs text-stone-500">Reservasi menunggu konfirmasi gerai.</p>
+                {visitorReservations.length > 0 ? (
+                    <ul className="mt-3 divide-y divide-stone-100">
+                        {visitorReservations.map((reservation) => (
+                            <li key={reservation.id} className="flex flex-wrap justify-between gap-2 py-3 text-xs">
+                                <span className="font-semibold text-stone-800">{reservation.cafe_name} · {reservation.booking_code}</span>
+                                <span className="text-stone-600">{reservation.reservation_date} {reservation.time_slot} · {reservation.guests} tamu · {reservation.status}</span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : <p className="mt-3 rounded-xl border border-dashed border-stone-200 p-5 text-center text-xs text-stone-500">Belum ada reservasi.</p>}
+            </section>
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 
-                {/* LEFT COLUMN: LIVE ORDER CARD */}
-                <div className="lg:col-span-7 rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs flex flex-col justify-between space-y-5">
-                    {!liveOrder ? (
-                        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-                            <Coffee className="mb-3 h-8 w-8 text-stone-300" />
-                            <h3 className="text-base font-bold text-stone-900">Belum Ada Pesanan Aktif</h3>
-                            <p className="mt-1 max-w-sm text-xs text-stone-500">
-                                Pilih kafe di bawah untuk memesan menu dan meja. Status seduhan real-time akan tampil di sini.
-                            </p>
-                        </div>
-                    ) : (
-                        <>
+                {/* LEFT COLUMN: SERVER ORDER HISTORY */}
+                <div className="lg:col-span-7 rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs space-y-4">
                     <div>
-                        <div className="flex items-center justify-between pb-3">
-                            <div className="flex items-center gap-2">
-                                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                                    LIVE ORDER SEDANG BERJALAN
-                                </span>
-                            </div>
-                            <span className="rounded-full bg-stone-100 px-3 py-1 text-[11px] font-semibold text-stone-600 border border-stone-200">
-                                {liveOrder.location}
-                            </span>
-                        </div>
-
-                        <h3 className="text-xl font-bold text-stone-900 mt-1">
-                            Meja #{liveOrder.tableNumber} • {liveOrder.cafeName}
-                        </h3>
+                        <h3 className="text-base font-bold text-stone-900">Pesanan saya</h3>
+                        <p className="mt-1 text-xs text-stone-500">Status dan nominal dimuat dari catatan server.</p>
                     </div>
-
-                    <div className="rounded-2xl border border-[#EFE9E2] bg-[#FDFBF9] p-4 sm:p-5 flex flex-col sm:flex-row justify-between gap-4">
-                        <div className="space-y-3 flex-1">
-                            <div className="flex items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                                    {liveOrder.itemCategory}
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-stone-200/80 text-stone-700 text-[11px] font-medium">
-                                    {liveOrder.temp}
-                                </span>
-                            </div>
-
-                            <div>
-                                <h4 className="text-base font-extrabold text-stone-900 leading-snug">
-                                    {liveOrder.primaryItem}
-                                </h4>
-                                <p className="text-xs text-stone-500 mt-1">
-                                    {liveOrder.tastingNotes}
-                                </p>
-                            </div>
-
-                            <div className="pt-2 space-y-1.5">
-                                <div className="flex items-center justify-between text-xs">
-                                    <span className="font-bold text-[#56311F] flex items-center gap-1.5">
-                                        <Coffee className="h-3.5 w-3.5 text-amber-800" />
-                                        {liveOrder.brewStep}
-                                    </span>
-                                    <span className="text-stone-500 font-medium">
-                                        Estimasi: {liveOrder.estimatedMinutes} Menit
-                                    </span>
-                                </div>
-                                <div className="h-2 w-full rounded-full bg-stone-200 overflow-hidden">
-                                    <div
-                                        className="h-full rounded-full bg-linear-to-r from-amber-700 to-[#56311F] transition-all duration-700"
-                                        style={{ width: `${liveOrder.progressPercent}%` }}
-                                    />
-                                </div>
-                            </div>
+                    {visitorOrders.length > 0 ? (
+                        <ul className="divide-y divide-stone-100">
+                            {visitorOrders.map((order) => (
+                                <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                                    <div>
+                                        <p className="text-sm font-semibold text-stone-900">{order.cafe_name} · {order.order_code}</p>
+                                        <p className="mt-1 text-xs text-stone-500">{order.order_type} · {order.status} · {new Date(order.ordered_at).toLocaleString('id-ID')}</p>
+                                        <p className="mt-1 text-[11px] text-amber-900">{order.payment_status === 'paid' ? 'Pembayaran terkonfirmasi' : 'Tunai di gerai · pembayaran belum dikonfirmasi'}</p>
+                                    </div>
+                                    <span className="text-sm font-bold text-[#56311F]">Rp {Number(order.total_amount).toLocaleString('id-ID')}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <div className="rounded-2xl border border-dashed border-stone-200 p-8 text-center">
+                            <Coffee className="mx-auto mb-2 h-7 w-7 text-stone-300" />
+                            <p className="text-sm font-semibold text-stone-800">Belum ada pesanan</p>
+                            <p className="mt-1 text-xs text-stone-500">Pesanan yang tersimpan akan tampil di sini.</p>
                         </div>
-
-                        <div className="sm:border-l sm:border-stone-200 sm:pl-4 flex flex-col items-center justify-center text-center shrink-0">
-                            <div className="bg-white p-2.5 rounded-xl border border-stone-200 shadow-2xs mb-2">
-                                <QrCode className="h-16 w-16 text-stone-800" />
-                            </div>
-                            <span className="text-xs font-bold text-stone-900 font-mono tracking-tight">
-                                ETIKET {liveOrder.ticketCode}
-                            </span>
-                            <span className="text-[10px] text-stone-400 mt-0.5">
-                                Tunjukkan ke barista meja
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-stone-100">
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={onOpenReceiptModal}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-2xs hover:bg-stone-50 transition"
-                            >
-                                <Receipt className="h-3.5 w-3.5 text-stone-500" />
-                                Lihat Struk Digital
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={onCallBarista}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-2xs hover:bg-stone-50 transition"
-                            >
-                                <HandMetal className="h-3.5 w-3.5 text-stone-500" />
-                                Panggil Barista / Bantuan
-                            </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span>{liveOrder.paymentStatus}</span>
-                        </div>
-                    </div>
-                        </>
                     )}
                 </div>
 
@@ -469,7 +394,7 @@ export default function OrdersView({
                                             {s.name}
                                         </span>
                                     </>
-                                ) : (
+                                ) : cafe.canReserve ? (
                                     <>
                                         <div className="relative mb-1">
                                             <div className="h-8 w-8 rounded-full bg-amber-100/70 text-[#56311F] flex items-center justify-center">
@@ -483,14 +408,14 @@ export default function OrdersView({
                                             {s.name}
                                         </span>
                                     </>
-                                )}
+                                ) : <span className="flex-1 rounded-xl border border-stone-200 bg-stone-100 py-2.5 text-center text-xs text-stone-500">Operasional ditangguhkan</span>}
                             </div>
                         ))}
                     </div>
 
                     <div className="pt-2 border-t border-stone-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                         <span className="text-xs text-stone-500 font-medium">
-                            Tinggal 1 kunjungan lagi untuk klaim reward!
+                            Cap dihitung dari catatan gerai. Penukaran reward belum tersedia.
                         </span>
                         <button
                             type="button"
@@ -645,8 +570,8 @@ export default function OrdersView({
                                         onClick={() => onOpenOrderModal(cafe)}
                                         className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
                                     >
-                                        <QrCode className="h-3.5 w-3.5" />
-                                        Pesan Meja / QRIS
+                                        <Coffee className="h-3.5 w-3.5" />
+                                        Pesan tunai di gerai
                                     </button>
                                 ) : (
                                     <button

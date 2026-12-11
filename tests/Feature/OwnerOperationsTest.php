@@ -245,4 +245,57 @@ class OwnerOperationsTest extends TestCase
             ->delete(route('owner.devices.destroy', $deviceBId))
             ->assertNotFound();
     }
+
+    public function test_owner_cannot_delete_another_cafes_menu_item_or_table_by_id(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $cafe = Cafe::factory()->for($owner, 'owner')->create();
+        $otherCafe = Cafe::factory()->create();
+        $menuItem = DB::table('menu_items')->insertGetId([
+            'cafe_id' => $otherCafe->id,
+            'name' => 'Cold Brew',
+            'price' => 20000,
+        ]);
+        $zone = DB::table('table_zones')->insertGetId([
+            'cafe_id' => $otherCafe->id,
+            'name' => 'Indoor',
+        ]);
+        $table = DB::table('cafe_tables')->insertGetId([
+            'zone_id' => $zone,
+            'table_number' => '01',
+            'capacity' => 2,
+        ]);
+
+        $this->actingAs($owner)
+            ->delete(route('owner.menu.destroy', $menuItem), ['cafe_id' => $cafe->id])
+            ->assertNotFound();
+        $this->delete(route('owner.tables.destroy', $table), ['cafe_id' => $cafe->id])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('menu_items', ['id' => $menuItem, 'cafe_id' => $otherCafe->id]);
+        $this->assertDatabaseHas('cafe_tables', ['id' => $table, 'zone_id' => $zone]);
+    }
+
+    public function test_owner_cannot_archive_cafe_with_a_pending_visitor_order(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $cafe = Cafe::factory()->for($owner, 'owner')->create();
+        DB::table('orders')->insert([
+            'cafe_id' => $cafe->id,
+            'order_code' => 'OWNER-PENDING-ARCHIVE',
+            'order_type' => 'take-away',
+            'status' => 'pending',
+            'subtotal' => '10.00',
+            'discount_amount' => '0.00',
+            'tax_amount' => '0.00',
+            'total_amount' => '10.00',
+            'ordered_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($owner)->post(route('owner.cafe.archive'))->assertSessionHasErrors('cafe');
+
+        $this->assertNull($cafe->fresh()->archived_at);
+    }
 }

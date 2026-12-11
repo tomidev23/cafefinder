@@ -32,6 +32,18 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard.role', ['role' => 'visitor'], absolute: false));
     }
 
+    public function test_cashier_cannot_authenticate_with_email_and_password(): void
+    {
+        $cashier = User::factory()->create(['role' => 'cashier']);
+
+        $this->post('/login', [
+            'email' => $cashier->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors(['email' => __('auth.failed')]);
+
+        $this->assertGuest();
+    }
+
     #[DataProvider('loginRoles')]
     public function test_login_role_input_does_not_change_the_users_role(
         string $existingRole,

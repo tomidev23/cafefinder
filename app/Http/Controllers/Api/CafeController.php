@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PublicCafeResource;
 use App\Models\Cafe;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,10 +16,28 @@ class CafeController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Cafe::query()->whereNotNull('latitude')->whereNotNull('longitude');
+        $boolean = static function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_scalar($value) || filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === null) {
+                $fail('validation.boolean')->translate();
+            }
+        };
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'wifi' => ['sometimes', 'required', $boolean],
+            'coworking' => ['sometimes', 'required', $boolean],
+            'long_table' => ['sometimes', 'required', $boolean],
+            'smoking' => ['sometimes', 'required', $boolean],
+            'mushola' => ['sometimes', 'required', $boolean],
+            'from_lat' => ['bail', 'required_with:from_lng,radius', 'numeric', 'between:-90,90'],
+            'from_lng' => ['bail', 'required_with:from_lat,radius', 'numeric', 'between:-180,180'],
+            'radius' => ['bail', 'sometimes', 'required', 'numeric', 'between:0,20100000'],
+        ]);
+        $query = Cafe::query()->whereNull('archived_at')->whereNull('suspended_at')
+            ->where('verification_status', 'approved')->whereNotNull('latitude')->whereNotNull('longitude');
 
         // Text search
-        if ($search = $request->query('q')) {
+        $search = $validated['q'] ?? null;
+        if ($search !== null) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('area', 'like', "%{$search}%")
@@ -51,10 +71,9 @@ class CafeController extends Controller
 
         $cafes = $query->get();
 
-        $fromLat = $request->filled('from_lat') ? (float) $request->query('from_lat') : null;
-        $fromLng = $request->filled('from_lng') ? (float) $request->query('from_lng') : null;
-
-        if ($fromLat !== null && $fromLng !== null) {
+        if (isset($validated['from_lat'], $validated['from_lng'])) {
+            $fromLat = (float) $validated['from_lat'];
+            $fromLng = (float) $validated['from_lng'];
             $cafes = $cafes->map(function (Cafe $cafe) use ($fromLat, $fromLng) {
                 $distance = $cafe->distanceTo($fromLat, $fromLng);
                 $cafe->distance = round($distance);
@@ -66,8 +85,8 @@ class CafeController extends Controller
             })->sortBy('distance')->values();
 
             // Optional radius filter in meters
-            if ($radius = $request->query('radius')) {
-                $radiusMeters = (float) $radius;
+            if (isset($validated['radius'])) {
+                $radiusMeters = (float) $validated['radius'];
                 $cafes = $cafes->filter(fn (Cafe $c) => ($c->distance ?? 0) <= $radiusMeters)->values();
             }
         }
@@ -75,20 +94,21 @@ class CafeController extends Controller
         return response()->json([
             'status' => 'success',
             'count' => $cafes->count(),
-            'data' => $cafes,
+            'data' => PublicCafeResource::collection($cafes)->resolve($request),
         ]);
     }
 
     /**
      * Display a specific cafe.
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        $cafe = Cafe::findOrFail($id);
+        $cafe = Cafe::query()->whereNull('archived_at')->whereNull('suspended_at')
+            ->where('verification_status', 'approved')->findOrFail($id);
 
         return response()->json([
             'status' => 'success',
-            'data' => $cafe,
+            'data' => PublicCafeResource::make($cafe)->resolve($request),
         ]);
     }
 }

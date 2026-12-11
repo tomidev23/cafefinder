@@ -25,7 +25,6 @@ import CommunityView from './Visitor/Views/CommunityView';
 
 import OrderModal from './Visitor/OrderModal';
 import ReservationModal from './Visitor/ReservationModal';
-import ReceiptModal from './Visitor/ReceiptModal';
 import VoucherModal from './Visitor/VoucherModal';
 import BeansModal from './Visitor/BeansModal';
 import SeatingModal from './Visitor/SeatingModal';
@@ -38,6 +37,8 @@ export default function VisitorDashboard({
     selectedCafeSlug = null,
     visitorCafes = [],
     orders = [],
+    visitorReservations = [],
+    visitorFavoriteCafeIds = [],
     visitorStamps = [],
     visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
     defaultLiveOrder = null,
@@ -60,6 +61,7 @@ export default function VisitorDashboard({
             statusLabel: c.statusLabel || (c.is_open || c.isOpen ? 'Buka Sekarang' : 'Tutup'),
             isOpen: c.isOpen ?? c.is_open ?? true,
             canOrderNow: c.canOrderNow ?? c.isOpen ?? c.is_open ?? true,
+            canReserve: c.canReserve ?? true,
             hasWfc: c.hasWfc ?? c.coworking ?? true,
         }))
         : [];
@@ -91,7 +93,7 @@ export default function VisitorDashboard({
                 if (matched.canOrderNow) {
                     setSelectedOrderCafe(matched);
                     setOrderModalOpen(true);
-                } else {
+                } else if (matched.canReserve) {
                     setSelectedReservationCafe(matched);
                     setReservationModalOpen(true);
                 }
@@ -124,7 +126,6 @@ export default function VisitorDashboard({
     const [reservationModalOpen, setReservationModalOpen] = useState(false);
     const [selectedReservationCafe, setSelectedReservationCafe] = useState(null);
 
-    const [receiptModalOpen, setReceiptModalOpen] = useState(false);
     const [voucherModalOpen, setVoucherModalOpen] = useState(false);
     const [beansModalOpen, setBeansModalOpen] = useState(false);
     const [seatingModalOpen, setSeatingModalOpen] = useState(false);
@@ -149,10 +150,14 @@ export default function VisitorDashboard({
     const [activeOrderFilter, setActiveOrderFilter] = useState('buka');
 
     // Favorites state
-    const [favorites, setFavorites] = useState({});
+    const [favorites, setFavorites] = useState(() => Object.fromEntries(visitorFavoriteCafeIds.map((id) => [id, true])));
 
     const toggleFavorite = (id) => {
-        setFavorites(prev => ({ ...prev, [id]: !prev[id] }));
+        if (!auth?.user || auth.user.role !== 'visitor') return;
+        router.post(route('visitor.favorites.toggle', id), {}, {
+            preserveScroll: true,
+            onSuccess: () => setFavorites((current) => ({ ...current, [id]: !current[id] })),
+        });
     };
 
     // Review like counter
@@ -202,16 +207,9 @@ export default function VisitorDashboard({
 
     // Handler when order is submitted from OrderModal
     const handleOrderComplete = (newOrder) => {
-        setLiveOrder({
-            ...newOrder,
-            customerName: userName,
-            brewStep: 'Sedang Diseduh (Tahap Pour Pertama)',
-            progressPercent: 35,
-            paymentStatus: `Pembayaran Lunas via ${newOrder.paymentMethod}`,
-            time: `Hari ini, ${newOrder.orderTime} WIB`,
-            authCode: `AUTH-CF-${Math.floor(100000 + Math.random() * 900000)}`,
-        });
-        setShowBaristaToast(true);
+        setLiveOrder(newOrder);
+        setShowBaristaToast(false);
+        router.reload({ only: ['orders', 'visitorStats', 'visitorReservations'], preserveScroll: true });
     };
 
     const handleOpenOrderWithCafe = (cafe) => {
@@ -225,7 +223,8 @@ export default function VisitorDashboard({
     };
 
     const handleReservationComplete = (reservation) => {
-        setBaristaCallNotification(`Reservasi di ${reservation.cafeName} berhasil dikonfirmasi! Kode Etiket: ${reservation.code}`);
+        setBaristaCallNotification(`Permintaan reservasi ${reservation.code} tersimpan dan menunggu konfirmasi gerai.`);
+        router.reload({ only: ['visitorReservations'], preserveScroll: true });
         setTimeout(() => {
             setBaristaCallNotification(null);
         }, 6000);
@@ -541,7 +540,6 @@ export default function VisitorDashboard({
                         toggleFavorite={toggleFavorite}
                         onOpenOrderModal={handleOpenOrderWithCafe}
                         onOpenReservationModal={handleOpenReservationWithCafe}
-                        onOpenReceiptModal={() => setReceiptModalOpen(true)}
                         onOpenVoucherModal={() => setVoucherModalOpen(true)}
                         onOpenBeansModal={() => setBeansModalOpen(true)}
                         onOpenSeatingModal={() => setSeatingModalOpen(true)}
@@ -556,6 +554,7 @@ export default function VisitorDashboard({
                         latestVerifiedReview={safeReview}
                         reviewCafes={cafes}
                         visitorOrders={orders}
+                        visitorReservations={visitorReservations}
                         isAuthenticated={Boolean(auth?.user)}
                     />
                 )}
@@ -669,6 +668,7 @@ export default function VisitorDashboard({
                 cafe={selectedOrderCafe}
                 onClose={() => setOrderModalOpen(false)}
                 onOrderComplete={handleOrderComplete}
+                isAuthenticated={Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at)}
             />
 
             <ReservationModal
@@ -676,12 +676,6 @@ export default function VisitorDashboard({
                 cafe={selectedReservationCafe}
                 onClose={() => setReservationModalOpen(false)}
                 onReservationComplete={handleReservationComplete}
-            />
-
-            <ReceiptModal
-                isOpen={receiptModalOpen}
-                order={liveOrder}
-                onClose={() => setReceiptModalOpen(false)}
             />
 
             <VoucherModal

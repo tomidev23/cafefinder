@@ -158,7 +158,9 @@ export default function Login({
             window.localStorage.removeItem('cafefinder.pos.store_code');
         }
 
-        cashierForm.post(route('login.cashier'));
+        cashierForm.post(route('login.cashier'), {
+            onFinish: () => cashierForm.reset('pin'),
+        });
     };
 
     const resetStore = () => {
@@ -816,7 +818,7 @@ function CashierForm({
                         Masuk Terminal Kasir
                     </h1>
                     <p className="mt-1.5 max-w-xl text-[12px] leading-relaxed text-stone-500 dark:text-stone-400">
-                        Masukkan kode gerai, ID kasir atau email kasir, dan PIN
+                        Masukkan kode gerai, kode staf, dan PIN
                         6-digit untuk membuka terminal POS milik gerai Anda.
                     </p>
                 </div>
@@ -870,7 +872,7 @@ function CashierForm({
                                 onChange={(event) =>
                                     form.setData('staff', event.target.value)
                                 }
-                                placeholder="CSR-001 atau email kasir"
+                                placeholder="Contoh: CSR-001"
                                 className="h-full w-full border-0 bg-transparent p-0 text-[12px] font-bold text-stone-900 placeholder:font-normal placeholder:text-stone-400 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-500"
                             />
                         </span>

@@ -6,6 +6,7 @@ use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -131,7 +132,10 @@ class VisitorReviewTest extends TestCase
     {
         $cafe = Cafe::factory()->create();
         $visitor = User::factory()->create(['role' => 'visitor']);
-        $user = User::factory()->create(['role' => $role]);
+        $user = User::factory()->create([
+            'role' => $role,
+            'cashier_pin' => $role === 'cashier' ? Hash::make('738291') : null,
+        ]);
         $reviewId = DB::table('reviews')->insertGetId([
             'cafe_id' => $cafe->id,
             'user_id' => $visitor->id,
@@ -144,13 +148,13 @@ class VisitorReviewTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAs($user)
+        $this->actingAsWithCashierSession($user)
             ->post(route('visitor.reviews.replies.store', $reviewId), [
                 'content' => 'Komentar yang tidak diizinkan.',
             ])
             ->assertForbidden();
 
-        $this->actingAs($user)
+        $this->actingAsWithCashierSession($user)
             ->post(route('visitor.reviews.helpful', $reviewId))
             ->assertForbidden();
 
@@ -175,6 +179,7 @@ class VisitorReviewTest extends TestCase
         $user = User::factory()->create([
             'role' => $role,
             'store_code' => 'CF-OWNER1',
+            'cashier_pin' => $role === 'cashier' ? Hash::make('738291') : null,
         ]);
         $reviewId = DB::table('reviews')->insertGetId([
             'cafe_id' => $cafe->id,
@@ -188,7 +193,7 @@ class VisitorReviewTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAs($user)
+        $this->actingAsWithCashierSession($user)
             ->post(route('owner.reviews.replies.store', $reviewId), [
                 'content' => 'Balasan yang tidak diizinkan.',
             ])
@@ -213,6 +218,7 @@ class VisitorReviewTest extends TestCase
             'role' => 'owner',
             'store_code' => 'CF-OWNER1',
         ]);
+        $cafe->owner()->associate($owner)->save();
         $visitor = User::factory()->create(['role' => 'visitor']);
         $reviewId = DB::table('reviews')->insertGetId([
             'cafe_id' => $cafe->id,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Visitor;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class ReviewController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user, 401);
+        abort_unless($user instanceof User, 401);
         abort_unless($user->role === UserRole::VISITOR->value, 403);
 
         $validated = $request->validate([
@@ -33,6 +34,7 @@ class ReviewController extends Controller
 
         try {
             DB::transaction(function () use ($user, $validated): void {
+                $this->lockVisitor($user);
                 $order = null;
 
                 if (isset($validated['order_id'])) {
@@ -109,23 +111,26 @@ class ReviewController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user && $user->role === UserRole::VISITOR->value, 403);
-
-        $exists = DB::table('reviews')->where('id', $review)->exists();
-        abort_unless($exists, 404);
+        abort_unless($user instanceof User && $user->role === UserRole::VISITOR->value, 403);
 
         $validated = $request->validate([
             'content' => ['required', 'string', 'min:2', 'max:500'],
         ]);
 
-        DB::table('review_replies')->insert([
-            'review_id' => $review,
-            'user_id' => $user->id,
-            'content' => $validated['content'],
-            'replied_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($user, $review, $validated): void {
+            $this->lockVisitor($user);
+            abort_unless(DB::table('reviews')->where('id', $review)
+                ->whereNull('moderation_pending_at')->exists(), 404);
+
+            DB::table('review_replies')->insert([
+                'review_id' => $review,
+                'user_id' => $user->id,
+                'content' => $validated['content'],
+                'replied_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
 
         return back()->with('status', 'Komentar berhasil ditambahkan.');
     }
@@ -179,12 +184,13 @@ class ReviewController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user && $user->role === UserRole::VISITOR->value, 403);
+        abort_unless($user instanceof User && $user->role === UserRole::VISITOR->value, 403);
 
-        $exists = DB::table('reviews')->where('id', $review)->exists();
+        $exists = DB::table('reviews')->where('id', $review)->whereNull('moderation_pending_at')->exists();
         abort_unless($exists, 404);
 
         DB::transaction(function () use ($user, $review): void {
+            $this->lockVisitor($user);
             $existing = DB::table('review_votes')
                 ->where('review_id', $review)
                 ->where('user_id', $user->id)
@@ -218,5 +224,11 @@ class ReviewController extends Controller
         });
 
         return back();
+    }
+
+    private function lockVisitor(User $visitor): void
+    {
+        $account = User::query()->lockForUpdate()->findOrFail($visitor->id);
+        abort_unless($account->role === UserRole::VISITOR->value && $account->deactivated_at === null, 403);
     }
 }

@@ -227,6 +227,7 @@ export default function MapSection({
     // Address search state (Priority 2)
     const [addressQuery, setAddressQuery] = useState('');
     const [addressResults, setAddressResults] = useState([]);
+    const [addressMessage, setAddressMessage] = useState('');
     const [loadingAddress, setLoadingAddress] = useState(false);
     const [showAddressDropdown, setShowAddressDropdown] = useState(false);
     const searchDropdownRef = useRef(null);
@@ -279,33 +280,42 @@ export default function MapSection({
         }
     }, [externalFilters]);
 
-    /* 2. Debounced Address Search for Starting Point (Priority 2) */
-    useEffect(() => {
-        if (!addressQuery || addressQuery.trim().length < 2) {
-            setAddressResults([]);
+    const handleSearchAddress = async (event) => {
+        event.preventDefault();
+        const query = addressQuery.trim();
+        if (loadingAddress || query.length < 2) {
             return;
         }
 
-        const timer = setTimeout(async () => {
-            setLoadingAddress(true);
-            try {
-                const res = await fetch(`/api/places/search?q=${encodeURIComponent(addressQuery)}`, {
-                    headers: { Accept: 'application/json' },
-                });
-                if (res.ok) {
-                    const json = await res.json();
-                    setAddressResults(json.data || []);
-                    setShowAddressDropdown(true);
-                }
-            } catch (err) {
-                console.error('Error searching address:', err);
-            } finally {
-                setLoadingAddress(false);
-            }
-        }, 320);
+        setLoadingAddress(true);
+        setAddressResults([]);
+        setAddressMessage('');
 
-        return () => clearTimeout(timer);
-    }, [addressQuery]);
+        try {
+            const params = new URLSearchParams({ q: query });
+            const res = await fetch('/api/places/search?' + params.toString(), {
+                headers: { Accept: 'application/json' },
+            });
+
+            if (res.status === 429) {
+                setAddressMessage('Terlalu banyak pencarian. Tunggu sebentar, lalu coba lagi.');
+                return;
+            }
+            if (!res.ok) {
+                setAddressMessage('Pencarian lokasi gagal. Coba lagi.');
+                return;
+            }
+
+            const { data } = await res.json();
+            setAddressResults(data);
+            setAddressMessage(data.length === 0 ? 'Lokasi tidak ditemukan.' : '');
+            setShowAddressDropdown(true);
+        } catch {
+            setAddressMessage('Pencarian lokasi gagal. Coba lagi.');
+        } finally {
+            setLoadingAddress(false);
+        }
+    };
 
     // Close address dropdown on outside click
     useEffect(() => {
@@ -479,6 +489,9 @@ export default function MapSection({
                 headers: { Accept: 'application/json' },
             });
 
+            if (res.status === 429) {
+                throw new Error('Terlalu banyak permintaan rute. Tunggu sebentar, lalu coba lagi.');
+            }
             if (!res.ok) throw new Error('Gagal memuat rute dari server.');
             const data = await res.json();
 
@@ -572,16 +585,27 @@ export default function MapSection({
                 <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
                     <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                         
-                        {/* Address Autocomplete Input */}
                         <div ref={searchDropdownRef} className="relative flex-1">
-                            <div className="relative">
-                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+                            <form onSubmit={handleSearchAddress} aria-busy={loadingAddress} className="relative">
+                                <button
+                                    type="submit"
+                                    aria-label="Cari alamat"
+                                    title="Cari alamat"
+                                    disabled={loadingAddress || addressQuery.trim().length < 2}
+                                    className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-amber-900 focus-visible:ring-2 focus-visible:ring-amber-900 disabled:text-stone-400"
+                                >
+                                    <Search className="h-4 w-4" aria-hidden="true" />
+                                </button>
                                 <input
                                     type="text"
+                                    aria-label="Alamat atau nama tempat"
+                                    maxLength={120}
+                                    readOnly={loadingAddress}
                                     value={addressQuery}
                                     onChange={(e) => {
                                         setAddressQuery(e.target.value);
-                                        setShowAddressDropdown(true);
+                                        setAddressResults([]);
+                                        setAddressMessage('');
                                     }}
                                     onFocus={() => setShowAddressDropdown(true)}
                                     placeholder="Ketik alamat atau mall (mis: Grand Batam, Nagoya, Batam Center)..."
@@ -595,13 +619,17 @@ export default function MapSection({
                                         onClick={() => {
                                             setAddressQuery('');
                                             setAddressResults([]);
+                                            setAddressMessage('');
                                         }}
                                         className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
                                     >
                                         <X className="h-3.5 w-3.5" />
                                     </button>
                                 ) : null}
-                            </div>
+                            </form>
+                            {addressMessage && (
+                                <p role="status" className="mt-1.5 text-[11px] text-stone-600">{addressMessage}</p>
+                            )}
 
                             {/* Dropdown Results */}
                             {showAddressDropdown && addressResults.length > 0 && (

@@ -39,6 +39,7 @@ class CafeFactory extends Factory
             'smoking' => false,
             'mushola' => true,
             'is_open' => true,
+            'verification_status' => 'approved',
         ];
     }
 }

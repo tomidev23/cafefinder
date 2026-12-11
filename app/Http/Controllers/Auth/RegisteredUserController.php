@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\User;
+use App\Services\PostAuthRedirect;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ class RegisteredUserController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PostAuthRedirect $redirect): RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -84,7 +85,6 @@ class RegisteredUserController extends Controller
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
                 'role' => $role,
-                'email_verified_at' => now(),
             ]);
 
             if ($role === 'owner' && isset($validated['cafe_name'])) {
@@ -116,31 +116,7 @@ class RegisteredUserController extends Controller
                 ? 'Akun owner berhasil dibuat tanpa cafe. Hubungi administrator untuk provisioning sebelum mengakses fitur operasional.'
                 : null);
 
-        $fallback = $role === 'owner' && ! $user->store_code
-            ? route('profile.edit', absolute: false)
-            : route('dashboard.role', ['role' => $user->role], absolute: false);
-        $intended = $request->session()->pull('url.intended');
-
-        $target = ($intended && $this->isIntendedAllowedForRole($intended, (string) $user->role))
-            ? $intended
-            : $fallback;
-
-        return redirect($target)->with('status', $status);
-    }
-
-    private function isIntendedAllowedForRole(string $url, string $role): bool
-    {
-        $path = parse_url($url, PHP_URL_PATH) ?: '';
-
-        if (str_starts_with($path, '/dashboard/')) {
-            return str_starts_with($path, "/dashboard/{$role}");
-        }
-
-        if ($path === '/pos') {
-            return in_array($role, ['owner', 'cashier'], true);
-        }
-
-        return true;
+        return $redirect->to($request)->with('status', $status);
     }
 
     private function nextStoreCode(): string

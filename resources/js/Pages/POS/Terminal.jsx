@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    ArrowRight,
     Banknote,
     Bike,
     CheckCircle2,
@@ -30,12 +30,27 @@ import {
     X,
 } from 'lucide-react';
 import OwnerModal from '@/Components/Owner/OwnerModal';
-import { formatRupiah } from '@/utils/frontendData';
-import { useFrontendData } from '@/utils/frontendData';
 
-const TAX_RATE = 0.1;
-const MEMBER_DISCOUNT_RATE = 0.1;
-const PROMO_DISCOUNT_RATE = 0.05;
+const amountInput = (minor) => {
+    const absolute = Math.abs(minor);
+    const whole = Math.trunc(absolute / 100);
+    const cents = absolute % 100;
+    return (minor < 0 ? '-' : '') + (cents === 0 ? String(whole) : whole + '.' + String(cents).padStart(2, '0'));
+};
+
+const formatPosAmount = (minor) => new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+}).format(amountInput(minor));
+
+const cashMinorUnits = (value) => {
+    if (!/^(?:0|[1-9][0-9]{0,9})(?:[.][0-9]{1,2})?$/.test(value)) return null;
+
+    const [whole, cents = ''] = value.split('.');
+    return Number(whole) * 100 + Number(cents.padEnd(2, '0'));
+};
 
 const initialsFor = (name = '') =>
     name
@@ -66,9 +81,95 @@ const paymentIcons = {
     card: CreditCard,
 };
 
-export default function PosTerminal({ store, cashier, preview = false, posData = {} }) {
+const paymentLabel = { cash: 'Tunai', qris: 'QRIS', card: 'Kartu' };
+const paymentStatusLabel = { paid: 'Lunas', pending: 'Menunggu', failed: 'Gagal', refunded: 'Dikembalikan', cancelled: 'Dibatalkan' };
+
+async function posRequest(name, { params, data, signal } = {}) {
+    const csrfCookie = document.cookie.split('; ')
+        .find((part) => part.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
+    const response = await fetch(route(name, params, false), {
+        method: data ? 'POST' : 'GET',
+        cache: 'no-store',
+        signal: signal ?? AbortSignal.timeout(15000),
+        headers: {
+            Accept: 'application/json',
+            ...(data && { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(csrfCookie ?? '') }),
+        },
+        ...(data && { body: JSON.stringify(data) }),
+    });
+    const result = await response.json();
+
+    if (!response.ok) {
+        const error = new Error(result.errors ? Object.values(result.errors).flat()[0] : result.message);
+        error.status = response.status;
+        error.errors = result.errors;
+        throw error;
+    }
+
+    return result;
+}
+
+function readCheckoutReference(key) {
+    if (!key) return null;
+    try {
+        const value = JSON.parse(window.sessionStorage.getItem(key));
+        return typeof value?.reference === 'string' ? value : null;
+    } catch {
+        return null;
+    }
+}
+
+const controlClass = 'rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] font-semibold text-[#55515E] disabled:opacity-50';
+const actionClass = 'rounded-lg bg-[#8D4B00] px-3 py-2 text-[10.5px] font-semibold text-white hover:bg-[#733D00] disabled:opacity-50';
+
+function PosPageControls({ page, loading, onPage }) {
+    if (!page || page.last_page <= 1) return null;
+    return (
+        <nav aria-label="Halaman hasil" className="flex items-center justify-between gap-2 px-5 py-3 text-[10.5px]">
+            <button type="button" className={controlClass} disabled={loading || page.current_page <= 1} onClick={() => onPage(page.current_page - 1)}>Sebelumnya</button>
+            <span>{page.current_page} / {page.last_page}</span>
+            <button type="button" className={controlClass} disabled={loading || page.current_page >= page.last_page} onClick={() => onPage(page.current_page + 1)}>Berikutnya</button>
+        </nav>
+    );
+}
+
+function ReceiptDocument({ receipt }) {
+    return (
+        <div className="mx-auto max-w-75 rounded-xl border border-[#E2E5EF] bg-white p-4 font-mono text-[9px] leading-4 text-[#3F3B47] shadow-sm">
+            <div className="text-center">
+                <p className="text-[12px] font-bold tracking-[0.14em]">{receipt.store.name.toUpperCase()}</p>
+                <p>{receipt.store.branch}</p>
+                <p>{receipt.orderId} · {receipt.table}</p>
+                <p>{receipt.paidAt} · {receipt.cashier.name ?? 'Kasir tidak tersedia'}</p>
+            </div>
+            <div className="my-3 border-t border-dashed border-[#D8D4DE]" />
+            {receipt.items.map((item, index) => (
+                <div key={item.id + ':' + index} className="flex justify-between gap-3">
+                    <span>{item.quantity}× {item.name}</span>
+                    <span>{formatPosAmount(item.lineTotalMinor)}</span>
+                </div>
+            ))}
+            <div className="my-3 border-t border-dashed border-[#D8D4DE]" />
+            <div className="flex justify-between"><span>Subtotal</span><span>{formatPosAmount(receipt.totals.subtotalMinor)}</span></div>
+            {receipt.totals.discountMinor > 0 && <div className="flex justify-between"><span>Diskon</span><span>{formatPosAmount(receipt.totals.discountMinor)}</span></div>}
+            <div className="flex justify-between"><span>Pajak</span><span>{formatPosAmount(receipt.totals.taxMinor)}</span></div>
+            <div className="mt-2 flex justify-between text-[11px] font-bold">
+                <span>TOTAL</span><span>{formatPosAmount(receipt.totals.totalMinor)}</span>
+            </div>
+            {receipt.cashReceivedMinor !== null && <>
+                <div className="flex justify-between"><span>Uang diterima</span><span>{formatPosAmount(receipt.cashReceivedMinor)}</span></div>
+                <div className="flex justify-between"><span>Kembalian</span><span>{formatPosAmount(receipt.cashChangeMinor)}</span></div>
+            </>}
+            <p className="mt-1 text-[8px] text-[#0D7A5F]">{paymentLabel[receipt.paymentMethod] ?? receipt.paymentMethod} · {paymentStatusLabel[receipt.paymentStatus]}</p>
+        </div>
+    );
+}
+
+export default function PosTerminal({ store, cashier, preview = false, checkoutRecoveryScope, posData = {} }) {
     const {
-        initialHeldOrders = [],
+        canCheckout = false,
+        checkoutTaxBasisPoints = null,
+        canPrintReceipt = false,
         initialPosCart = [],
         posCategories: rawPosCategories = [],
         posProducts = [],
@@ -92,17 +193,10 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
               id,
               label,
           }));
-    const posTables = Array.isArray(rawPosTables)
-        ? rawPosTables.map((item) => {
-              if (typeof item === 'string') {
-                  return item;
-              }
-
-              const zone = item.zone_name ? ` (${item.zone_name})` : '';
-
-              return `Meja #${item.table_number ?? item.id}${zone}`;
-          })
-        : [];
+    const posTables = rawPosTables.map((item) => ({
+        id: String(item.id),
+        label: 'Meja #' + item.table_number + (item.zone_name ? ' (' + item.zone_name + ')' : ''),
+    }));
 
     const activeStore = store;
     const activeCashier = cashier;
@@ -113,26 +207,39 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
         activeCashier.name.trim() !== '';
 
     const [cart, setCart] = useState(initialPosCart);
-    const [heldOrders, setHeldOrders] = useState(initialHeldOrders);
-    const [completedOrders, setCompletedOrders] = useState([]);
+    const [heldOrders, setHeldOrders] = useState(null);
+    const [heldOrderId, setHeldOrderId] = useState(null);
+    const [history, setHistory] = useState(null);
+    const [filters, setFilters] = useState({ date: '', method: '', status: '' });
+    const [shift, setShift] = useState(null);
+    const [lastClosedShift, setLastClosedShift] = useState(null);
+    const [shiftLoading, setShiftLoading] = useState(canCheckout);
+    const [cashCount, setCashCount] = useState('');
+    const [operation, setOperation] = useState({ name: '', error: '' });
+    const operationInFlight = useRef(false);
+    const recoveryKey = checkoutRecoveryScope ? 'cafefinder.pos.checkout.' + checkoutRecoveryScope : null;
+    const [pending, setPending] = useState(() => readCheckoutReference(recoveryKey));
+    const [recoveryMessage, setRecoveryMessage] = useState('');
+    const [recovering, setRecovering] = useState(false);
+    const recoveryInFlight = useRef(false);
     const [orderType, setOrderType] = useState('dine-in');
-    const [table, setTable] = useState('Meja #04 (Indoor AC)');
-    const [customer, setCustomer] = useState('Dimas K.');
+    const [table, setTable] = useState('');
+    const customer = 'Walk-in';
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState('all');
     const [sortOrder, setSortOrder] = useState('default');
     const [onlyBestSeller, setOnlyBestSeller] = useState(false);
     const [showFilters, setShowFilters] = useState(false);
-    const [memberDiscount, setMemberDiscount] = useState(true);
-    const [promoApplied, setPromoApplied] = useState(false);
-    const [promoDraft, setPromoDraft] = useState('');
-    const [promoError, setPromoError] = useState('');
     const [orderNote, setOrderNote] = useState('');
     const [noteDraft, setNoteDraft] = useState('');
-    const [paymentMethod, setPaymentMethod] = useState('qris');
+    const [paymentMethod, setPaymentMethod] = useState('cash');
     const [cashPaid, setCashPaid] = useState('');
     const [splitCount, setSplitCount] = useState(2);
     const [lastReceipt, setLastReceipt] = useState(null);
+    const [checkoutProcessing, setCheckoutProcessing] = useState(false);
+    const [checkoutError, setCheckoutError] = useState('');
+    const checkoutAttempt = useRef(null);
+    const checkoutInFlight = useRef(false);
     const [toast, setToast] = useState(null);
     const [now, setNow] = useState(new Date());
     const [modals, setModals] = useState({
@@ -140,6 +247,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
         note: false,
         split: false,
         held: false,
+        history: false,
         checkout: false,
         receipt: false,
         close: false,
@@ -226,8 +334,8 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                 );
             })
             .sort((first, second) => {
-                if (sortOrder === 'price-low') return first.price - second.price;
-                if (sortOrder === 'price-high') return second.price - first.price;
+                if (sortOrder === 'price-low') return first.priceMinor - second.priceMinor;
+                if (sortOrder === 'price-high') return second.priceMinor - first.priceMinor;
                 if (sortOrder === 'name') return first.name.localeCompare(second.name);
                 return 0;
             });
@@ -235,44 +343,30 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
 
     const totals = useMemo(() => {
         const subtotal = cart.reduce(
-            (sum, item) => sum + item.unitPrice * item.quantity,
+            (sum, item) => sum + item.unitPriceMinor * item.quantity,
             0,
         );
         const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-        const memberDiscountAmount = memberDiscount
-            ? Math.round(subtotal * MEMBER_DISCOUNT_RATE)
-            : 0;
-        const promoDiscountAmount = promoApplied
-            ? Math.round(subtotal * PROMO_DISCOUNT_RATE)
-            : 0;
-        const taxable = Math.max(
-            0,
-            subtotal - memberDiscountAmount - promoDiscountAmount,
+        const tax = Number(
+            (BigInt(subtotal) * BigInt(checkoutTaxBasisPoints ?? 0) + 5000n) / 10000n,
         );
-        const tax = Math.round(taxable * TAX_RATE);
 
-        return {
-            subtotal,
-            itemCount,
-            memberDiscountAmount,
-            promoDiscountAmount,
-            tax,
-            total: taxable + tax,
-        };
-    }, [cart, memberDiscount, promoApplied]);
+        return { subtotal, itemCount, tax, total: subtotal + tax };
+    }, [cart, checkoutTaxBasisPoints]);
 
-    const cashPaidNumber = Number(cashPaid) || 0;
-    const cashChange = Math.max(0, cashPaidNumber - totals.total);
+    const cashPaidMinor = cashMinorUnits(cashPaid);
+    const cashChange = Math.max(0, (cashPaidMinor ?? 0) - totals.total);
     const cashSuggestions = useMemo(
         () =>
-            [...new Set([totals.total, Math.ceil(totals.total / 50000) * 50000, 150000, 200000])]
-                .filter((value) => value >= totals.total)
+            [...new Set([totals.total, Math.ceil(totals.total / 5000000) * 5000000, 15000000, 20000000])]
+                .filter((value) => value >= totals.total && value <= 999999999999)
                 .sort((first, second) => first - second)
                 .slice(0, 3),
         [totals.total],
     );
 
     const addProduct = (product) => {
+        if (heldOrderId || checkoutAttempt.current || operationInFlight.current) return;
         setCart((current) => {
             const existing = current.find((item) => item.id === product.id);
 
@@ -290,7 +384,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                     id: product.id,
                     name: product.name,
                     options: 'Default',
-                    unitPrice: product.price,
+                    unitPriceMinor: product.priceMinor,
                     quantity: 1,
                 },
             ];
@@ -298,6 +392,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
     };
 
     const changeQuantity = (id, delta) => {
+        if (heldOrderId || checkoutAttempt.current || operationInFlight.current) return;
         setCart((current) =>
             current.map((item) =>
                 item.id === id
@@ -308,113 +403,313 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
     };
 
     const removeLine = (id) => {
+        if (heldOrderId || checkoutAttempt.current || operationInFlight.current) return;
         setCart((current) => current.filter((item) => item.id !== id));
     };
 
     const resetOrder = () => {
+        if (pending || operationInFlight.current) return;
         setCart([]);
+        setHeldOrderId(null);
         setOrderNote('');
-        setMemberDiscount(true);
-        setPromoApplied(false);
-        setPromoDraft('');
         setCashPaid('');
         notify('Pesanan baru dimulai.');
     };
 
+    const orderDetails = () => ({
+        order_type: orderType,
+        table_id: orderType === 'dine-in' && table !== '' ? Number(table) : null,
+        note: orderNote || null,
+        items: cart.map((item) => ({ menu_item_id: item.id, quantity: item.quantity })),
+    });
+
+    const runOperation = async (name, work) => {
+        if (operationInFlight.current) return;
+        operationInFlight.current = true;
+        setOperation({ name, error: '' });
+        try {
+            await work();
+            setOperation({ name: '', error: '' });
+        } catch (error) {
+            setOperation({
+                name: '',
+                error: error.status >= 400 && error.status < 500 && error.message
+                    ? error.message : 'Operasi belum terkonfirmasi. Periksa koneksi dan coba lagi.',
+            });
+        } finally {
+            operationInFlight.current = false;
+        }
+    };
+
+    const loadHeld = (page = 1) => runOperation('held', async () => {
+        setHeldOrders(await posRequest('pos.held.index', { params: { page } }));
+    });
+
     const holdOrder = () => {
-        if (cart.length === 0) {
-            notify('Belum ada item untuk ditahan.');
+        if (!canCheckout || heldOrderId || pending || !cart.length) return;
+
+        runOperation('hold', async () => {
+            const order = await posRequest('pos.held.store', { data: orderDetails() });
+            setCart([]);
+            setOrderNote('');
+            setCashPaid('');
+            setHeldOrders(null);
+            notify(`Pesanan ${order.orderCode} ditahan.`);
+        });
+    };
+
+    const applyHeld = (held) => {
+        const catalog = new Map(posProducts.map((item) => [item.id, item]));
+        setCart(held.items.map((item) => ({
+            ...item, options: 'Default', unitPriceMinor: catalog.get(item.id)?.priceMinor ?? item.unitPriceMinor,
+        })));
+        setHeldOrderId(held.id);
+        setOrderType(held.orderType);
+        setTable(held.tableId === null ? '' : String(held.tableId));
+        setOrderNote(held.note ?? '');
+        setCashPaid('');
+    };
+
+    const restoreHeld = (id) => {
+        if ((pending && pending.heldOrderId !== id) || (cart.length && heldOrderId !== id)) {
+            notify('Selesaikan pesanan di keranjang terlebih dahulu.');
             return;
         }
 
-        const held = {
-            id: `TR-${905 + heldOrders.length}`,
-            table,
-            customer: customer || 'Walk-in',
-            items: `${cart.length} item · ${cart
-                .map((item) => item.name)
-                .slice(0, 2)
-                .join(', ')}`,
-            total: totals.total,
-            heldAt: 'Baru saja',
-            cart,
-        };
+        runOperation('restore', async () => {
+            const held = await posRequest('pos.held.show', { params: { order: id } });
+            applyHeld(held);
+            setModal('held', false);
+            notify(`Pesanan ${held.orderCode} dipulihkan.`);
+        });
+    };
 
-        setHeldOrders((current) => [held, ...current]);
+    const loadHistory = (page = 1, currentFilters = filters) => runOperation('history', async () => {
+        const params = { page, ...Object.fromEntries(Object.entries(currentFilters).filter(([, value]) => value)) };
+        setHistory({ ...await posRequest('pos.transactions', { params }), filters: currentFilters });
+    });
+
+    const showReceipt = (order) => runOperation('receipt', async () => {
+        const result = await posRequest('pos.receipt', { params: { order } });
+        setLastReceipt(result.receipt);
+        setModal('history', false);
+        setModal('receipt', true);
+    });
+
+    const loadShift = async () => {
+        if (!canCheckout) return;
+        setShiftLoading(true);
+        try {
+            const result = await posRequest('pos.shift.show');
+            setShift(result.shift);
+            setLastClosedShift(result.lastClosed);
+        } catch {
+            setShift(null);
+            notify('Status shift belum dapat dimuat. Buka Ringkasan Shift untuk mencoba lagi.');
+        } finally {
+            setShiftLoading(false);
+        }
+    };
+
+    const showShift = () => {
+        setCashCount('');
+        setOperation({ name: '', error: '' });
+        setModal('close', true);
+        void loadShift();
+    };
+
+    const submitShift = (event) => {
+        event.preventDefault();
+        if (shiftLoading || (shift && pending) || checkoutInFlight.current || cashMinorUnits(cashCount) === null) return;
+
+        runOperation('shift', async () => {
+            if (shift?.status === 'open') {
+                const result = await posRequest('pos.shift.close', {
+                    params: { shift: shift.id }, data: { counted_cash: cashCount },
+                });
+                setLastClosedShift(result.shift);
+                setShift(null);
+                notify('Shift ditutup. Aplikasi tetap masuk.');
+            } else {
+                const result = await posRequest('pos.shift.open', { data: { opening_float: cashCount } });
+                setShift(result.shift);
+                notify('Shift dibuka.');
+            }
+            setCashCount('');
+        });
+    };
+
+    const persistPending = (record) => {
+        window.sessionStorage.setItem(recoveryKey, JSON.stringify(record));
+        setPending(record);
+    };
+
+    const forgetPending = () => {
+        try {
+            window.sessionStorage.removeItem(recoveryKey);
+        } catch {
+            // Leaving a confirmed reference in storage only makes its receipt recoverable again.
+        }
+        checkoutAttempt.current = null;
+        setPending(null);
+        setRecoveryMessage('');
+    };
+
+    const acceptReceipt = (receipt) => {
+        if (!receipt?.orderId || receipt.paymentStatus !== 'paid') {
+            throw new Error('Struk pembayaran belum terkonfirmasi.');
+        }
+
+        forgetPending();
+        setLastReceipt(receipt);
         setCart([]);
-        notify(`Pesanan ${held.id} ditahan.`);
+        setHeldOrderId(null);
+        setHeldOrders(null);
+        setCashPaid('');
+        setOrderNote('');
+        setModal('checkout', false);
+        setModal('receipt', true);
+        notify('Pembayaran tunai ' + formatPosAmount(receipt.totals.totalMinor) + ' tercatat.');
     };
 
-    const restoreHeld = (held) => {
-        setCart(held.cart);
-        setTable(held.table);
-        setCustomer(held.customer);
-        setHeldOrders((current) => current.filter((item) => item.id !== held.id));
-        setModal('held', false);
-        notify(`Pesanan ${held.id} dipulihkan.`);
-    };
+    const recoverCheckout = async (record) => {
+        if (!record || recoveryInFlight.current || checkoutInFlight.current) return;
+        recoveryInFlight.current = true;
+        setRecovering(true);
+        try {
+            const { receipt, heldUnavailable } = await posRequest('pos.checkout.recover', {
+                params: { reference: record.reference, ...(record.heldOrderId && { held_order_id: record.heldOrderId }) },
+            });
+            if (receipt) {
+                acceptReceipt(receipt);
+                return;
+            }
 
-    const applyPromo = () => {
-        if (promoDraft.trim().toUpperCase() !== 'HEMAT5') {
-            setPromoError('Kode promo tidak valid untuk pesanan ini.');
-            return;
+            if (heldUnavailable) {
+                forgetPending();
+                setCart([]);
+                setHeldOrderId(null);
+                setOrderNote('');
+                setCashPaid('');
+                setHeldOrders(null);
+                setModal('checkout', false);
+                notify('Pesanan tertahan sudah tidak tersedia. Periksa Histori Transaksi untuk mengetahui pembayarannya.');
+                return;
+            }
+
+            setRecoveryMessage('Belum ada pembayaran tercatat untuk referensi ini. Untuk mencoba lagi, gunakan keranjang dan nominal yang sama.');
+            if (record.heldOrderId && !checkoutAttempt.current) {
+                try {
+                    applyHeld(await posRequest('pos.held.show', { params: { order: record.heldOrderId } }));
+                } catch (error) {
+                    if (error.status === 404) {
+                        setRecoveryMessage('Pesanan tertahan tidak tersedia. Periksa histori dan pilih pesanan berikutnya setelah status pembayaran dipastikan.');
+                    }
+                }
+            }
+        } catch {
+            setRecoveryMessage('Status pembayaran belum dapat diperiksa. Coba lagi sebelum menerima pembayaran ulang.');
+        } finally {
+            recoveryInFlight.current = false;
+            setRecovering(false);
         }
-
-        setPromoApplied(true);
-        setPromoError('');
-        setModal('promo', false);
-        notify('Promo HEMAT5 berhasil diterapkan.');
     };
+
+    useEffect(() => {
+        if (!canCheckout) return;
+        void loadShift();
+        void recoverCheckout(pending);
+    }, [recoveryKey, canCheckout]);
 
     const openCheckout = () => {
-        if (cart.length === 0) {
-            notify('Tambahkan item sebelum melakukan pembayaran.');
+        if (checkoutInFlight.current || recoveryInFlight.current || operationInFlight.current
+            || !cart.length || !canCheckout || checkoutTaxBasisPoints === null) return;
+
+        if (checkoutAttempt.current) {
+            setModal('checkout', true);
             return;
         }
 
-        if (paymentMethod === 'cash' && cashPaidNumber < totals.total) {
-            notify('Uang tunai belum mencukupi total tagihan.');
+        if (shift?.status !== 'open') {
+            showShift();
             return;
         }
 
+        if (paymentMethod !== 'cash') {
+            notify('Konfirmasi QRIS dan kartu belum tersedia.');
+            return;
+        }
+
+        if (cashPaidMinor === null || cashPaidMinor < totals.total) {
+            notify('Periksa jumlah uang tunai yang diterima.');
+            return;
+        }
+
+        setCheckoutError('');
         setModal('checkout', true);
     };
 
-    const confirmCheckout = () => {
-        const receipt = {
-            orderId: `#TR-${905 + completedOrders.length}`,
-            store: activeStore,
-            cashier: activeCashier,
-            customer: customer || 'Walk-in',
-            table:
-                orderType === 'dine-in'
-                    ? table
-                    : orderType === 'take-away'
-                      ? 'Take Away Counter'
-                      : 'Delivery',
-            items: cart,
-            totals,
-            paymentMethod,
-            cashPaid: cashPaidNumber,
-            cashChange,
-            note: orderNote,
-            timestamp: new Date(),
-        };
+    const confirmCheckout = async () => {
+        if (checkoutInFlight.current || recoveryInFlight.current) return;
 
-        setLastReceipt(receipt);
-        setCompletedOrders((current) => [...current, receipt]);
-        setCart([]);
-        setCashPaid('');
-        setOrderNote('');
-        setMemberDiscount(true);
-        setPromoApplied(false);
-        setModal('checkout', false);
-        setModal('receipt', true);
-        notify(
-            paymentMethod === 'cash'
-                ? `Pembayaran tunai ${formatRupiah(totals.total)} diterima.`
-                : `Pembayaran ${paymentMethod === 'qris' ? 'QRIS' : 'kartu'} berhasil.`,
-        );
+        checkoutInFlight.current = true;
+        setCheckoutProcessing(true);
+        setCheckoutError('');
+        const previous = pending !== null;
+
+        try {
+            if (!checkoutAttempt.current) {
+                if (!recoveryKey || shift?.status !== 'open') {
+                    throw new Error('Shift aktif dan penyimpanan pemulihan diperlukan.');
+                }
+                const record = pending ?? { reference: globalThis.crypto.randomUUID(), heldOrderId };
+                persistPending(record);
+                checkoutAttempt.current = {
+                    ...orderDetails(),
+                    idempotency_key: record.reference,
+                    held_order_id: record.heldOrderId,
+                    pos_session_id: shift.id,
+                    payment_method: 'cash',
+                    cash_confirmed: true,
+                    cash_received: cashPaid,
+                    expected_total_minor: totals.total,
+                };
+            }
+
+            const result = await posRequest('pos.checkout', { data: checkoutAttempt.current });
+            acceptReceipt(result.receipt);
+        } catch (error) {
+            if (!checkoutAttempt.current) {
+                setCheckoutError('Checkout membutuhkan HTTPS dan penyimpanan tab yang dapat diakses.');
+                return;
+            }
+
+            if (!previous && [401, 403, 404, 419, 422].includes(error.status)) {
+                forgetPending();
+            } else if (previous && error.status === 422) {
+                checkoutAttempt.current = null;
+            }
+
+            setCheckoutError(error.status >= 400 && error.status < 500 && error.message
+                ? error.message : 'Status transaksi belum diketahui. Coba lagi dengan referensi yang sama.');
+
+            if (error.errors?.expected_total_minor || error.errors?.items) {
+                router.reload({
+                    only: ['posData'],
+                    onSuccess: (page) => {
+                        const prices = new Map(page.props.posData.posProducts.map((item) => [item.id, item.priceMinor]));
+                        setCart((current) => current.map((item) => ({
+                            ...item, unitPriceMinor: prices.get(item.id) ?? item.unitPriceMinor,
+                        })));
+                    },
+                });
+            } else if (error.status === 422 && !error.errors) {
+                void loadShift();
+            }
+        } finally {
+            checkoutInFlight.current = false;
+            setCheckoutProcessing(false);
+        }
     };
 
     const closeCashier = () => {
@@ -425,6 +720,10 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
 
         router.post(route('logout'));
     };
+
+    const cartLocked = Boolean(heldOrderId || checkoutAttempt.current || operation.name === 'hold');
+    const confirmedTotal = checkoutAttempt.current?.expected_total_minor ?? totals.total;
+    const confirmedCash = cashMinorUnits(checkoutAttempt.current?.cash_received ?? cashPaid) ?? 0;
 
     const formattedTime = now.toLocaleTimeString('id-ID', {
         hour: '2-digit',
@@ -486,7 +785,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-[8.5px] text-[#6F6A78]">
                             <span className="h-1 w-1 rounded-full bg-[#0D7A5F]" />
-                            Online &amp; Sinkron
+                            {shiftLoading ? 'Memeriksa shift' : shift ? 'Shift aktif' : preview ? 'Pratinjau' : 'Terminal POS'}
                             <span className="text-[#D8D4DE]">•</span>
                             <Clock3 aria-hidden="true" className="h-3 w-3" />
                             {formattedTime} WIB
@@ -501,9 +800,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                             <span className="block text-[8px] text-[#6F6A78]">
                                 {preview
                                     ? 'Owner Preview'
-                                    : `${activeCashier.staff_code ?? 'CSR-001'} · ${
-                                          activeCashier.shift ?? 'Shift Pagi'
-                                      }`}
+                                    : `${activeCashier.staff_code ?? 'Kasir'}${activeCashier.shift ? ' · ' + activeCashier.shift : ''}`}
                             </span>
                         </span>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F2F6FF] text-[9px] font-bold text-[#5D6B96]">
@@ -521,6 +818,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                     key={type.id}
                                     type="button"
                                     aria-pressed={isActive}
+                                    disabled={cartLocked}
                                     onClick={() => {
                                         setOrderType(type.id);
                                         if (type.id === 'take-away') {
@@ -553,7 +851,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                     <div className="flex items-center gap-1.5">
                         <button
                             type="button"
-                            onClick={() => notify('Laci kas dibuka. Pastikan uang fisik sesuai.')}
+                            onClick={() => notify('Laci kas fisik dikelola di perangkat gerai.')}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                         >
                             <Wallet aria-hidden="true" className="h-3.5 w-3.5" />
@@ -562,6 +860,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         <button
                             type="button"
                             onClick={holdOrder}
+                            disabled={!canCheckout || cartLocked || Boolean(pending) || !cart.length}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                         >
                             <Pause aria-hidden="true" className="h-3.5 w-3.5" />
@@ -569,28 +868,47 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         </button>
                         <button
                             type="button"
-                            onClick={() => setModal('held', true)}
+                            disabled={!canCheckout}
+                            onClick={() => { setModal('held', true); void loadHeld(); }}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                         >
                             <ListRestart aria-hidden="true" className="h-3.5 w-3.5" />
                             Pesanan Tertahan
-                            {heldOrders.length > 0 && (
+                            {heldOrders?.total > 0 && (
                                 <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FFE7D7] px-1 text-[8px] font-bold text-[#8D4B00]">
-                                    {heldOrders.length}
+                                    {heldOrders.total}
                                 </span>
                             )}
                         </button>
+                        {canCheckout && (
+                            <button type="button" onClick={() => { setModal('history', true); void loadHistory(); }}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E]">
+                                <ReceiptText aria-hidden="true" className="h-3.5 w-3.5" />
+                                Histori Transaksi
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={() => setModal('close', true)}
+                            onClick={showShift}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F4D6D2] bg-[#FFF4F2] px-2.5 text-[9px] font-semibold text-[#B42318] transition hover:bg-[#FFE9E5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                         >
                             <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
-                            Tutup Kasir
+                            {canCheckout ? 'Shift POS' : 'Keluar'}
                         </button>
                     </div>
                 </div>
 
+                {pending && canCheckout && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[#F0EFF4] bg-[#FFF8F0] px-4 py-2 text-[10px] text-[#6F3A0E]">
+                        <p role="status">{recoveryMessage || 'Ada checkout yang statusnya perlu diperiksa.'}</p>
+                        <button type="button" disabled={recovering || checkoutProcessing} onClick={() => recoverCheckout(pending)}
+                            className="font-semibold underline disabled:opacity-50">
+                            {recovering ? 'Memeriksa…' : 'Periksa pembayaran'}
+                        </button>
+                        {checkoutAttempt.current && <button type="button" onClick={openCheckout} className="font-semibold underline">Lanjutkan checkout</button>}
+                    </div>
+                )}
+                {operation.error && !anyModalOpen && <p role="alert" className="px-4 py-2 text-[10px] text-[#B42318]">{operation.error}</p>}
                 {preview && (
                     <div className="border-t border-[#F0EFF4] bg-[#FFF8F0] px-3 py-2 sm:px-4 lg:px-6">
                         <div className="flex w-full flex-wrap items-center justify-between gap-2 text-[9.5px]">
@@ -725,7 +1043,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                     </p>
                                     <div className="mt-2 flex items-center justify-between gap-2">
                                         <span className="text-[11.5px] font-bold text-[#6F3A0E]">
-                                            {formatRupiah(product.price)}
+                                            {formatPosAmount(product.priceMinor)}
                                         </span>
                                         <button
                                             type="button"
@@ -760,7 +1078,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                             <div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="text-[12px] font-bold text-[#231F2B]">
-                                        #TR-904
+                                        Draft
                                     </span>
                                     <span className="rounded-full bg-[#FFE7D7] px-1.5 py-0.5 text-[8px] font-semibold text-[#8D4B00]">
                                         Pesanan Baru
@@ -773,6 +1091,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                             </div>
                             <button
                                 type="button"
+                                disabled={Boolean(pending) || operation.name === 'hold'}
                                 onClick={resetOrder}
                                 className="inline-flex items-center gap-1 rounded text-[8.5px] font-medium text-[#B42318] hover:text-[#8A1C14] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
                             >
@@ -791,18 +1110,20 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                         <MapPin aria-hidden="true" className="h-3 w-3 shrink-0 text-[#5D6B96]" />
                                         <select
                                             value={table}
+                                            disabled={cartLocked}
                                             onChange={(event) => setTable(event.target.value)}
                                             disabled={orderType !== 'dine-in'}
                                             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[9px] font-semibold text-[#3F3B47] focus:ring-0 disabled:opacity-70"
                                         >
                                             {orderType === 'dine-in' ? (
-                                                posTables.map((tableName) => (
-                                                    <option key={tableName} value={tableName}>
-                                                        {tableName}
-                                                    </option>
-                                                ))
+                                                <>
+                                                    <option value="">Tanpa meja</option>
+                                                    {posTables.map((item) => (
+                                                        <option key={item.id} value={item.id}>{item.label}</option>
+                                                    ))}
+                                                </>
                                             ) : (
-                                                <option value={table}>{table}</option>
+                                                <option value={table}>—</option>
                                             )}
                                         </select>
                                     </span>
@@ -819,7 +1140,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                                 {customer}
                                             </p>
                                             <p className="text-[7.5px] text-[#8D4B00]">
-                                                Gold • 1,250 Poin
+                                                Pelanggan umum
                                             </p>
                                         </div>
                                     </div>
@@ -848,7 +1169,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                                 </p>
                                             </div>
                                             <span className="shrink-0 text-[10px] font-bold text-[#6F3A0E]">
-                                                {formatRupiah(item.unitPrice * item.quantity)}
+                                                {formatPosAmount(item.unitPriceMinor * item.quantity)}
                                             </span>
                                         </div>
                                         <div className="mt-2 flex items-center gap-1">
@@ -856,6 +1177,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                                 type="button"
                                                 aria-label={`Kurangi ${item.name}`}
                                                 disabled={item.quantity <= 1}
+                                                disabled={cartLocked}
                                                 onClick={() => changeQuantity(item.id, -1)}
                                                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E5EF] text-[#55515E] hover:bg-[#F8F9FE] disabled:opacity-40"
                                             >
@@ -867,6 +1189,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                             <button
                                                 type="button"
                                                 aria-label={`Tambah ${item.name}`}
+                                                disabled={cartLocked}
                                                 onClick={() => changeQuantity(item.id, 1)}
                                                 className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E5EF] text-[#55515E] hover:bg-[#F8F9FE]"
                                             >
@@ -874,6 +1197,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                             </button>
                                             <button
                                                 type="button"
+                                                disabled={cartLocked}
                                                 onClick={() => removeLine(item.id)}
                                                 aria-label={`Hapus ${item.name}`}
                                                 className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[#B42318] hover:bg-[#FFF4F2]"
@@ -897,6 +1221,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        if (cartLocked) return;
                                         setNoteDraft(orderNote);
                                         setModal('note', true);
                                     }}
@@ -925,29 +1250,13 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                 <div className="flex items-center justify-between text-[9px]">
                                     <span className="text-[#6F6A78]">Subtotal ({totals.itemCount} item)</span>
                                     <span className="font-semibold text-[#3F3B47]">
-                                        {formatRupiah(totals.subtotal)}
+                                        {formatPosAmount(totals.subtotal)}
                                     </span>
                                 </div>
-                                {totals.memberDiscountAmount > 0 && (
-                                    <div className="flex items-center justify-between text-[9px]">
-                                        <span className="text-[#0D7A5F]">Diskon Member Gold (10%)</span>
-                                        <span className="font-semibold text-[#0D7A5F]">
-                                            -{formatRupiah(totals.memberDiscountAmount)}
-                                        </span>
-                                    </div>
-                                )}
-                                {totals.promoDiscountAmount > 0 && (
-                                    <div className="flex items-center justify-between text-[9px]">
-                                        <span className="text-[#0D7A5F]">Promo HEMAT5 (5%)</span>
-                                        <span className="font-semibold text-[#0D7A5F]">
-                                            -{formatRupiah(totals.promoDiscountAmount)}
-                                        </span>
-                                    </div>
-                                )}
                                 <div className="flex items-center justify-between text-[9px]">
-                                    <span className="text-[#6F6A78]">PB1 / Pajak Resto (10%)</span>
+                                    <span className="text-[#6F6A78]">Pajak</span>
                                     <span className="font-semibold text-[#3F3B47]">
-                                        {formatRupiah(totals.tax)}
+                                        {formatPosAmount(totals.tax)}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between text-[9px]">
@@ -959,7 +1268,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                             <div className="flex items-end justify-between gap-3 border-t border-[#E9E5DF] pt-2.5">
                                 <span className="text-[10px] font-semibold text-[#55515E]">Total Tagihan</span>
                                 <span className="text-[21px] font-bold tracking-[-0.04em] text-[#6F3A0E]">
-                                    {formatRupiah(totals.total)}
+                                    {formatPosAmount(totals.total)}
                                 </span>
                             </div>
 
@@ -992,6 +1301,16 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                 </div>
                             </div>
 
+                            {paymentMethod !== 'cash' && (
+                                <p role="status" className="text-[9px] text-[#6F6A78]">Konfirmasi QRIS dan kartu belum tersedia.</p>
+                            )}
+                            {canCheckout && checkoutTaxBasisPoints === null && (
+                                <p role="status" className="text-[9px] text-[#B42318]">Tarif pajak POS belum dikonfigurasi.</p>
+                            )}
+                            {!canCheckout && (
+                                <p role="status" className="text-[9px] text-[#6F6A78]">Checkout memerlukan izin transaksi kasir.</p>
+                            )}
+
                             {paymentMethod === 'cash' && (
                                 <div className="rounded-xl bg-[#F8F9FE] p-2.5">
                                     <label className="flex items-center justify-between gap-2">
@@ -1001,6 +1320,8 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                             <input
                                                 type="number"
                                                 min="0"
+                                                max="9999999999.99"
+                                                step="0.01"
                                                 value={cashPaid}
                                                 onChange={(event) => setCashPaid(event.target.value)}
                                                 className="w-20 border-0 bg-transparent p-0 text-right text-[10px] font-semibold text-[#3F3B47] focus:ring-0"
@@ -1012,30 +1333,30 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                                             <button
                                                 key={amount}
                                                 type="button"
-                                                onClick={() => setCashPaid(String(amount))}
+                                                onClick={() => setCashPaid(amountInput(amount))}
                                                 className="rounded-md border border-[#E2E5EF] bg-white px-2 py-1 text-[8px] font-medium text-[#55515E] hover:bg-[#F0F3FC]"
                                             >
-                                                {amount === totals.total ? 'Uang Pas' : formatRupiah(amount)}
+                                                {amount === totals.total ? 'Uang Pas' : formatPosAmount(amount)}
                                             </button>
                                         ))}
                                     </div>
-                                    <p className={`mt-2 text-[8.5px] ${cashPaidNumber >= totals.total ? 'text-[#0D7A5F]' : 'text-[#B42318]'}`}>
-                                        {cashPaidNumber >= totals.total
-                                            ? `Kembalian ${formatRupiah(cashChange)}`
-                                            : `Kurang ${formatRupiah(totals.total - cashPaidNumber)}`}
+                                    <p className={`mt-2 text-[8.5px] ${(cashPaidMinor ?? 0) >= totals.total ? 'text-[#0D7A5F]' : 'text-[#B42318]'}`}>
+                                        {(cashPaidMinor ?? 0) >= totals.total
+                                            ? `Kembalian ${formatPosAmount(cashChange)}`
+                                            : `Kurang ${formatPosAmount(totals.total - (cashPaidMinor ?? 0))}`}
                                     </p>
                                 </div>
                             )}
 
                             {paymentMethod === 'qris' && (
                                 <p className="rounded-lg bg-[#F4F7FF] px-2.5 py-2 text-[8px] text-[#5D6B96]">
-                                    QRIS dinamis siap — minta pelanggan scan dan konfirmasi pembayaran di EDC.
+                                    Checkout QRIS belum terhubung ke penyedia pembayaran.
                                 </p>
                             )}
 
                             {paymentMethod === 'card' && (
                                 <p className="rounded-lg bg-[#F4F7FF] px-2.5 py-2 text-[8px] text-[#5D6B96]">
-                                    EDC terhubung. Gesek/tap kartu pelanggan lalu konfirmasi.
+                                    Checkout kartu belum terhubung ke penyedia pembayaran.
                                 </p>
                             )}
                         </div>
@@ -1058,11 +1379,11 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                             <button
                                 type="button"
                                 onClick={openCheckout}
-                                disabled={cart.length === 0 || (paymentMethod === 'cash' && cashPaidNumber < totals.total)}
+                                disabled={!canCheckout || shiftLoading || recovering || checkoutTaxBasisPoints === null || cart.length === 0 || (shift?.status === 'open' && (paymentMethod !== 'cash' || cashPaidMinor === null || cashPaidMinor < totals.total))}
                                 className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#8D4B00] px-3 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#733D00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <Printer aria-hidden="true" className="h-4 w-4" />
-                                Bayar &amp; Cetak (F10)
+                                {canCheckout && !shiftLoading && shift?.status !== 'open' ? 'Buka Shift' : 'Bayar (F10)'}
                             </button>
                         </div>
                     </div>
@@ -1073,11 +1394,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                 <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                         <Printer aria-hidden="true" className="h-3 w-3 text-[#0D7A5F]" />
-                        Epson TM-T82III (LAN 192.168.1.120) · Siap
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                        <ShieldCheck aria-hidden="true" className="h-3 w-3 text-[#0D7A5F]" />
-                        Auto-Cutter: Aktif
+                        Cetak melalui dialog browser
                     </span>
                     <span className="hidden items-center gap-3 md:flex">
                         <span>Shortcuts: [F1] Cari</span>
@@ -1091,48 +1408,11 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                 show={modals.promo}
                 onClose={() => setModal('promo', false)}
                 title="Promo & Diskon"
-                description="Atur diskon member dan kode promo pesanan ini."
+                description="Ketersediaan promo dan diskon untuk checkout."
                 maxWidth="md"
             >
-                <div className="space-y-4 px-5 py-5">
-                    <label className="flex items-center justify-between gap-3 rounded-xl border border-[#ECECF3] p-3">
-                        <span>
-                            <span className="block text-[10.5px] font-semibold text-[#3F3B47]">Diskon Member Gold (10%)</span>
-                            <span className="mt-0.5 block text-[8.5px] text-[#6F6A78]">
-                                Pelanggan {customer} terdaftar sebagai member Gold.
-                            </span>
-                        </span>
-                        <input
-                            type="checkbox"
-                            checked={memberDiscount}
-                            onChange={(event) => setMemberDiscount(event.target.checked)}
-                            className="h-4 w-4 rounded border-[#CFCBD6] text-[#8D4B00] focus:ring-[#8D4B00]"
-                        />
-                    </label>
-
-                    <label className="block">
-                        <span className="text-[10.5px] font-semibold text-[#4A4552]">Kode Promo</span>
-                        <div className="mt-1.5 flex gap-2">
-                            <input
-                                value={promoDraft}
-                                onChange={(event) => {
-                                    setPromoDraft(event.target.value);
-                                    setPromoError('');
-                                }}
-                                placeholder="Contoh: HEMAT5"
-                                className="h-9 min-w-0 flex-1 rounded-lg border border-[#E2E5EF] bg-white px-3 text-[11px] focus:border-[#A88B70] focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
-                            />
-                            <button
-                                type="button"
-                                onClick={applyPromo}
-                                className="h-9 rounded-lg bg-[#8D4B00] px-4 text-[10.5px] font-semibold text-white hover:bg-[#733D00]"
-                            >
-                                Terapkan
-                            </button>
-                        </div>
-                        {promoError && <p className="mt-1.5 text-[9px] font-medium text-[#B42318]">{promoError}</p>}
-                        {promoApplied && <p className="mt-1.5 text-[9px] font-medium text-[#0D7A5F]">Promo HEMAT5 aktif · diskon 5%.</p>}
-                    </label>
+                <div className="px-5 py-5 text-[10.5px] text-[#6F6A78]">
+                    Diskon member dan kode promo belum tersedia untuk checkout ini.
                 </div>
                 <div className="flex justify-end border-t border-[#F0EFF4] px-5 py-3.5">
                     <button
@@ -1208,9 +1488,9 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         ))}
                     </div>
                     <div className="mt-4 rounded-xl bg-[#F4F7FF] p-3.5 text-center">
-                        <p className="text-[9.5px] text-[#6F6A78]">Total tagihan {formatRupiah(totals.total)}</p>
+                        <p className="text-[9.5px] text-[#6F6A78]">Total tagihan {formatPosAmount(totals.total)}</p>
                         <p className="mt-1 text-[22px] font-bold text-[#6F3A0E]">
-                            {formatRupiah(Math.ceil(totals.total / splitCount))}
+                            {formatPosAmount(Math.ceil(totals.total / splitCount))}
                         </p>
                         <p className="mt-1 text-[9px] text-[#6F6A78]">per pelanggan · {splitCount} orang</p>
                     </div>
@@ -1230,53 +1510,89 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                 show={modals.held}
                 onClose={() => setModal('held', false)}
                 title="Pesanan Tertahan"
-                description={`${heldOrders.length} pesanan menunggu dilanjutkan.`}
+                description={heldOrders ? `${heldOrders.total} pesanan menunggu dilanjutkan.` : undefined}
                 maxWidth="lg"
             >
                 <div className="space-y-2 px-5 py-5">
-                    {heldOrders.length === 0 && (
+                    {operation.name && <p role="status" className="text-[10px]">Memuat…</p>}
+                    {operation.error && <p role="alert" className="text-[10px] text-[#B42318]">{operation.error}</p>}
+                    {operation.error && <button type="button" onClick={() => loadHeld(heldOrders?.current_page)} className={controlClass}>Muat ulang</button>}
+                    {!operation.name && !operation.error && heldOrders?.total === 0 && (
                         <div className="rounded-xl border border-dashed border-[#DCD9E4] py-10 text-center">
                             <ListRestart aria-hidden="true" className="mx-auto h-5 w-5 text-[#8B8694]" />
                             <p className="mt-2 text-[10.5px] font-semibold text-[#292632]">Tidak ada pesanan tertahan</p>
-                            <p className="mt-1 text-[9px] text-[#6F6A78]">Gunakan tombol Tahan untuk menyimpan pesanan sementara.</p>
                         </div>
                     )}
-                    {heldOrders.map((order) => (
+                    {heldOrders?.data.map((order) => (
                         <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECECF3] p-3">
                             <div>
-                                <p className="text-[10.5px] font-semibold text-[#292632]">{order.id} · {order.table}</p>
+                                <p className="text-[10.5px] font-semibold text-[#292632]">{order.orderCode}</p>
                                 <p className="mt-0.5 text-[8.5px] text-[#6F6A78]">
-                                    {order.customer} · {order.items} · {order.heldAt}
+                                    {orderTypes.find((type) => type.id === order.orderType)?.label ?? order.orderType} · {order.orderedAt}
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-[#6F3A0E]">{formatRupiah(order.total)}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => restoreHeld(order)}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-[#8D4B00] px-2.5 py-1.5 text-[9px] font-semibold text-white hover:bg-[#733D00]"
-                                >
+                                <span className="text-[10px] font-bold text-[#6F3A0E]">{formatPosAmount(order.totalMinor)}</span>
+                                <button type="button" disabled={Boolean(operation.name)} onClick={() => restoreHeld(order.id)} className={actionClass}>
                                     Pulihkan
-                                    <ArrowRight aria-hidden="true" className="h-3 w-3" />
                                 </button>
                             </div>
                         </div>
                     ))}
                 </div>
-                <div className="flex justify-end border-t border-[#F0EFF4] px-5 py-3.5">
-                    <button
-                        type="button"
-                        onClick={() => setModal('held', false)}
-                        className="rounded-lg px-3 py-2 text-[10.5px] font-semibold text-[#6F6A78] hover:bg-[#F5F4F8]"
-                    >
-                        Tutup
-                    </button>
+                <PosPageControls page={heldOrders} loading={Boolean(operation.name)} onPage={loadHeld} />
+            </OwnerModal>
+
+            <OwnerModal show={modals.history} onClose={() => setModal('history', false)} title="Histori Transaksi" maxWidth="2xl">
+                <div className="space-y-3 px-5 py-5">
+                    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void loadHistory(1); }}>
+                        <label className="grid gap-1 text-[10px] font-semibold">Tanggal
+                            <input type="date" className={controlClass} value={filters.date} onChange={(event) => setFilters({ ...filters, date: event.target.value })} />
+                        </label>
+                        <label className="grid gap-1 text-[10px] font-semibold">Metode
+                            <select className={controlClass} value={filters.method} onChange={(event) => setFilters({ ...filters, method: event.target.value })}>
+                                <option value="">Semua metode</option>
+                                {Object.entries(paymentLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                            </select>
+                        </label>
+                        <label className="grid gap-1 text-[10px] font-semibold">Status pembayaran
+                            <select className={controlClass} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}>
+                                <option value="">Semua status</option>
+                                {Object.entries(paymentStatusLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                            </select>
+                        </label>
+                        <button type="submit" disabled={Boolean(operation.name)} className={actionClass}>Terapkan</button>
+                    </form>
+                    {operation.name && <p role="status" className="text-[10px]">Memuat…</p>}
+                    {operation.error && <p role="alert" className="text-[10px] text-[#B42318]">{operation.error}</p>}
+                    {!operation.name && !operation.error && history?.total === 0 && <p className="py-6 text-center text-[10.5px] text-[#6F6A78]">Tidak ada transaksi yang cocok.</p>}
+                    {history?.data.length > 0 && (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-[10px]">
+                                <thead className="bg-[#F4F7FF]"><tr>
+                                    {['Transaksi', 'Waktu', 'Kasir', 'Metode', 'Nominal', 'Status', ...(canPrintReceipt ? ['Struk'] : [])].map((label) => <th scope="col" key={label} className="p-2">{label}</th>)}
+                                </tr></thead>
+                                <tbody>
+                                    {history.data.map((order) => <tr key={order.id} className="border-b border-[#ECECF3]">
+                                        <td className="max-w-36 break-all p-2 font-semibold">{order.orderCode}</td>
+                                        <td className="p-2">{order.orderedAt}</td>
+                                        <td className="p-2">{order.cashier ?? '—'}</td>
+                                        <td className="p-2">{paymentLabel[order.paymentMethod] ?? order.paymentMethod ?? '—'}</td>
+                                        <td className="whitespace-nowrap p-2">{formatPosAmount(order.totalMinor)}</td>
+                                        <td className="p-2">{paymentStatusLabel[order.paymentStatus] ?? order.paymentStatus ?? order.orderStatus}</td>
+                                        {canPrintReceipt && <td className="p-2">{order.orderStatus === 'completed' && order.paymentStatus === 'paid' && <button type="button" disabled={Boolean(operation.name)} onClick={() => showReceipt(order.id)} className={controlClass}>Buka</button>}</td>}
+                                    </tr>)}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </div>
+                <PosPageControls page={history} loading={Boolean(operation.name)} onPage={(page) => loadHistory(page, history.filters)} />
             </OwnerModal>
 
             <OwnerModal
                 show={modals.checkout}
-                onClose={() => setModal('checkout', false)}
+                onClose={() => { if (!checkoutInFlight.current) setModal('checkout', false); }}
                 title="Konfirmasi Pembayaran"
                 description="Periksa ringkasan pembayaran sebelum menyelesaikan transaksi."
                 maxWidth="md"
@@ -1286,43 +1602,37 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         <div>
                             <p className="text-[9px] text-[#6F6A78]">Metode pembayaran</p>
                             <p className="mt-0.5 text-[12px] font-semibold text-[#3F3B47]">
-                                {paymentMethods.find((method) => method.id === paymentMethod)?.label ?? paymentMethod}
+                                Tunai
                             </p>
                         </div>
-                        {paymentMethod === 'cash' ? (
-                            <Banknote aria-hidden="true" className="h-5 w-5 text-[#8D4B00]" />
-                        ) : paymentMethod === 'qris' ? (
-                            <QrCode aria-hidden="true" className="h-5 w-5 text-[#8D4B00]" />
-                        ) : (
-                            <CreditCard aria-hidden="true" className="h-5 w-5 text-[#8D4B00]" />
-                        )}
+                        <Banknote aria-hidden="true" className="h-5 w-5 text-[#8D4B00]" />
                     </div>
                     <div className="space-y-1.5 text-[10px]">
                         <div className="flex justify-between">
                             <span className="text-[#6F6A78]">Subtotal &amp; pajak</span>
-                            <span className="font-semibold text-[#3F3B47]">{formatRupiah(totals.total)}</span>
+                            <span className="font-semibold text-[#3F3B47]">{formatPosAmount(confirmedTotal)}</span>
                         </div>
-                        {paymentMethod === 'cash' && (
-                            <>
+                        <>
                                 <div className="flex justify-between">
                                     <span className="text-[#6F6A78]">Uang diterima</span>
-                                    <span className="font-semibold text-[#3F3B47]">{formatRupiah(cashPaidNumber)}</span>
+                                    <span className="font-semibold text-[#3F3B47]">{formatPosAmount(confirmedCash)}</span>
                                 </div>
                                 <div className="flex justify-between text-[#0D7A5F]">
                                     <span>Kembalian</span>
-                                    <span className="font-semibold">{formatRupiah(cashChange)}</span>
+                                    <span className="font-semibold">{formatPosAmount(Math.max(0, confirmedCash - confirmedTotal))}</span>
                                 </div>
-                            </>
-                        )}
+                        </>
                     </div>
                     <p className="text-[8.5px] leading-4 text-[#6F6A78]">
-                        Dengan melanjutkan, pembayaran akan dicatat pada sesi kasir {activeCashier.name} dan struk dapat dicetak.
+                        Konfirmasikan setelah uang tunai diterima oleh {activeCashier.name}.
                     </p>
+                    {checkoutError && <p role="alert" className="text-[10px] text-[#B42318]">{checkoutError}</p>}
                 </div>
                 <div className="flex justify-end gap-2 border-t border-[#F0EFF4] px-5 py-3.5">
                     <button
                         type="button"
                         onClick={() => setModal('checkout', false)}
+                        disabled={checkoutProcessing}
                         className="rounded-lg px-3 py-2 text-[10.5px] font-semibold text-[#6F6A78] hover:bg-[#F5F4F8]"
                     >
                         Batal
@@ -1330,10 +1640,11 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                     <button
                         type="button"
                         onClick={confirmCheckout}
+                        disabled={checkoutProcessing || recovering}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#8D4B00] px-4 py-2 text-[10.5px] font-semibold text-white hover:bg-[#733D00]"
                     >
                         <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                        Konfirmasi &amp; Cetak Struk
+                        {checkoutProcessing ? 'Mencatat…' : pending ? 'Coba Lagi' : 'Konfirmasi Tunai'}
                     </button>
                 </div>
             </OwnerModal>
@@ -1345,36 +1656,17 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                 description="Transaksi berhasil diproses."
                 maxWidth="md"
             >
-                {lastReceipt && (
-                    <div className="px-5 py-5">
-                        <div className="mx-auto max-w-75 rounded-xl border border-[#E2E5EF] bg-white p-4 font-mono text-[9px] leading-4 text-[#3F3B47] shadow-sm">
-                            <div className="text-center">
-                                <p className="text-[12px] font-bold tracking-[0.14em]">{lastReceipt.store.name.toUpperCase()}</p>
-                                <p className="mt-1 text-[8px] text-[#6F6A78]">{lastReceipt.store.branch}</p>
-                                <p className="mt-0.5 text-[8px] text-[#6F6A78]">{lastReceipt.orderId} · {lastReceipt.table}</p>
-                            </div>
-                            <div className="my-3 border-t border-dashed border-[#D8D4DE]" />
-                            {lastReceipt.items.map((item) => (
-                                <div key={item.id} className="flex justify-between gap-3">
-                                    <span>{item.quantity}× {item.name}</span>
-                                    <span>{formatRupiah(item.unitPrice * item.quantity).replace('Rp ', '')}</span>
-                                </div>
-                            ))}
-                            <div className="my-3 border-t border-dashed border-[#D8D4DE]" />
-                            <div className="flex justify-between"><span>Subtotal</span><span>{formatRupiah(lastReceipt.totals.subtotal)}</span></div>
-                            {lastReceipt.totals.memberDiscountAmount > 0 && (
-                                <div className="flex justify-between"><span>Diskon member</span><span>-{formatRupiah(lastReceipt.totals.memberDiscountAmount)}</span></div>
-                            )}
-                            <div className="flex justify-between"><span>PB1 10%</span><span>{formatRupiah(lastReceipt.totals.tax)}</span></div>
-                            <div className="mt-2 flex justify-between text-[11px] font-bold">
-                                <span>TOTAL</span><span>{formatRupiah(lastReceipt.totals.total)}</span>
-                            </div>
-                            <p className="mt-1 text-[8px] text-[#0D7A5F]">
-                                {lastReceipt.paymentMethod === 'cash' ? 'TUNAI · LUNAS' : lastReceipt.paymentMethod === 'qris' ? 'QRIS · LUNAS' : 'KARTU EDC · LUNAS'}
-                            </p>
-                        </div>
-                    </div>
+                {lastReceipt && <div className="px-5 py-5"><ReceiptDocument receipt={lastReceipt} /></div>}
+                {modals.receipt && lastReceipt && canPrintReceipt && createPortal(
+                    <section id="pos-print-sheet" className="hidden" aria-hidden="true"><ReceiptDocument receipt={lastReceipt} /></section>,
+                    document.body,
                 )}
+                <style>{`
+                    @media print {
+                        body:has(#pos-print-sheet) > :not(#pos-print-sheet) { display: none !important; }
+                        #pos-print-sheet { display: block !important; }
+                    }
+                `}</style>
                 <div className="flex flex-wrap justify-end gap-2 border-t border-[#F0EFF4] px-5 py-3.5">
                     <button
                         type="button"
@@ -1385,8 +1677,9 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                     </button>
                     <button
                         type="button"
-                        onClick={() => notify('Struk dikirim ke Epson TM-T82III.')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] font-semibold text-[#55515E] hover:bg-[#F8F9FE]"
+                        disabled={!canPrintReceipt || !lastReceipt}
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] font-semibold text-[#55515E] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         <Printer aria-hidden="true" className="h-3.5 w-3.5" />
                         Cetak Struk
@@ -1395,7 +1688,7 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
                         type="button"
                         onClick={() => {
                             setModal('receipt', false);
-                            setModal('close', true);
+                            showShift();
                         }}
                         className="rounded-lg bg-[#8D4B00] px-4 py-2 text-[10.5px] font-semibold text-white hover:bg-[#733D00]"
                     >
@@ -1407,49 +1700,49 @@ export default function PosTerminal({ store, cashier, preview = false, posData =
             <OwnerModal
                 show={modals.close}
                 onClose={() => setModal('close', false)}
-                title="Tutup Kasir & Shift"
-                description="Pastikan laci kas dan laporan shift sudah sesuai sebelum keluar."
+                title={canCheckout ? 'Ringkasan Shift' : 'Keluar dari Terminal'}
                 maxWidth="md"
             >
-                <div className="space-y-3 px-5 py-5">
-                    <div className="grid grid-cols-2 gap-2">
-                        <div className="rounded-xl bg-[#F4F7FF] p-3">
-                            <p className="text-[8px] text-[#6F6A78]">Transaksi selesai</p>
-                            <p className="mt-1 text-[19px] font-bold text-[#3F3B47]">{completedOrders.length}</p>
-                        </div>
-                        <div className="rounded-xl bg-[#F4F7FF] p-3">
-                            <p className="text-[8px] text-[#6F6A78]">Total penjualan</p>
-                            <p className="mt-1 text-[13px] font-bold text-[#6F3A0E]">
-                                {formatRupiah(completedOrders.reduce((sum, order) => sum + order.totals.total, 0))}
-                            </p>
-                        </div>
+                <form onSubmit={submitShift} className="space-y-3 px-5 py-5">
+                    {shiftLoading && <p role="status" className="text-[10px]">Memuat shift…</p>}
+                    {operation.error && <p role="alert" className="text-[10px] text-[#B42318]">{operation.error}</p>}
+                    {(shift ?? lastClosedShift) && (() => {
+                        const summary = shift ?? lastClosedShift;
+                        const amounts = [
+                            ['Total penjualan', summary.salesMinor],
+                            ['Saldo awal', summary.openingMinor],
+                            ['Pembayaran tunai', summary.cashSalesMinor],
+                            ['Kas seharusnya', summary.expectedCashMinor],
+                            ...(summary.status === 'closed' ? [
+                                ['Uang tunai fisik', summary.countedCashMinor],
+                                ['Selisih kas', summary.varianceMinor],
+                            ] : []),
+                        ];
+                        return <div className="space-y-1 rounded-xl border border-[#ECECF3] p-3 text-[10px] text-[#55515E]">
+                            <p className="font-semibold">{summary.status === 'closed' ? 'Shift terakhir ditutup' : 'Shift aktif'} · {summary.closedAt ?? summary.openedAt}</p>
+                            <p className="flex justify-between gap-2"><span>Transaksi selesai</span><strong>{summary.transactionCount}</strong></p>
+                            {amounts.map(([label, minor]) => <p key={label} className="flex justify-between gap-2"><span>{label}</span><strong>{minor === null ? '—' : formatPosAmount(minor)}</strong></p>)}
+                        </div>;
+                    })()}
+                    {canCheckout && !shiftLoading && (
+                        <label className="grid gap-1 text-[10.5px] font-semibold">
+                            {shift ? 'Uang tunai fisik (Rp)' : 'Saldo awal shift (Rp)'}
+                            <input type="text" inputMode="decimal" value={cashCount} onChange={(event) => setCashCount(event.target.value)} className={controlClass} />
+                        </label>
+                    )}
+                    {canCheckout && shift && pending && <p role="status" className="text-[10px] text-[#6F3A0E]">Periksa status checkout sebelum mengubah shift.</p>}
+                    <div className="flex flex-wrap justify-between gap-2 border-t border-[#F0EFF4] pt-3">
+                        <button type="button" onClick={closeCashier} disabled={Boolean(operation.name)} className={controlClass}>
+                            {preview ? 'Kembali ke Owner' : 'Keluar Aplikasi'}
+                        </button>
+                        {canCheckout && <>
+                            <button type="button" onClick={loadShift} disabled={shiftLoading || Boolean(operation.name)} className={controlClass}>Segarkan</button>
+                            <button type="submit" disabled={shiftLoading || Boolean(shift && pending) || Boolean(operation.name) || cashMinorUnits(cashCount) === null} className={actionClass}>
+                                {operation.name === 'shift' ? 'Menyimpan…' : shift ? 'Tutup Shift' : 'Buka Shift'}
+                            </button>
+                        </>}
                     </div>
-                    <div className="rounded-xl border border-[#ECECF3] p-3 text-[9px] text-[#55515E]">
-                        <p className="flex justify-between gap-3"><span>Kas awal (opening float)</span><span className="font-semibold">Rp 500.000</span></p>
-                        <p className="mt-1.5 flex justify-between gap-3"><span>Kasir</span><span className="font-semibold">{activeCashier.name}</span></p>
-                        <p className="mt-1.5 flex justify-between gap-3"><span>Shift</span><span className="font-semibold">{preview ? 'Owner Preview' : activeCashier.shift}</span></p>
-                    </div>
-                    <p className="text-[8.5px] leading-4 text-[#6F6A78]">
-                        Setelah shift ditutup, terminal akan keluar dari sesi kasir. Simpan uang fisik dan struk sesuai SOP gerai.
-                    </p>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2 border-t border-[#F0EFF4] px-5 py-3.5">
-                    <button
-                        type="button"
-                        onClick={() => setModal('close', false)}
-                        className="rounded-lg px-3 py-2 text-[10.5px] font-semibold text-[#6F6A78] hover:bg-[#F5F4F8]"
-                    >
-                        Kembali ke POS
-                    </button>
-                    <button
-                        type="button"
-                        onClick={closeCashier}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#B42318] px-4 py-2 text-[10.5px] font-semibold text-white hover:bg-[#8A1C14]"
-                    >
-                        <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
-                        {preview ? 'Kembali ke Owner' : 'Tutup Shift & Keluar'}
-                    </button>
-                </div>
+                </form>
             </OwnerModal>
 
             {toast && (

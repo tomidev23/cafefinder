@@ -15,6 +15,7 @@ import StatCards from './Owner/StatCards';
 import TopItemsCard from './Owner/TopItemsCard';
 import ReviewsView from './Owner/ReviewsView';
 import CafeProfileView from './Owner/CafeProfileView';
+import ReservationManagementView from './Owner/ReservationManagementView';
 
 const ownerViewTitles = {
     profile: 'Profil & Setup Kafe',
@@ -25,6 +26,7 @@ const ownerViewTitles = {
     tables: 'Meja Kafe',
     schedule: 'Jadwal & Shift',
     cashierStaff: 'Kelola Staf Kasir & POS',
+    reservations: 'Reservasi Gerai',
 };
 
 const ownerViewIds = Object.keys(ownerViewTitles);
@@ -57,6 +59,7 @@ export default function OwnerDashboard({
     flashStatus = null,
     cafeProfile = null,
     tablesList = [],
+    operatingHours = [],
     menuItems: databaseMenuItems = [],
 }) {
     const {
@@ -248,6 +251,7 @@ export default function OwnerDashboard({
                             cafeProfile={cafeProfile}
                             menuItems={resolvedMenuItems}
                             tablesList={tablesList}
+                            operatingHours={operatingHours}
                             storeCode={storeCode}
                             notify={showToast}
                         />
@@ -309,6 +313,10 @@ export default function OwnerDashboard({
                             notify={showToast}
                             onNavigate={navigateView}
                         />
+                    )}
+
+                    {activeView === 'reservations' && (
+                        <ReservationManagementView notify={showToast} />
                     )}
 
                     {activeView === 'devices' && (

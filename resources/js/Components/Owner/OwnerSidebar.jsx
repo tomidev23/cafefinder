@@ -20,6 +20,7 @@ const navGroups = [
             { view: 'profile', label: 'Profil & Setup Kafe', icon: Store },
             { view: 'bi', label: 'Analisis BI', icon: BarChart3 },
             { action: 'orders', label: 'Manajemen Pesanan', icon: ClipboardList },
+            { view: 'reservations', label: 'Reservasi', icon: CalendarClock },
             { view: 'menu', label: 'Menu Kafe', icon: UtensilsCrossed },
             { view: 'reviews', label: 'Ulasan & Reputasi', icon: Star },
         ],

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class GeocodeController extends Controller
 {
@@ -149,7 +151,10 @@ class GeocodeController extends Controller
      */
     public function search(Request $request): JsonResponse
     {
-        $rawQuery = trim((string) $request->query('q', ''));
+        $validated = $request->validate([
+            'q' => ['bail', 'nullable', 'string', 'max:120', 'not_regex:/[\x00-\x1f\x7f]/'],
+        ]);
+        $rawQuery = Str::squish($validated['q'] ?? '');
 
         if (mb_strlen($rawQuery) < 2) {
             return response()->json([
@@ -173,49 +178,24 @@ class GeocodeController extends Controller
         }
 
         // 2. Query Nominatim OpenStreetMap API with cache
-        $cacheKey = 'geocode_osm_'.md5($queryLower);
-        $osmResults = Cache::remember($cacheKey, now()->addHours(12), function () use ($rawQuery) {
-            try {
-                $response = Http::withHeaders([
-                    'User-Agent' => 'CafeFinder/1.0 (contact@cafefinder.id)',
-                    'Accept-Language' => 'id,en',
-                ])
-                    ->timeout(3)
-                    ->get('https://nominatim.openstreetmap.org/search', [
-                        'q' => $rawQuery.', Batam',
-                        'format' => 'json',
-                        'addressdetails' => 1,
-                        'limit' => 5,
-                        'countrycodes' => 'id',
-                        'viewbox' => '103.85,1.25,104.25,1.00',
-                        'bounded' => 0,
-                    ]);
+        $providerUrl = config('services.nominatim.url');
+        $cacheKey = 'geocode_osm_v2_'.hash('sha256', $providerUrl.'|'.$queryLower);
+        $osmResults = Cache::get($cacheKey);
 
-                if (! $response->successful()) {
-                    return [];
-                }
-
-                $data = $response->json();
-                if (! is_array($data)) {
-                    return [];
-                }
-
-                return array_map(function ($item) {
-                    return [
-                        'name' => $item['name'] ?: explode(',', $item['display_name'] ?? '')[0],
-                        'display_name' => $item['display_name'] ?? '',
-                        'lat' => (float) ($item['lat'] ?? 0),
-                        'lng' => (float) ($item['lon'] ?? 0),
-                        'type' => $item['type'] ?? 'address',
-                    ];
-                }, $data);
-            } catch (\Throwable $e) {
-                return [];
+        if ($osmResults === null) {
+            if (! Cache::add('nominatim_request_cooldown', true, 2)) {
+                return response()->json(['message' => 'Terlalu banyak permintaan pencarian. Silakan coba lagi.'], 429, ['Retry-After' => '2']);
             }
-        });
+
+            $osmResults = $this->fetchResults($providerUrl, $rawQuery);
+
+            if ($osmResults !== null) {
+                Cache::put($cacheKey, $osmResults, now()->addHours(12));
+            }
+        }
 
         // Combine local results first, then OSM results
-        foreach ($osmResults as $item) {
+        foreach ($osmResults ?? [] as $item) {
             // Avoid duplicate coordinates
             $isDuplicate = false;
             foreach ($results as $existing) {
@@ -225,7 +205,7 @@ class GeocodeController extends Controller
                 }
             }
 
-            if (! $isDuplicate && $item['lat'] != 0) {
+            if (! $isDuplicate) {
                 $results[] = $item;
             }
         }
@@ -235,5 +215,54 @@ class GeocodeController extends Controller
             'query' => $rawQuery,
             'data' => array_slice($results, 0, 10),
         ]);
+    }
+
+    /** @return list<array{name: string, display_name: string, lat: float, lng: float, type: string}>|null */
+    private function fetchResults(string $providerUrl, string $query): ?array
+    {
+        try {
+            $response = Http::acceptJson()->withHeaders([
+                'User-Agent' => 'CafeFinder/1.0 (contact@cafefinder.id)',
+                'Accept-Language' => 'id,en',
+            ])->withoutRedirecting()->connectTimeout(2)->timeout(3)->get($providerUrl, [
+                'q' => $query.', Batam',
+                'format' => 'json',
+                'addressdetails' => 1,
+                'limit' => 5,
+                'countrycodes' => 'id',
+                'viewbox' => '103.85,1.25,104.25,1.00',
+                'bounded' => 0,
+            ]);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        $data = $response->successful() ? $response->json() : null;
+
+        if (! is_array($data) || ! array_is_list($data)) {
+            return null;
+        }
+
+        $results = [];
+
+        foreach (array_slice($data, 0, 5) as $item) {
+            if (! is_array($item) || ! is_numeric($item['lat'] ?? null) || ! is_numeric($item['lon'] ?? null)
+                || abs((float) $item['lat']) > 90 || abs((float) $item['lon']) > 180
+                || ! is_string($item['display_name'] ?? null)) {
+                continue;
+            }
+
+            $results[] = [
+                'name' => is_string($item['name'] ?? null) && $item['name'] !== ''
+                    ? $item['name']
+                    : explode(',', $item['display_name'])[0],
+                'display_name' => $item['display_name'],
+                'lat' => (float) $item['lat'],
+                'lng' => (float) $item['lon'],
+                'type' => is_string($item['type'] ?? null) ? $item['type'] : 'address',
+            ];
+        }
+
+        return $data !== [] && $results === [] ? null : $results;
     }
 }

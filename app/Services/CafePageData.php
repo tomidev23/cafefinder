@@ -2,11 +2,17 @@
 
 namespace App\Services;
 
+use App\Enums\PosPermission;
+use App\Enums\UserRole;
 use App\Models\Cafe;
 use App\Models\User;
+use App\Services\Pos\PosMoney;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class CafePageData
 {
@@ -16,6 +22,10 @@ class CafePageData
     public function home(): array
     {
         $cafes = Cafe::query()
+            ->with('owner:id,deactivated_at')
+            ->whereNull('archived_at')
+            ->whereNull('suspended_at')
+            ->where('verification_status', 'approved')
             ->orderByDesc('rating')
             ->get()
             ->map(fn (Cafe $cafe): array => $this->cafeCard($cafe))
@@ -51,8 +61,9 @@ class CafePageData
     public function visitor(?User $user): array
     {
         $menuByCafe = DB::table('menu_items')
-            ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
+            ->leftJoin('menu_categories', $this->joinMenuCategory(...))
             ->where('menu_items.in_stock', true)
+            ->whereNull('menu_items.archived_at')
             ->orderByDesc('menu_items.barista_recommendation')
             ->orderBy('menu_items.name')
             ->select(
@@ -83,6 +94,10 @@ class CafePageData
             ->groupBy('cafe_id');
 
         $cafes = Cafe::query()
+            ->with('owner:id,deactivated_at')
+            ->whereNull('archived_at')
+            ->whereNull('suspended_at')
+            ->where('verification_status', 'approved')
             ->orderByDesc('rating')
             ->get()
             ->map(function (Cafe $cafe) use ($menuByCafe, $tablesByCafe): array {
@@ -108,6 +123,7 @@ class CafePageData
                     ->values()
                     ->map(fn (object $table): array => [
                         'id' => (string) $table->table_number,
+                        'tableId' => (int) $table->id,
                         'name' => 'Meja #'.$table->table_number,
                         'seats' => $table->capacity.' Kursi',
                         'tag' => $table->zone_name ?? 'Indoor',
@@ -117,7 +133,13 @@ class CafePageData
 
                 return [
                     ...$card,
-                    'canOrderNow' => (bool) ($cafe->is_open ?? true),
+                    'canOrderNow' => $cafe->verification_status === 'approved'
+                        && $cafe->archived_at === null && $cafe->suspended_at === null
+                        && (bool) ($cafe->is_open ?? true)
+                        && $cafe->owner_id !== null && $cafe->owner?->deactivated_at === null,
+                    'canReserve' => $cafe->verification_status === 'approved'
+                        && $cafe->archived_at === null && $cafe->suspended_at === null
+                        && $cafe->owner_id !== null && $cafe->owner?->deactivated_at === null,
                     'menuItems' => $menuItems,
                     'tables' => $tables,
                 ];
@@ -126,7 +148,24 @@ class CafePageData
             ->all();
 
         $orders = $user
-            ? DB::table('orders')->where('user_id', $user->id)->latest('ordered_at')->get()
+            ? DB::table('orders')->join('cafes', 'cafes.id', '=', 'orders.cafe_id')
+                ->where('orders.user_id', $user->id)->latest('orders.ordered_at')
+                ->select([
+                    'orders.id', 'orders.cafe_id', 'cafes.name as cafe_name', 'cafes.area as cafe_area',
+                    'orders.table_id', 'orders.order_code', 'orders.order_type', 'orders.status', 'orders.subtotal',
+                    'orders.discount_amount', 'orders.tax_amount', 'orders.total_amount', 'orders.ordered_at',
+                ])->addSelect(['payment_status' => DB::table('payments')->select('status')
+                ->whereColumn('payments.order_id', 'orders.id')->orderByDesc('payments.id')->limit(1)])->get()
+            : collect();
+        $favoriteCafeIds = $user
+            ? DB::table('favorites')->where('user_id', $user->id)->pluck('cafe_id')->map(fn ($id): int => (int) $id)->all()
+            : [];
+        $reservations = $user
+            ? DB::table('reservations')->join('cafes', 'cafes.id', '=', 'reservations.cafe_id')
+                ->where('reservations.user_id', $user->id)->latest('reservations.reservation_date')
+                ->get(['reservations.id', 'reservations.cafe_id', 'cafes.name as cafe_name',
+                    'reservations.booking_code', 'reservations.table_id', 'reservations.reservation_date',
+                    'reservations.time_slot', 'reservations.guests', 'reservations.status'])
             : collect();
 
         $stamps = $user
@@ -165,6 +204,7 @@ class CafePageData
             ? DB::table('review_replies')
                 ->leftJoin('users', 'users.id', '=', 'review_replies.user_id')
                 ->where('review_replies.review_id', $latestReview->id)
+                ->whereNull('review_replies.moderation_pending_at')
                 ->orderBy('review_replies.replied_at')
                 ->select(
                     'review_replies.id',
@@ -211,6 +251,8 @@ class CafePageData
                 'ordersCount' => $orders->count(),
             ],
             'orders' => $orders->map(fn (object $order): array => (array) $order)->values()->all(),
+            'visitorReservations' => $reservations->map(fn (object $reservation): array => (array) $reservation)->values()->all(),
+            'visitorFavoriteCafeIds' => $favoriteCafeIds,
             'defaultLiveOrder' => $orders->first()
                 ? (array) $orders->first()
                 : null,
@@ -242,11 +284,11 @@ class CafePageData
      */
     public function owner(?User $user): array
     {
-        $cafe = $this->cafeForUser($user);
+        $cafe = $user?->role === UserRole::OWNER_CAFFE->value ? $this->cafeForUser($user) : null;
         $cafeId = $cafe?->id;
         $menuItems = $cafeId
             ? DB::table('menu_items')
-                ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
+                ->leftJoin('menu_categories', $this->joinMenuCategory(...))
                 ->where('menu_items.cafe_id', $cafeId)
                 ->orderBy('menu_items.name')
                 ->select('menu_items.*', 'menu_categories.name as category_name')
@@ -266,6 +308,7 @@ class CafePageData
             ? DB::table('reviews')
                 ->leftJoin('users', 'users.id', '=', 'reviews.user_id')
                 ->where('reviews.cafe_id', $cafeId)
+                ->whereNull('reviews.moderation_pending_at')
                 ->latest('reviews.created_at')
                 ->select('reviews.*', 'users.name as reviewer_name')
                 ->get()
@@ -275,7 +318,9 @@ class CafePageData
                 ->join('reviews', 'reviews.id', '=', 'review_replies.review_id')
                 ->join('users', 'users.id', '=', 'review_replies.user_id')
                 ->where('reviews.cafe_id', $cafeId)
+                ->whereNull('reviews.moderation_pending_at')
                 ->where('review_replies.user_id', $cafe->owner_id)
+                ->whereNull('review_replies.moderation_pending_at')
                 ->orderBy('review_replies.replied_at')
                 ->select(
                     'review_replies.id',
@@ -316,8 +361,10 @@ class CafePageData
         $topMenuItems = $cafeId
             ? DB::table('order_items')
                 ->join('orders', 'orders.id', '=', 'order_items.order_id')
-                ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
-                ->leftJoin('menu_categories', 'menu_categories.id', '=', 'menu_items.category_id')
+                ->join('menu_items', fn (JoinClause $join) => $join
+                    ->on('menu_items.id', '=', 'order_items.menu_item_id')
+                    ->on('menu_items.cafe_id', '=', 'orders.cafe_id'))
+                ->leftJoin('menu_categories', $this->joinMenuCategory(...))
                 ->where('orders.cafe_id', $cafeId)
                 ->where('orders.status', 'completed')
                 ->select(
@@ -396,7 +443,10 @@ class CafePageData
         $scheduleShifts = $cafeId
             ? DB::table('work_shifts')
                 ->leftJoin('shift_assignments', 'shift_assignments.shift_id', '=', 'work_shifts.id')
-                ->leftJoin('users', 'users.id', '=', 'shift_assignments.user_id')
+                ->leftJoin('users', fn (JoinClause $join) => $join
+                    ->on('users.id', '=', 'shift_assignments.user_id')
+                    ->on('users.cafe_id', '=', 'work_shifts.cafe_id')
+                    ->where('users.role', 'cashier'))
                 ->where('work_shifts.cafe_id', $cafeId)
                 ->whereBetween('work_shifts.starts_at', [now()->startOfWeek(), now()->endOfWeek()])
                 ->orderBy('work_shifts.starts_at')
@@ -547,7 +597,15 @@ class CafePageData
         ] : null;
 
         return [
-            'cafeProfile' => $cafe ? $this->cafeCard($cafe) : null,
+            'cafeProfile' => $cafe ? [...$this->cafeCard($cafe), 'store_code' => $cafe->store_code] : null,
+            'operatingHours' => $cafeId
+                ? DB::table('cafe_operating_hours')->where('cafe_id', $cafeId)
+                    ->orderBy('weekday')->get(['weekday', 'opens_at', 'closes_at'])->map(fn (object $hours): array => [
+                        'weekday' => (int) $hours->weekday,
+                        'opensAt' => substr($hours->opens_at, 0, 5),
+                        'closesAt' => substr($hours->closes_at, 0, 5),
+                    ])->all()
+                : [],
             'tablesList' => $tables->map(fn (object $table): array => (array) $table)->values()->all(),
             'branches' => $branch ? [$branch['id'] => $branch] : [],
             'defaultCustomRange' => ['start' => now()->startOfMonth()->toDateString(), 'end' => now()->toDateString()],
@@ -556,7 +614,10 @@ class CafePageData
                 range(7, 18),
             ),
             'liveOrderColumns' => [],
-            'liveOrders' => $orders->map(fn (object $order): array => (array) $order)->values()->all(),
+            'liveOrders' => $orders->map(fn (object $order): array => Arr::only(
+                (array) $order,
+                ['id', 'order_code', 'status', 'ordered_at', 'total_amount'],
+            ))->values()->all(),
             'menuItems' => $menuItems->values()->map(function (object $item): array {
                 return [
                     ...((array) $item),
@@ -580,37 +641,43 @@ class CafePageData
             'cashierLogEntries' => [],
             'cashierPrivileges' => [
                 [
-                    'id' => 'transactions',
+                    'id' => PosPermission::TRANSACTIONS->value,
                     'title' => 'Transaksi & Pembayaran POS',
                     'description' => 'Membuat pesanan baru dan memproses pembayaran QRIS, tunai, atau kartu.',
                     'supervisorOnly' => false,
                 ],
                 [
-                    'id' => 'receipt',
+                    'id' => PosPermission::RECEIPT->value,
                     'title' => 'Cetak & Kirim Struk',
                     'description' => 'Mencetak ulang struk thermal atau mengirim bukti bayar digital.',
                     'supervisorOnly' => false,
                 ],
                 [
-                    'id' => 'discounts',
+                    'id' => PosPermission::DISCOUNTS->value,
                     'title' => 'Terapkan Diskon & Promo',
                     'description' => 'Memberikan potongan harga atau menukarkan voucher promo pelanggan.',
                     'supervisorOnly' => false,
                 ],
                 [
-                    'id' => 'cash_drawer',
+                    'id' => PosPermission::CASH_DRAWER->value,
                     'title' => 'Buka Laci Kas',
                     'description' => 'Mengakses laci uang tunai saat tutup shift atau serah terima kas.',
                     'supervisorOnly' => false,
                 ],
                 [
-                    'id' => 'reports',
+                    'id' => PosPermission::REPORTS->value,
                     'title' => 'Lihat Ringkasan Shift',
                     'description' => 'Membaca laporan omzet harian dan ringkasan pembayaran shift.',
                     'supervisorOnly' => false,
                 ],
                 [
-                    'id' => 'void',
+                    'id' => PosPermission::RESERVATIONS->value,
+                    'title' => 'Kelola Reservasi',
+                    'description' => 'Mengonfirmasi atau menolak reservasi di gerai ini.',
+                    'supervisorOnly' => false,
+                ],
+                [
+                    'id' => PosPermission::VOID->value,
                     'title' => 'Void & Pembatalan Order',
                     'description' => 'Membatalkan transaksi yang sudah masuk setelah konfirmasi pelanggan.',
                     'supervisorOnly' => true,
@@ -618,7 +685,11 @@ class CafePageData
             ],
             'cashierShiftOptions' => $cashierShiftOptions,
             'cashierStatusMap' => $cashierStatusMap,
-            'defaultCashierPrivileges' => ['transactions', 'receipt', 'discounts'],
+            'defaultCashierPrivileges' => [
+                PosPermission::TRANSACTIONS->value,
+                PosPermission::RECEIPT->value,
+                PosPermission::DISCOUNTS->value,
+            ],
             'baristaOfMonth' => null,
             'performanceStaff' => [],
             'rosterStaff' => $cashierUsers
@@ -760,7 +831,7 @@ class CafePageData
     {
         $cafe = $this->cafeForUser($user);
         $items = $cafe
-            ? DB::table('menu_items')->where('cafe_id', $cafe->id)->where('in_stock', true)->orderBy('name')->get()
+            ? DB::table('menu_items')->where('cafe_id', $cafe->id)->where('in_stock', true)->whereNull('archived_at')->orderBy('name')->get()
             : collect();
         $categories = $cafe
             ? DB::table('menu_categories')->where('cafe_id', $cafe->id)->orderBy('name')->get(['id', 'name'])
@@ -769,15 +840,17 @@ class CafePageData
             ? DB::table('cafe_tables')
                 ->join('table_zones', 'table_zones.id', '=', 'cafe_tables.zone_id')
                 ->where('table_zones.cafe_id', $cafe->id)
-                ->select('cafe_tables.*', 'table_zones.name as zone_name')
-                ->get()
+                ->get(['cafe_tables.id', 'cafe_tables.table_number', 'table_zones.name as zone_name'])
             : collect();
 
         return [
+            'canCheckout' => $cafe && Gate::forUser($user)->allows('usePosPermission', [$cafe, PosPermission::TRANSACTIONS->value]),
+            'canPrintReceipt' => $cafe && Gate::forUser($user)->allows('usePosPermission', [$cafe, PosPermission::RECEIPT->value]),
+            'checkoutTaxBasisPoints' => PosMoney::taxBasisPoints(),
             'posProducts' => $items->map(fn (object $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
-                'price' => (float) $item->price,
+                'priceMinor' => PosMoney::minorUnits((string) $item->price),
                 'category' => $item->category_id,
                 'image' => $item->image,
                 'badge' => $item->barista_recommendation ? 'Best Seller' : null,
@@ -794,9 +867,6 @@ class CafePageData
             ],
             'posTables' => $tables->map(fn (object $table): array => (array) $table)->values()->all(),
             'initialPosCart' => [],
-            'initialHeldOrders' => $cafe
-                ? DB::table('orders')->where('cafe_id', $cafe->id)->where('status', 'held')->get()->map(fn (object $order): array => (array) $order)->values()->all()
-                : [],
             'paymentMethods' => [
                 ['id' => 'qris', 'label' => 'QRIS', 'icon' => 'qris'],
                 ['id' => 'cash', 'label' => 'Tunai', 'icon' => 'cash'],
@@ -830,8 +900,8 @@ class CafePageData
 
         return [
             'id' => $cafe->id,
+            'hasActiveOwner' => $cafe->owner_id !== null && $cafe->owner?->deactivated_at === null,
             'slug' => $cafe->slug,
-            'store_code' => $cafe->store_code,
             'name' => $cafe->name,
             'area' => $cafe->area,
             'address' => $cafe->address,
@@ -870,6 +940,12 @@ class CafePageData
         }
 
         return DB::table($table)->where('cafe_id', $cafeId)->get()->map(fn (object $record): array => (array) $record)->values()->all();
+    }
+
+    private function joinMenuCategory(JoinClause $join): void
+    {
+        $join->on('menu_categories.id', '=', 'menu_items.category_id')
+            ->on('menu_categories.cafe_id', '=', 'menu_items.cafe_id');
     }
 
     public function cafeForUser(?User $user): ?Cafe
