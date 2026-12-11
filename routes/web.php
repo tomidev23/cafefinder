@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\ReportsController;
 use App\Http\Controllers\Admin\ReservationsController;
 use App\Http\Controllers\Admin\ReviewsController;
 use App\Http\Controllers\Admin\TransactionsController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\OperatingHoursController;
 use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
+use App\Http\Controllers\Owner\SubscriptionLifecycleController;
 use App\Http\Controllers\Pos\CheckoutController;
 use App\Http\Controllers\Pos\OperationsController;
 use App\Http\Controllers\ProfileController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\Visitor\ReviewController;
 use App\Http\Middleware\EnsureRoleEmailIsVerified;
 use App\Models\User;
 use App\Services\CafePageData;
+use App\Services\SubscriptionCatalog;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -43,8 +46,8 @@ Route::get('/', function () {
     ]);
 });
 
-Route::get('/pricing', function () {
-    return Inertia::render('Pricing');
+Route::get('/pricing', function (SubscriptionCatalog $catalog) {
+    return Inertia::render('Pricing', ['plans' => $catalog->publicPlans()]);
 })->name('pricing');
 
 Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function () {
@@ -183,7 +186,7 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/reports', [ReportsController::class, 'index'])->name('reports.index');
         Route::get('/reports/export', [ReportsController::class, 'export'])->name('reports.export');
         Route::get('/settings', PlatformSettingsController::class)->name('settings.index');
-        Route::get('/security', [\App\Http\Controllers\Admin\TwoFactorController::class, 'security'])->name('security');
+        Route::get('/security', [TwoFactorController::class, 'security'])->name('security');
         Route::patch('/users/{user}/activate', [AdministrativeActionsController::class, 'activateUser'])->whereNumber('user')->middleware('throttle:admin-actions')->name('users.activate');
         Route::patch('/users/{user}/deactivate', [AdministrativeActionsController::class, 'deactivateUser'])->whereNumber('user')->middleware('throttle:admin-actions')->name('users.deactivate');
         Route::patch('/cafes/{cafe}/approve', [AdministrativeActionsController::class, 'approveCafe'])->whereNumber('cafe')->middleware('throttle:admin-actions')->name('cafes.approve');
@@ -258,6 +261,19 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         ->name('owner.cashiers.destroy');
 
     Route::post('/owner/cafe/archive', [CafeProfileController::class, 'archive'])->name('owner.cafe.archive');
+    Route::middleware('can:manage-subscription')->prefix('owner/subscription')->name('owner.subscription.')->group(function (): void {
+        Route::get('/', [SubscriptionLifecycleController::class, 'show'])->name('show');
+        Route::post('/trial', [SubscriptionLifecycleController::class, 'startTrial'])
+            ->middleware('throttle:subscription-actions')->name('trial.start');
+        Route::patch('/cancellation', [SubscriptionLifecycleController::class, 'scheduleCancellation'])
+            ->middleware('throttle:subscription-actions')->name('cancellation.schedule');
+        Route::delete('/cancellation', [SubscriptionLifecycleController::class, 'withdrawCancellation'])
+            ->middleware('throttle:subscription-actions')->name('cancellation.withdraw');
+        Route::patch('/downgrade', [SubscriptionLifecycleController::class, 'scheduleDowngrade'])
+            ->middleware('throttle:subscription-actions')->name('downgrade.schedule');
+        Route::delete('/downgrade', [SubscriptionLifecycleController::class, 'cancelScheduledDowngrade'])
+            ->middleware('throttle:subscription-actions')->name('downgrade.cancel');
+    });
     Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
         ->name('owner.cafe.update');
     Route::post('/owner/menu', [CafeProfileController::class, 'storeMenuItem'])

@@ -33,6 +33,11 @@ class AppServiceProvider extends ServiceProvider
             && $user->hasVerifiedEmail()
             && request()->attributes->get(AdminTwoFactor::VALIDATED_USER_ATTRIBUTE) === (int) $user->id);
 
+        Gate::define('manage-subscription', fn ($user): bool => $user instanceof User
+            && $user->role === UserRole::OWNER_CAFFE->value
+            && $user->deactivated_at === null
+            && $user->hasVerifiedEmail());
+
         RateLimiter::for('public-cafes', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
         RateLimiter::for('public-geocoding', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
         RateLimiter::for('public-routing', fn (Request $request) => [
@@ -43,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
             ->by('admin-actions:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
         RateLimiter::for('admin-two-factor', fn (Request $request) => Limit::perMinute(5)
             ->by('admin-two-factor:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
+        RateLimiter::for('subscription-actions', fn (Request $request) => Limit::perMinute(5)
+            ->by('subscription:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
 
         Vite::prefetch(concurrency: 3);
     }

@@ -3,7 +3,7 @@ import Navbar from '@/Components/Navbar';
 import PricingPlans from '@/Components/PricingPlans';
 import Footer from '@/Components/Footer';
 
-export default function Pricing() {
+export default function Pricing({ plans = [] }) {
     return (
         <>
             <Head title="Paket Promosi Kafe" />
@@ -15,7 +15,7 @@ export default function Pricing() {
                         <span aria-hidden="true">/</span>
                         <span className="text-stone-800 dark:text-stone-200">Paket promosi</span>
                     </div>
-                    <PricingPlans />
+                    <PricingPlans plans={plans} />
                 </main>
                 <Footer />
             </div>
