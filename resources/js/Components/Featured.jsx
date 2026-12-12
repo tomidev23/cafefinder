@@ -40,7 +40,7 @@ export default function Featured({
                 <div>
                     <ScrollWordReveal
                         as="h2"
-                        text="Editorial Picks Buat Kerja, Ngobrol, dan Ngopi Serius"
+                        text="Gerai Pilihan Buat Kerja, Ngobrol, dan Ngopi Serius"
                         className="mt-1 text-2xl font-bold tracking-tight text-stone-950 dark:text-stone-100 sm:text-3xl lg:text-4xl"
                     />
                     <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
@@ -98,7 +98,11 @@ export default function Featured({
                                                 className="h-52 w-full object-cover transition duration-300 hover:scale-105"
                                             />
                                             <span className="absolute left-3 top-3 rounded-full border border-white/40 bg-stone-950/80 px-3 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
-                                                Curated Spot
+                                                    {c.placement === 'trial'
+                                                        ? 'Unggulan · Trial'
+                                                        : c.isSponsored
+                                                          ? 'Unggulan · Benefit paket'
+                                                          : 'Pilihan Organik'}
                                             </span>
                                             <button
                                                 type="button"

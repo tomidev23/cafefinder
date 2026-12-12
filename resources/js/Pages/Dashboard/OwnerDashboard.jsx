@@ -16,6 +16,8 @@ import TopItemsCard from './Owner/TopItemsCard';
 import ReviewsView from './Owner/ReviewsView';
 import CafeProfileView from './Owner/CafeProfileView';
 import ReservationManagementView from './Owner/ReservationManagementView';
+import SubscriptionInsightsCard from './Owner/SubscriptionInsightsCard';
+import CafePromotionsView from './Owner/CafePromotionsView';
 
 const ownerViewTitles = {
     profile: 'Profil & Setup Kafe',
@@ -27,6 +29,7 @@ const ownerViewTitles = {
     schedule: 'Jadwal & Shift',
     cashierStaff: 'Kelola Staf Kasir & POS',
     reservations: 'Reservasi Gerai',
+    promotions: 'Promosi Visibilitas',
 };
 
 const ownerViewIds = Object.keys(ownerViewTitles);
@@ -286,6 +289,7 @@ export default function OwnerDashboard({
                                 onBranchChange={setBranchId}
                                 onExport={handleExport}
                             />
+                            <SubscriptionInsightsCard />
                             <StatCards metrics={metrics} branch={branch} />
                             <div className="grid gap-5 xl:grid-cols-[1.72fr_1fr]">
                                 <HourlyRushCard branch={branch} />
@@ -318,6 +322,8 @@ export default function OwnerDashboard({
                     {activeView === 'reservations' && (
                         <ReservationManagementView notify={showToast} />
                     )}
+
+                    {activeView === 'promotions' && <CafePromotionsView notify={showToast} />}
 
                     {activeView === 'devices' && (
                         <DevicesView

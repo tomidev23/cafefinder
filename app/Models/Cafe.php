@@ -61,6 +61,12 @@ class Cafe extends Model
         return $this->hasOne(Subscription::class);
     }
 
+    /** @return HasMany<CafePromotion, $this> */
+    public function promotions(): HasMany
+    {
+        return $this->hasMany(CafePromotion::class);
+    }
+
     /**
      * The accessors to append to the model's array form.
      *

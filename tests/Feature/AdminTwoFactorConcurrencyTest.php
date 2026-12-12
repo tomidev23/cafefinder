@@ -5,15 +5,15 @@ namespace Tests\Feature;
 use App\Models\AdminTwoFactorCredential;
 use App\Models\User;
 use App\Services\AdminTwoFactor;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
 
 class AdminTwoFactorConcurrencyTest extends TestCase
 {
-    use DatabaseTruncation;
+    use IsolatedConcurrencyDatabase;
 
     public function test_same_totp_counter_cannot_authenticate_two_concurrent_challenges(): void
     {

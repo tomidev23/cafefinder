@@ -343,15 +343,36 @@ export default function MapSection({
             );
         }
 
-        if (origin) {
-            return [...list].sort((a, b) => {
-                const distA = haversine(origin, a) ?? Infinity;
-                const distB = haversine(origin, b) ?? Infinity;
-                return distA - distB;
-            });
-        }
+        const normalizedQuery = searchCafeQuery.trim().toLocaleLowerCase();
+        const relevanceTier = (cafe) => {
+            const name = (cafe.name || '').toLocaleLowerCase();
+            const area = (cafe.area || '').toLocaleLowerCase();
+            const address = (cafe.address || '').toLocaleLowerCase();
 
-        return list;
+            if (name === normalizedQuery) return 0;
+            if (name.startsWith(normalizedQuery)) return 1;
+            if (name.includes(normalizedQuery)) return 2;
+            if (area.includes(normalizedQuery) || address.includes(normalizedQuery)) return 3;
+
+            return 4;
+        };
+
+        return [...list].sort((first, second) => {
+            if (normalizedQuery) {
+                const relevanceOrder = relevanceTier(first) - relevanceTier(second);
+                if (relevanceOrder !== 0) return relevanceOrder;
+
+                const priorityOrder = Number(Boolean(second.searchPriorityEligible))
+                    - Number(Boolean(first.searchPriorityEligible));
+                if (priorityOrder !== 0) return priorityOrder;
+            }
+
+            const distanceOrder = origin
+                ? (haversine(origin, first) ?? Infinity) - (haversine(origin, second) ?? Infinity)
+                : 0;
+
+            return distanceOrder || (first.id - second.id);
+        });
     }, [cafes, activeFilters, searchCafeQuery, origin]);
 
     const selected = useMemo(() => {
@@ -1162,6 +1183,11 @@ export default function MapSection({
                                                     <p className={`text-xs font-bold truncate ${isSelected ? 'text-[#56311F]' : 'text-stone-900'}`}>
                                                         {c.name}
                                                     </p>
+                                                    {searchCafeQuery.trim() && c.searchPriorityEligible && (
+                                                        <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-semibold text-amber-900">
+                                                            Eligible prioritas paket
+                                                        </span>
+                                                    )}
                                                     <p className="text-[11px] text-stone-500 truncate mt-0.5">
                                                         {c.area || c.address || 'Batam'}
                                                     </p>

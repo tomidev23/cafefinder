@@ -14,6 +14,12 @@ return new class extends Migration
         Schema::table('reviews', function (Blueprint $table) {
             $table->unique('order_id', 'reviews_order_id_unique');
         });
+
+        if (Schema::hasIndex('reviews', 'reviews_order_id_support_index')) {
+            Schema::table('reviews', function (Blueprint $table): void {
+                $table->dropIndex('reviews_order_id_support_index');
+            });
+        }
     }
 
     /**
@@ -21,6 +27,12 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (! Schema::hasIndex('reviews', 'reviews_order_id_support_index')) {
+            Schema::table('reviews', function (Blueprint $table): void {
+                $table->index('order_id', 'reviews_order_id_support_index');
+            });
+        }
+
         Schema::table('reviews', function (Blueprint $table) {
             $table->dropUnique('reviews_order_id_unique');
         });

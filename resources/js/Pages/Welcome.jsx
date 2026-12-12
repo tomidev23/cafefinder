@@ -8,6 +8,7 @@ import Featured from '@/Components/Featured';
 import OwnerCta from '@/Components/OwnerCta';
 import Footer from '@/Components/Footer';
 import SmoothScroll from '@/Components/SmoothScroll';
+import PromotionalPlacements from '@/Components/PromotionalPlacements';
 
 export default function Welcome({ homeData = {} }) {
     const [selectedIntent, setSelectedIntent] = useState(null);
@@ -61,6 +62,7 @@ export default function Welcome({ homeData = {} }) {
                         onFilterChange={handleHeroFilterChange}
                     />
                     <Ranking selectedIntent={selectedIntent} cafes={homeData.ranking} />
+                    <PromotionalPlacements placements={homeData.promotionalPlacements || []} />
                     <MapSection
                         cafes={homeData.cafes}
                         externalSearch={externalSearch}

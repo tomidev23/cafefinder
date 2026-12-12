@@ -14,11 +14,14 @@ use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CashierStaffController;
+use App\Http\Controllers\Owner\CafePromotionController;
 use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\OperatingHoursController;
 use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
+use App\Http\Controllers\Owner\SubscriptionBillingController;
 use App\Http\Controllers\Owner\SubscriptionLifecycleController;
+use App\Http\Controllers\Owner\SubscriptionInsightsController;
 use App\Http\Controllers\Pos\CheckoutController;
 use App\Http\Controllers\Pos\OperationsController;
 use App\Http\Controllers\ProfileController;
@@ -150,6 +153,7 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
             'role' => $role,
             'tab' => request()->query('tab', 'orders'),
             'selectedCafeSlug' => request()->query('cafe'),
+            'selectedMenuItemId' => request()->query('menu'),
             'cashiers' => $cashiers,
             'storeCode' => $storeCode,
             'flashStatus' => session('status'),
@@ -263,6 +267,13 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
     Route::post('/owner/cafe/archive', [CafeProfileController::class, 'archive'])->name('owner.cafe.archive');
     Route::middleware('can:manage-subscription')->prefix('owner/subscription')->name('owner.subscription.')->group(function (): void {
         Route::get('/', [SubscriptionLifecycleController::class, 'show'])->name('show');
+        Route::get('/insights', SubscriptionInsightsController::class)->name('insights');
+        Route::get('/invoices', [SubscriptionBillingController::class, 'index'])->name('invoices.index');
+        Route::post('/invoices', [SubscriptionBillingController::class, 'store'])
+            ->middleware('throttle:subscription-billing')->name('invoices.store');
+        Route::get('/invoices/{invoice}', [SubscriptionBillingController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
+        Route::post('/invoices/{invoice}/payments', [SubscriptionBillingController::class, 'startPayment'])
+            ->whereNumber('invoice')->middleware('throttle:subscription-billing')->name('invoices.payments.store');
         Route::post('/trial', [SubscriptionLifecycleController::class, 'startTrial'])
             ->middleware('throttle:subscription-actions')->name('trial.start');
         Route::patch('/cancellation', [SubscriptionLifecycleController::class, 'scheduleCancellation'])
@@ -273,6 +284,17 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
             ->middleware('throttle:subscription-actions')->name('downgrade.schedule');
         Route::delete('/downgrade', [SubscriptionLifecycleController::class, 'cancelScheduledDowngrade'])
             ->middleware('throttle:subscription-actions')->name('downgrade.cancel');
+    });
+    Route::middleware('can:manage-subscription')->prefix('owner/promotions')->name('owner.promotions.')->group(function (): void {
+        Route::get('/', [CafePromotionController::class, 'index'])->name('index');
+        Route::post('/', [CafePromotionController::class, 'store'])->middleware('throttle:subscription-actions')->name('store');
+        Route::get('/{promotion}', [CafePromotionController::class, 'show'])->whereNumber('promotion')->name('show');
+        Route::patch('/{promotion}', [CafePromotionController::class, 'update'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('update');
+        Route::post('/{promotion}/schedule', [CafePromotionController::class, 'schedule'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('schedule');
+        Route::post('/{promotion}/activate', [CafePromotionController::class, 'activate'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('activate');
+        Route::post('/{promotion}/pause', [CafePromotionController::class, 'pause'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('pause');
+        Route::post('/{promotion}/resume', [CafePromotionController::class, 'resume'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('resume');
+        Route::post('/{promotion}/cancel', [CafePromotionController::class, 'cancel'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('cancel');
     });
     Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
         ->name('owner.cafe.update');

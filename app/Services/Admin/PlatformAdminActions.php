@@ -60,6 +60,12 @@ class PlatformAdminActions
 
             if (! $active) {
                 $this->revokeUserAccess($user);
+                if ($user->role === UserRole::OWNER_CAFFE->value) {
+                    $cafes = Cafe::query()->where('owner_id', $user->id)->orderBy('id')->lockForUpdate()->get();
+                    foreach ($cafes as $cafe) {
+                        app(\App\Services\CafePromotionService::class)->pauseCafe($cafe, 'owner_inactive', $actor);
+                    }
+                }
             }
 
             $this->log($actor, $active ? 'user.activated' : 'user.deactivated', 'user', $user->id, [
@@ -184,6 +190,9 @@ class PlatformAdminActions
 
             $cafe = Cafe::query()->lockForUpdate()->findOrFail($cafeId);
             [$before, $after, $action] = $transition($cafe, $owner);
+            if (in_array($action, ['cafe.suspended', 'cafe.archived'], true)) {
+                app(\App\Services\CafePromotionService::class)->pauseCafe($cafe, 'cafe_ineligible', $actor);
+            }
             $this->log($actor, $action, 'cafe', $cafe->id, [
                 'before' => $before,
                 'after' => $after,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Owner;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\User;
+use App\Services\CafePromotionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -160,11 +161,11 @@ class CafeProfileController extends Controller
         return back()->with('status', 'Item menu berhasil diarsipkan.');
     }
 
-    public function archive(Request $request): RedirectResponse
+    public function archive(Request $request, CafePromotionService $promotions): RedirectResponse
     {
         $owner = $this->authorizeOwner($request);
 
-        DB::transaction(function () use ($owner): void {
+        DB::transaction(function () use ($owner, $promotions): void {
             User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
             $cafe = Cafe::query()->where('owner_id', $owner->id)->lockForUpdate()->firstOrFail();
 
@@ -174,7 +175,10 @@ class CafeProfileController extends Controller
                 throw ValidationException::withMessages(['cafe' => 'Selesaikan shift, order aktif, dan reservasi yang menunggu sebelum mengarsipkan gerai.']);
             }
 
-            $cafe->forceFill(['archived_at' => $cafe->archived_at ?? now()])->save();
+            if ($cafe->archived_at === null) {
+                $cafe->forceFill(['archived_at' => now()])->save();
+                $promotions->pauseCafe($cafe, 'cafe_ineligible', $owner);
+            }
         }, attempts: 3);
 
         return back()->with('status', 'Gerai berhasil diarsipkan. Histori transaksi tetap tersimpan.');

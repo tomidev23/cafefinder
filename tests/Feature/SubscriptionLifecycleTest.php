@@ -49,7 +49,8 @@ class SubscriptionLifecycleTest extends TestCase
 
     public function test_growth_trial_is_idempotent_verified_and_exactly_fourteen_days(): void
     {
-        $this->travelTo('2026-12-12 03:00:00');
+        $trialStartsAt = now()->addMinute()->startOfSecond();
+        $this->travelTo($trialStartsAt);
         config([
             'subscriptions.trial_rollout_enabled' => true,
             'subscriptions.growth_trial_benefits_enabled' => true,
@@ -63,7 +64,10 @@ class SubscriptionLifecycleTest extends TestCase
         $this->assertSame($first->id, $retry->id);
         $this->assertSame(SubscriptionStatus::TRIALING, $first->status);
         $this->assertSame('growth', $first->price->plan->slug);
-        $this->assertSame('2026-12-26T03:00:00.000000Z', $first->trial_ends_at->toISOString());
+        $this->assertSame(
+            $trialStartsAt->copy()->addDays(14)->utc()->format('Y-m-d H:i:s'),
+            $first->trial_ends_at->utc()->format('Y-m-d H:i:s'),
+        );
         $this->assertNull($first->current_period_starts_at);
         $this->assertDatabaseCount('subscriptions', 1);
         $this->assertDatabaseCount('platform_audit_logs', 1);
@@ -485,12 +489,47 @@ class SubscriptionLifecycleTest extends TestCase
             }
         };
 
+        $graceRenewal = app(SubscriptionLifecycle::class)->prepareVerifiedPaymentPeriod($subscription, $latePayment);
+        $this->assertSame('2027-02-28T08:00:00+00:00', $graceRenewal['startsAt']->toIso8601String());
+        $this->assertSame('2027-03-31T08:00:00+00:00', $graceRenewal['endsAt']->toIso8601String());
+        $this->assertSame(31, $subscription->fresh()->billing_anchor_day);
+        $this->assertSame('active', $subscription->fresh()->status->value);
+        $this->assertSame('2027-02-28 08:00:00', $subscription->fresh()->current_period_ends_at->toDateTimeString());
+
+        $afterGracePayment = new class($subscription->id, $price->amount) implements VerifiedSubscriptionPayment
+        {
+            public function __construct(private readonly int $id, private readonly int $amount) {}
+
+            public function subscriptionId(): int
+            {
+                return $this->id;
+            }
+
+            public function amountInRupiah(): int
+            {
+                return $this->amount;
+            }
+
+            public function currency(): string
+            {
+                return 'IDR';
+            }
+
+            public function paidAt(): CarbonImmutable
+            {
+                return CarbonImmutable::parse('2027-03-08 08:00:00', 'UTC');
+            }
+
+            public function providerReference(): string
+            {
+                return 'after-grace-provider-ref-test';
+            }
+        };
+
         try {
-            app(SubscriptionLifecycle::class)->prepareVerifiedPaymentPeriod($subscription, $latePayment);
-            $this->fail('A late renewal must wait for the approved period-start policy.');
+            app(SubscriptionLifecycle::class)->prepareVerifiedPaymentPeriod($subscription, $afterGracePayment);
+            $this->fail('A payment after grace must start a new subscription instead of extending this period.');
         } catch (ValidationException) {
-            $this->assertSame(31, $subscription->fresh()->billing_anchor_day);
-            $this->assertSame('active', $subscription->fresh()->status->value);
             $this->assertSame('2027-02-28 08:00:00', $subscription->fresh()->current_period_ends_at->toDateTimeString());
         }
 

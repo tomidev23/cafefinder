@@ -4,16 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\Cafe;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
 
 class PosEndpointConcurrencyTest extends TestCase
 {
-    use DatabaseTruncation;
+    use IsolatedConcurrencyDatabase;
 
     public function test_archive_and_deactivation_endpoints_race_with_real_checkout(): void
     {

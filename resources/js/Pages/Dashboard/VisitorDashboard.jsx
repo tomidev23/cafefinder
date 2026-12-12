@@ -35,6 +35,7 @@ import { useFrontendData } from '@/utils/frontendData';
 export default function VisitorDashboard({
     initialTab = 'orders',
     selectedCafeSlug = null,
+    selectedMenuItemId = null,
     visitorCafes = [],
     orders = [],
     visitorReservations = [],
@@ -666,6 +667,7 @@ export default function VisitorDashboard({
             <OrderModal
                 isOpen={orderModalOpen}
                 cafe={selectedOrderCafe}
+                selectedMenuItemId={selectedMenuItemId}
                 onClose={() => setOrderModalOpen(false)}
                 onOrderComplete={handleOrderComplete}
                 isAuthenticated={Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at)}

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\CafeController;
 use App\Http\Controllers\Api\GeocodeController;
+use App\Http\Controllers\Api\MidtransSubscriptionWebhookController;
 use App\Http\Controllers\Api\RouteController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,3 +17,7 @@ Route::middleware('throttle:public-geocoding')->group(function (): void {
 });
 
 Route::get('/route', [RouteController::class, 'getRoute'])->middleware('throttle:public-routing')->name('api.route');
+
+Route::post('/webhooks/midtrans/subscriptions', MidtransSubscriptionWebhookController::class)
+    ->middleware('throttle:subscription-webhooks')
+    ->name('api.webhooks.midtrans.subscriptions');

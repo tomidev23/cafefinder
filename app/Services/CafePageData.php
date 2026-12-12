@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\PosPermission;
+use App\Enums\SubscriptionFeatureCode;
 use App\Enums\UserRole;
 use App\Models\Cafe;
 use App\Models\User;
@@ -22,16 +23,56 @@ class CafePageData
     public function home(): array
     {
         $reviewVisibility = app(ReviewVisibility::class);
-        $cafes = Cafe::query()
-            ->with('owner:id,deactivated_at')
+        $cafeRecords = Cafe::query()
+            ->with('owner:id,deactivated_at,email_verified_at')
             ->whereNull('archived_at')
             ->whereNull('suspended_at')
             ->where('verification_status', 'approved')
             ->orderByDesc('rating')
-            ->get()
-            ->map(fn (Cafe $cafe): array => $this->cafeCard($cafe))
-            ->values()
-            ->all();
+            ->get();
+        $entitlementMap = app(SubscriptionEntitlementService::class)->forCafes(
+            $cafeRecords->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+        );
+        $cafes = $cafeRecords->map(function (Cafe $cafe) use ($entitlementMap): array {
+            $hasSearchPriority = $cafe->is_open
+                && $cafe->owner_id !== null
+                && $cafe->owner?->deactivated_at === null
+                && $cafe->owner?->email_verified_at !== null
+                && ($entitlementMap->get((int) $cafe->id)['features'][SubscriptionFeatureCode::SEARCH_PRIORITY->value] ?? false);
+
+            return [
+                ...$this->cafeCard($cafe),
+                'searchPriorityEligible' => (bool) $hasSearchPriority,
+            ];
+        })->values()->all();
+        $spotlightEligible = $cafeRecords->filter(fn (Cafe $cafe): bool => $cafe->is_open
+            && $cafe->owner_id !== null
+            && $cafe->owner?->deactivated_at === null
+            && $cafe->owner?->email_verified_at !== null
+            && ($entitlementMap->get((int) $cafe->id)['features'][SubscriptionFeatureCode::HOMEPAGE_SPOTLIGHT->value] ?? false)
+        )->sortBy('id')->values();
+
+        if ($spotlightEligible->isNotEmpty()) {
+            $rotation = (int) now()->timezone((string) config('subscriptions.display_timezone', 'Asia/Jakarta'))->format('Ymd')
+                % $spotlightEligible->count();
+            $spotlightEligible = $spotlightEligible->slice($rotation)
+                ->concat($spotlightEligible->take($rotation))->take(3);
+            $featured = $spotlightEligible->map(function (Cafe $cafe) use ($entitlementMap): array {
+                $isTrial = ($entitlementMap->get((int) $cafe->id)['status'] ?? null) === 'trialing';
+
+                return [
+                    ...$this->cafeCard($cafe),
+                    'placement' => $isTrial ? 'trial' : 'sponsored',
+                    'isSponsored' => ! $isTrial,
+                ];
+            })->values()->all();
+        } else {
+            $featured = array_map(fn (array $cafe): array => [
+                ...$cafe,
+                'placement' => 'organic',
+                'isSponsored' => false,
+            ], array_slice($cafes, 0, 3));
+        }
 
         $userId = Auth::id();
         $favoriteCafeIds = $userId
@@ -46,7 +87,8 @@ class CafePageData
         return [
             'cafes' => $cafes,
             'ranking' => $cafes,
-            'featured' => array_slice($cafes, 0, 3),
+            'featured' => $featured,
+            'promotionalPlacements' => app(CafePromotionService::class)->publicPlacements(),
             'favoriteCafeIds' => $favoriteCafeIds,
             'stats' => [
                 'cafeCount' => count($cafes),

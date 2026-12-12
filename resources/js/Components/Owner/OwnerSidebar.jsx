@@ -6,6 +6,7 @@ import {
     ClipboardList,
     KeyRound,
     Monitor,
+    Megaphone,
     Printer,
     Settings,
     Star,
@@ -23,6 +24,7 @@ const navGroups = [
             { view: 'reservations', label: 'Reservasi', icon: CalendarClock },
             { view: 'menu', label: 'Menu Kafe', icon: UtensilsCrossed },
             { view: 'reviews', label: 'Ulasan & Reputasi', icon: Star },
+            { view: 'promotions', label: 'Promosi Visibilitas', icon: Megaphone },
         ],
     },
     {

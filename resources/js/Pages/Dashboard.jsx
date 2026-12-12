@@ -24,6 +24,7 @@ export default function Dashboard({
     role = 'visitor',
     tab = 'orders',
     selectedCafeSlug = null,
+    selectedMenuItemId = null,
     cashiers = [],
     storeCode = null,
     flashStatus = null,
@@ -34,7 +35,7 @@ export default function Dashboard({
     const SelectedDashboard = dashboardMap[safeRole];
 
     if (safeRole === 'visitor') {
-        return <VisitorDashboard initialTab={tab} selectedCafeSlug={selectedCafeSlug} {...pageData} />;
+        return <VisitorDashboard initialTab={tab} selectedCafeSlug={selectedCafeSlug} selectedMenuItemId={selectedMenuItemId} {...pageData} />;
     }
 
     if (safeRole === 'owner') {

@@ -12,3 +12,13 @@ Schedule::command('subscriptions:process-lifecycle')
     ->everyMinute()
     ->withoutOverlapping(5)
     ->onOneServer();
+
+Schedule::command('subscriptions:reconcile-payments --limit=50')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
+Schedule::command('cafe-promotions:process-lifecycle --limit=100')
+    ->everyMinute()
+    ->withoutOverlapping(5)
+    ->onOneServer();

@@ -6,7 +6,7 @@ const money = (value) => new Intl.NumberFormat('id-ID', {
     style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
 }).format(Number(value) || 0);
 
-export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isAuthenticated = false }) {
+export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isAuthenticated = false, selectedMenuItemId = null }) {
     const menu = useMemo(() => (cafe?.menuItems ?? []).map((item) => ({ ...item, qty: 0 })), [cafe?.id, cafe?.menuItems]);
     const tables = cafe?.tables ?? [];
     const [items, setItems] = useState(menu);
@@ -20,7 +20,10 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
 
     useEffect(() => {
         if (!isOpen) return;
-        setItems(menu);
+        setItems(menu.map((item) => ({
+            ...item,
+            qty: selectedMenuItemId && String(item.id) === String(selectedMenuItemId) ? 1 : 0,
+        })));
         setTableId('');
         setNote('');
         setError('');
@@ -45,7 +48,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
         } catch {
             window.sessionStorage.removeItem(storageKey);
         }
-    }, [isOpen, cafe?.id]);
+    }, [isOpen, cafe?.id, selectedMenuItemId]);
 
     if (!isOpen) return null;
 

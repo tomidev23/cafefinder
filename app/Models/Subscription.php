@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\SubscriptionInvoiceStatus;
+use App\Enums\SubscriptionPaymentApplicationStatus;
 use App\Enums\SubscriptionStatus;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use LogicException;
 
@@ -16,6 +20,12 @@ class Subscription extends Model
     use HasFactory;
 
     protected $guarded = ['*'];
+
+    private bool $applyingVerifiedPrice = false;
+
+    private ?int $verifiedPriceId = null;
+
+    private bool $applyingVerifiedPayment = false;
 
     /** @return BelongsTo<Cafe, $this> */
     public function cafe(): BelongsTo
@@ -35,13 +45,26 @@ class Subscription extends Model
         return $this->belongsTo(SubscriptionPlanPrice::class, 'scheduled_subscription_plan_price_id');
     }
 
+    /** @return HasMany<SubscriptionInvoice, $this> */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(SubscriptionInvoice::class);
+    }
+
     protected static function booted(): void
     {
         static::updating(function (self $subscription): void {
-            foreach (['cafe_id', 'subscription_plan_price_id'] as $immutableAttribute) {
+            foreach (['cafe_id'] as $immutableAttribute) {
                 if ($subscription->isDirty($immutableAttribute)) {
                     throw new LogicException('A subscription identity and price version cannot be changed in place.');
                 }
+            }
+
+            if ($subscription->isDirty('subscription_plan_price_id')
+                && (! $subscription->applyingVerifiedPrice
+                    || $subscription->verifiedPriceId !== (int) $subscription->subscription_plan_price_id
+                    || DB::transactionLevel() < 1)) {
+                throw new LogicException('A subscription plan price can only change after a verified, scheduled payment.');
             }
 
             if ($subscription->isDirty('billing_anchor_day')) {
@@ -69,11 +92,68 @@ class Subscription extends Model
             $next = $subscription->status;
 
             if ($previous === null || ! $previous->canTransitionTo($next)) {
-                throw new LogicException('Illegal subscription status transition.');
+                if (! $subscription->applyingVerifiedPayment) {
+                    throw new LogicException('Illegal subscription status transition.');
+                }
             }
         });
 
         static::deleting(fn (): never => throw new LogicException('Subscription history cannot be deleted.'));
+    }
+
+    public function applyVerifiedScheduledPrice(int $priceId): void
+    {
+        if ((int) $this->scheduled_subscription_plan_price_id !== $priceId || DB::transactionLevel() < 1) {
+            throw new LogicException('A plan price can only be applied from its verified scheduled target in a transaction.');
+        }
+
+        $this->applyingVerifiedPrice = true;
+        $this->verifiedPriceId = $priceId;
+        $this->forceFill([
+            'subscription_plan_price_id' => $priceId,
+            'scheduled_subscription_plan_price_id' => null,
+            'scheduled_plan_change_at' => null,
+        ])->save();
+        $this->verifiedPriceId = null;
+        $this->applyingVerifiedPrice = false;
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function applyVerifiedPayment(SubscriptionPayment $payment, array $attributes): void
+    {
+        $invoice = $payment->invoice;
+        $billingAnchorDay = $attributes['billing_anchor_day'] ?? $this->billing_anchor_day;
+        if (DB::transactionLevel() < 1
+            || $payment->status?->value !== 'successful'
+            || $payment->verified_at === null
+            || $payment->provider_transaction_id === null
+            || $payment->provider_amount !== $payment->amount
+            || $payment->provider_currency !== 'IDR'
+            || $payment->currency !== 'IDR'
+            || $payment->application_status === SubscriptionPaymentApplicationStatus::APPLIED
+            || ! $invoice instanceof SubscriptionInvoice
+            || (int) $invoice->subscription_id !== (int) $this->id
+            || (int) $invoice->total_amount !== (int) $payment->amount
+            || $invoice->status === SubscriptionInvoiceStatus::VOIDED
+            || ($invoice->status === SubscriptionInvoiceStatus::PAID
+                && ($invoice->paid_at === null
+                    || $payment->verified_at === null
+                    || ! $invoice->paid_at->equalTo($payment->verified_at)
+                    || $payment->application_status !== SubscriptionPaymentApplicationStatus::PENDING))
+            || ($attributes['status'] ?? null) !== SubscriptionStatus::ACTIVE
+            || ! isset($attributes['current_period_starts_at'], $attributes['current_period_ends_at'])
+            || ! is_numeric($billingAnchorDay)
+            || (int) $billingAnchorDay < 1
+            || (int) $billingAnchorDay > 31) {
+            throw new LogicException('Only a provider-verified payment matching this invoice can advance a subscription.');
+        }
+
+        $this->applyingVerifiedPayment = true;
+        try {
+            $this->forceFill($attributes)->save();
+        } finally {
+            $this->applyingVerifiedPayment = false;
+        }
     }
 
     protected function casts(): array

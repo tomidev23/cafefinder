@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Contracts\SubscriptionPaymentGateway;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Policies\CafePromotionPolicy;
+use App\Models\CafePromotion;
 use App\Services\AdminTwoFactor;
+use App\Services\Payments\MidtransSnapGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(SubscriptionPaymentGateway::class, MidtransSnapGateway::class);
     }
 
     /**
@@ -27,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(CafePromotion::class, CafePromotionPolicy::class);
         Gate::define('access-admin', fn ($user): bool => $user instanceof User
             && $user->role === UserRole::ADMIN->value
             && $user->deactivated_at === null
@@ -50,6 +55,10 @@ class AppServiceProvider extends ServiceProvider
             ->by('admin-two-factor:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
         RateLimiter::for('subscription-actions', fn (Request $request) => Limit::perMinute(5)
             ->by('subscription:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
+        RateLimiter::for('subscription-billing', fn (Request $request) => Limit::perMinute(5)
+            ->by('subscription-billing:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
+        RateLimiter::for('subscription-webhooks', fn (Request $request) => Limit::perMinute(300)
+            ->by('subscription-webhook:'.$request->ip()));
 
         Vite::prefetch(concurrency: 3);
     }

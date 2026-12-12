@@ -25,7 +25,11 @@ class SubscriptionLifecycle
         'pending_payment', 'trialing', 'active', 'past_due',
     ];
 
-    public function __construct(private readonly SubscriptionPeriod $periods) {}
+    public function __construct(
+        private readonly SubscriptionPeriod $periods,
+        private readonly SubscriptionEntitlementService $entitlements,
+        private readonly CafePromotionService $promotions,
+    ) {}
 
     public function periodEnd(CarbonImmutable $startsAt, BillingInterval $interval, ?int $billingAnchorDay = null): CarbonImmutable
     {
@@ -277,16 +281,10 @@ class SubscriptionLifecycle
             $this->reject('Renewal tidak dapat memuat downgrade dan pembatalan sekaligus.');
         }
 
-        if ($subscription->scheduledPrice !== null
-            && ($effectiveAt === null || $effectiveAt->lessThanOrEqualTo(now()))) {
-            $this->reject('Jadwal downgrade sudah melewati renewal; verifikasi pembayaran diperlukan sebelum perubahan plan.');
-        }
-
-        if ($targetPrice->billing_interval !== $currentPrice->billing_interval
-            || ! $targetPrice->is_available
+        if (! $targetPrice->is_available
             || $effectiveAt === null
-            || $targetPrice->effective_from->greaterThan($effectiveAt)
-            || ($targetPrice->effective_until !== null && $targetPrice->effective_until->lessThanOrEqualTo($effectiveAt))) {
+            || $targetPrice->effective_from->greaterThan(now())
+            || ($targetPrice->effective_until !== null && $targetPrice->effective_until->lessThanOrEqualTo(now()))) {
             $this->reject('Versi harga renewal tidak lagi berlaku; diperlukan keputusan harga sebelum invoice dibuat.');
         }
 
@@ -306,24 +304,35 @@ class SubscriptionLifecycle
     public function prepareVerifiedPaymentPeriod(
         Subscription $subscription,
         VerifiedSubscriptionPayment $payment,
+        ?int $expectedInvoiceTotal = null,
+        ?SubscriptionPlanPrice $invoicePrice = null,
     ): array {
         if ($payment->subscriptionId() !== (int) $subscription->id || $payment->currency() !== 'IDR') {
             $this->reject('Pembayaran terverifikasi tidak cocok dengan subscription.');
         }
 
         if ($subscription->status === SubscriptionStatus::PENDING_PAYMENT) {
-            $price = $subscription->price()->with('plan')->first();
+            $price = $invoicePrice ?? $subscription->price()->with('plan')->first();
+            if ($invoicePrice !== null && (int) $invoicePrice->id !== (int) $subscription->subscription_plan_price_id) {
+                $this->reject('Harga invoice tidak cocok dengan pembelian subscription yang menunggu pembayaran.');
+            }
             $startsAt = $payment->paidAt()->utc();
             $anchorDay = $startsAt->day;
-        } elseif ($subscription->status === SubscriptionStatus::ACTIVE) {
-            $price = $this->renewalPrice($subscription);
+        } elseif (in_array($subscription->status, [SubscriptionStatus::ACTIVE, SubscriptionStatus::PAST_DUE], true)) {
+            $expectedPrice = $subscription->scheduledPrice ?? $subscription->price;
+            if ($invoicePrice !== null && (int) $invoicePrice->id !== (int) $expectedPrice?->id) {
+                $this->reject('Harga invoice tidak cocok dengan target renewal yang berlaku.');
+            }
+            $price = $invoicePrice ?? $this->renewalPrice($subscription);
             $startsAt = $subscription->current_period_ends_at === null
                 ? null
                 : CarbonImmutable::instance($subscription->current_period_ends_at)->utc();
             $anchorDay = $subscription->billing_anchor_day;
 
-            if ($startsAt === null || $payment->paidAt()->greaterThanOrEqualTo($startsAt)) {
-                $this->reject('Pembayaran renewal setelah periode berakhir memerlukan kebijakan tanggal mulai periode.');
+            $graceEndsAt = $subscription->grace_period_ends_at
+                ?? $subscription->current_period_ends_at?->addDays((int) config('subscriptions.grace_period_days', 7));
+            if ($startsAt === null || $graceEndsAt === null || $payment->paidAt()->greaterThan($graceEndsAt)) {
+                $this->reject('Pembayaran setelah grace period harus memulai subscription baru.');
             }
 
             if ($anchorDay === null) {
@@ -334,7 +343,7 @@ class SubscriptionLifecycle
         }
 
         if (! $price instanceof SubscriptionPlanPrice
-            || $payment->amountInRupiah() !== (int) $price->amount
+            || $payment->amountInRupiah() !== ($expectedInvoiceTotal ?? (int) $price->amount)
             || ! is_int($anchorDay)
             || $anchorDay < 1
             || $anchorDay > 31) {
@@ -449,11 +458,27 @@ class SubscriptionLifecycle
         return $transitions;
     }
 
+    public function processSubscription(int $subscriptionId): int
+    {
+        return $this->processOne($subscriptionId);
+    }
+
     private function processOne(int $subscriptionId): int
     {
         return DB::transaction(function () use ($subscriptionId): int {
-            $subscription = Subscription::query()->lockForUpdate()->find($subscriptionId);
+            $pointer = Subscription::query()->find($subscriptionId, ['id', 'cafe_id']);
 
+            if (! $pointer instanceof Subscription) {
+                return 0;
+            }
+
+            $cafe = Cafe::query()->lockForUpdate()->find($pointer->cafe_id);
+            if (! $cafe instanceof Cafe) {
+                return 0;
+            }
+
+            $subscription = Subscription::query()->whereKey($pointer->id)
+                ->where('cafe_id', $cafe->id)->lockForUpdate()->first();
             if (! $subscription instanceof Subscription) {
                 return 0;
             }
@@ -483,6 +508,10 @@ class SubscriptionLifecycle
 
                 $this->transition($subscription, $next, $attributes, $action);
                 $count++;
+            }
+
+            if ($count > 0) {
+                $this->promotions->reconcileLockedCafe($cafe);
             }
 
             return $count;
@@ -605,17 +634,7 @@ class SubscriptionLifecycle
 
     private function isTrialEligible(User $owner, Cafe $cafe): bool
     {
-        if (! config('subscriptions.trial_rollout_enabled')
-            || ! config('subscriptions.growth_trial_benefits_enabled')
-            || $owner->role !== UserRole::OWNER_CAFFE->value
-            || $owner->deactivated_at !== null
-            || ! $owner->hasVerifiedEmail()
-            || ! $cafe->canReceiveNewOperations()) {
-            return false;
-        }
-
-        return ! Subscription::query()->where('cafe_id', $cafe->id)->whereNotNull('trial_starts_at')->exists()
-            && ! Subscription::query()->where('cafe_id', $cafe->id)->whereIn('status', self::EFFECTIVE_STATUSES)->exists();
+        return $this->entitlements->trialEligibility($cafe, $owner)['eligible'];
     }
 
     private function remainingDays(?Carbon $endsAt): ?int

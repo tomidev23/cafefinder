@@ -45,9 +45,9 @@ class SubscriptionPlanCatalogSeeder extends Seeder
                     SubscriptionFeatureCode::CAFE_PROFILE->value => [true, true],
                     SubscriptionFeatureCode::MENU_MANAGEMENT->value => [true, true],
                     SubscriptionFeatureCode::OPERATING_HOURS->value => [true, true],
-                    SubscriptionFeatureCode::HOMEPAGE_SPOTLIGHT->value => [true, false],
-                    SubscriptionFeatureCode::MONTHLY_INSIGHTS->value => [true, false],
-                    SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value => [1, false],
+                    SubscriptionFeatureCode::HOMEPAGE_SPOTLIGHT->value => [true, true],
+                    SubscriptionFeatureCode::MONTHLY_INSIGHTS->value => [true, true],
+                    SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value => [1, true],
                 ],
             ],
             [
@@ -62,12 +62,12 @@ class SubscriptionPlanCatalogSeeder extends Seeder
                     SubscriptionFeatureCode::CAFE_PROFILE->value => [true, true],
                     SubscriptionFeatureCode::MENU_MANAGEMENT->value => [true, true],
                     SubscriptionFeatureCode::OPERATING_HOURS->value => [true, true],
-                    SubscriptionFeatureCode::HOMEPAGE_SPOTLIGHT->value => [true, false],
-                    SubscriptionFeatureCode::MONTHLY_INSIGHTS->value => [true, false],
-                    SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value => [3, false],
-                    SubscriptionFeatureCode::SEARCH_PRIORITY->value => [true, false],
-                    SubscriptionFeatureCode::WEEKLY_REPORTS->value => [true, false],
-                    SubscriptionFeatureCode::WEEKLY_INSIGHTS->value => [true, false],
+                    SubscriptionFeatureCode::HOMEPAGE_SPOTLIGHT->value => [true, true],
+                    SubscriptionFeatureCode::MONTHLY_INSIGHTS->value => [true, true],
+                    SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value => [3, true],
+                    SubscriptionFeatureCode::SEARCH_PRIORITY->value => [true, true],
+                    SubscriptionFeatureCode::WEEKLY_REPORTS->value => [true, true],
+                    SubscriptionFeatureCode::WEEKLY_INSIGHTS->value => [true, true],
                 ],
             ],
         ];
@@ -108,7 +108,7 @@ class SubscriptionPlanCatalogSeeder extends Seeder
             }
 
             foreach ($planData['features'] as $featureCode => [$value, $isImplemented]) {
-                SubscriptionPlanFeature::query()->firstOrCreate(
+                $feature = SubscriptionPlanFeature::query()->firstOrCreate(
                     ['subscription_plan_id' => $plan->id, 'feature_code' => $featureCode],
                     [
                         'feature_value' => $value,
@@ -116,6 +116,10 @@ class SubscriptionPlanCatalogSeeder extends Seeder
                         'sort_order' => array_search($featureCode, array_keys($planData['features']), true),
                     ],
                 );
+
+                if ($feature->is_implemented !== $isImplemented) {
+                    $feature->forceFill(['is_implemented' => $isImplemented])->save();
+                }
             }
         }
     }

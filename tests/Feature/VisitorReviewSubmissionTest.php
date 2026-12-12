@@ -148,36 +148,47 @@ class VisitorReviewSubmissionTest extends TestCase
         $this->assertDatabaseCount('reviews', 1);
     }
 
-    public function test_duplicate_order_is_rejected_when_the_unique_index_is_not_installed(): void
+    public function test_duplicate_order_is_rejected_even_when_database_uniqueness_differs_by_driver(): void
     {
-        Schema::table('reviews', function (Blueprint $table): void {
-            $table->dropUnique('reviews_order_id_unique');
-        });
+        $canDropUniqueIndex = config('database.default') === 'sqlite';
+        if ($canDropUniqueIndex) {
+            Schema::table('reviews', function (Blueprint $table): void {
+                $table->dropUnique('reviews_order_id_unique');
+            });
+        }
 
-        $cafe = Cafe::factory()->create();
-        $visitor = User::factory()->create(['role' => 'visitor']);
-        $orderId = $this->createOrder($cafe, $visitor);
-        $this->createPayment($orderId, 'paid');
-        $dashboardUrl = route('dashboard.role', ['role' => 'visitor']);
-        $payload = [
-            'cafe_id' => $cafe->id,
-            'order_id' => $orderId,
-            'rating' => 5,
-            'content' => 'Ulasan pesanan yang sudah terpakai.',
-        ];
+        try {
+            $cafe = Cafe::factory()->create();
+            $visitor = User::factory()->create(['role' => 'visitor']);
+            $orderId = $this->createOrder($cafe, $visitor);
+            $this->createPayment($orderId, 'paid');
+            $dashboardUrl = route('dashboard.role', ['role' => 'visitor']);
+            $payload = [
+                'cafe_id' => $cafe->id,
+                'order_id' => $orderId,
+                'rating' => 5,
+                'content' => 'Ulasan pesanan yang sudah terpakai.',
+            ];
 
-        $this->actingAs($visitor)
-            ->from($dashboardUrl)
-            ->post(route('visitor.reviews.store'), $payload)
-            ->assertRedirect($dashboardUrl);
+            $this->actingAs($visitor)
+                ->from($dashboardUrl)
+                ->post(route('visitor.reviews.store'), $payload)
+                ->assertRedirect($dashboardUrl);
 
-        $this->actingAs($visitor)
-            ->from($dashboardUrl)
-            ->post(route('visitor.reviews.store'), $payload)
-            ->assertRedirect($dashboardUrl)
-            ->assertSessionHasErrors('order_id');
+            $this->actingAs($visitor)
+                ->from($dashboardUrl)
+                ->post(route('visitor.reviews.store'), $payload)
+                ->assertRedirect($dashboardUrl)
+                ->assertSessionHasErrors('order_id');
 
-        $this->assertDatabaseCount('reviews', 1);
+            $this->assertDatabaseCount('reviews', 1);
+        } finally {
+            if ($canDropUniqueIndex) {
+                Schema::table('reviews', function (Blueprint $table): void {
+                    $table->unique('order_id', 'reviews_order_id_unique');
+                });
+            }
+        }
     }
 
     #[DataProvider('nonVisitorRoles')]

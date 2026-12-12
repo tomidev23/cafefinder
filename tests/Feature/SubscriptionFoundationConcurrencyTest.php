@@ -6,14 +6,14 @@ use App\Models\Cafe;
 use App\Models\SubscriptionPlanPrice;
 use Database\Seeders\SubscriptionPlanCatalogSeeder;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
 
 class SubscriptionFoundationConcurrencyTest extends TestCase
 {
-    use DatabaseTruncation;
+    use IsolatedConcurrencyDatabase;
 
     public function test_concurrent_effective_subscription_inserts_for_one_cafe_are_rejected_by_innodb(): void
     {

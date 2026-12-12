@@ -4,15 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\Cafe;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
 
 class VisitorEndpointConcurrencyTest extends TestCase
 {
-    use DatabaseTruncation;
+    use IsolatedConcurrencyDatabase;
 
     public function test_concurrent_checkout_retries_create_one_visitor_order(): void
     {

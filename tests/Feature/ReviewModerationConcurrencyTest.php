@@ -4,14 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Cafe;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
 
 class ReviewModerationConcurrencyTest extends TestCase
 {
-    use DatabaseTruncation;
+    use IsolatedConcurrencyDatabase;
 
     public function test_two_administrators_moderating_the_same_review_create_one_audit_transition(): void
     {
