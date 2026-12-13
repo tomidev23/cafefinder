@@ -15,6 +15,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -29,6 +30,8 @@ class SubscriptionLifecycle
         private readonly SubscriptionPeriod $periods,
         private readonly SubscriptionEntitlementService $entitlements,
         private readonly CafePromotionService $promotions,
+        private readonly SubscriptionDowngradePromotionSelectionService $promotionSelections,
+        private readonly SubscriptionScheduleInvoiceGuard $scheduleInvoiceGuard,
     ) {}
 
     public function periodEnd(CarbonImmutable $startsAt, BillingInterval $interval, ?int $billingAnchorDay = null): CarbonImmutable
@@ -131,6 +134,7 @@ class SubscriptionLifecycle
                 $this->reject('Pembatalan akhir periode hanya tersedia untuk subscription berbayar yang masih aktif.');
             }
 
+            $this->scheduleInvoiceGuard->assertNoUnresolvedInvoiceForChange($subscription);
             $before = $this->state($subscription);
             $subscription->forceFill([
                 'cancel_at_period_end' => true,
@@ -219,13 +223,20 @@ class SubscriptionLifecycle
 
             if ((int) $subscription->scheduled_subscription_plan_price_id === (int) $targetPrice->id
                 && $subscription->scheduled_plan_change_at?->equalTo($subscription->current_period_ends_at)) {
+                if ($subscription->scheduled_plan_change_key === null) {
+                    $this->reject('Identitas jadwal downgrade belum dapat direkonsiliasi.');
+                }
+
                 return $subscription;
             }
 
+            $this->scheduleInvoiceGuard->assertNoUnresolvedInvoiceForChange($subscription);
             $before = $this->state($subscription);
+            $this->promotionSelections->invalidateSchedule($subscription, $owner, 'schedule_replaced');
             $subscription->forceFill([
                 'scheduled_subscription_plan_price_id' => $targetPrice->id,
                 'scheduled_plan_change_at' => $subscription->current_period_ends_at,
+                'scheduled_plan_change_key' => (string) Str::uuid(),
             ])->save();
             $this->recordTransition(
                 $before,
@@ -253,10 +264,13 @@ class SubscriptionLifecycle
             }
 
             $this->assertCanSchedulePlanChange($subscription);
+            $this->scheduleInvoiceGuard->assertNoUnresolvedInvoiceForChange($subscription);
             $before = $this->state($subscription);
+            $this->promotionSelections->invalidateSchedule($subscription, $owner, 'schedule_canceled');
             $subscription->forceFill([
                 'scheduled_subscription_plan_price_id' => null,
                 'scheduled_plan_change_at' => null,
+                'scheduled_plan_change_key' => null,
             ])->save();
             $this->recordTransition($before, $subscription, 'subscription.downgrade_canceled', $owner->id);
 
@@ -425,6 +439,7 @@ class SubscriptionLifecycle
                     'currency' => $subscription->scheduledPrice->currency,
                     'interval' => $subscription->scheduledPrice->billing_interval->value,
                     'effectiveAt' => $subscription->scheduled_plan_change_at?->toISOString(),
+                    'scheduleKey' => $subscription->scheduled_plan_change_key,
                 ],
                 'renewalEligible' => $subscription->current_period_starts_at !== null,
             ],
@@ -556,7 +571,7 @@ class SubscriptionLifecycle
         $this->recordTransition($before, $subscription, $action);
     }
 
-    private function effectiveStatus(Subscription $subscription, CarbonImmutable $now): SubscriptionStatus
+    public function effectiveStatus(Subscription $subscription, CarbonImmutable $now): SubscriptionStatus
     {
         if ($subscription->status === SubscriptionStatus::TRIALING
             && $subscription->trial_ends_at?->lessThanOrEqualTo($now)) {
@@ -583,6 +598,36 @@ class SubscriptionLifecycle
         }
 
         return $subscription->status;
+    }
+
+    /**
+     * Return the SQL projection equivalent of effectiveStatus for bounded monitoring aggregates.
+     * The alias is restricted to an identifier so callers cannot inject SQL through this method.
+     */
+    public function effectiveStatusSqlExpression(string $tableAlias, CarbonImmutable $now): string
+    {
+        if (preg_match('/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/', $tableAlias) !== 1) {
+            throw new LogicException('Subscription monitoring requires a valid table alias.');
+        }
+
+        $table = '`'.$tableAlias.'`';
+        $timestamp = "'".$now->utc()->format('Y-m-d H:i:s')."'";
+        $gracePeriodDays = max(0, (int) config('subscriptions.grace_period_days', 7));
+        $graceExpiration = DB::getDriverName() === 'sqlite'
+            ? "datetime({$table}.current_period_ends_at, '+{$gracePeriodDays} days') <= {$timestamp}"
+            : "DATE_ADD({$table}.current_period_ends_at, INTERVAL {$gracePeriodDays} DAY) <= {$timestamp}";
+
+        return "CASE
+            WHEN {$table}.status = 'trialing' AND {$table}.trial_ends_at <= {$timestamp} THEN 'expired'
+            WHEN {$table}.status = 'active' AND {$table}.current_period_ends_at <= {$timestamp}
+                AND {$table}.cancel_at_period_end = 1 THEN 'canceled'
+            WHEN {$table}.status = 'active' AND {$table}.current_period_ends_at <= {$timestamp}
+                AND {$table}.cancel_at_period_end = 0 AND {$graceExpiration} THEN 'expired'
+            WHEN {$table}.status = 'active' AND {$table}.current_period_ends_at <= {$timestamp}
+                AND {$table}.cancel_at_period_end = 0 THEN 'past_due'
+            WHEN {$table}.status = 'past_due' AND {$table}.grace_period_ends_at <= {$timestamp} THEN 'expired'
+            ELSE {$table}.status
+        END";
     }
 
     private function lockedCafeForOwner(User $owner): Cafe
@@ -658,6 +703,7 @@ class SubscriptionLifecycle
             'grace_period_ends_at' => $subscription->grace_period_ends_at?->toISOString(),
             'scheduled_subscription_plan_price_id' => $subscription->scheduled_subscription_plan_price_id,
             'scheduled_plan_change_at' => $subscription->scheduled_plan_change_at?->toISOString(),
+            'scheduled_plan_change_key' => $subscription->scheduled_plan_change_key,
         ];
     }
 

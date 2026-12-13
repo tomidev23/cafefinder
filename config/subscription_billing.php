@@ -8,6 +8,8 @@ return [
     'http_timeout_seconds' => (int) env('MIDTRANS_HTTP_TIMEOUT_SECONDS', 5),
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
+        'signature_secret_key' => env('MIDTRANS_SIGNATURE_SECRET_KEY'),
+        'previous_signature_secret_key' => env('MIDTRANS_PREVIOUS_SIGNATURE_SECRET_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
         'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
         'live_payments_enabled' => (bool) env('MIDTRANS_LIVE_PAYMENTS_ENABLED', false),

@@ -4,6 +4,7 @@ import {
     BarChart3,
     CalendarClock,
     ClipboardList,
+    CreditCard,
     KeyRound,
     Monitor,
     Megaphone,
@@ -40,6 +41,7 @@ const navGroups = [
     {
         label: 'Preferensi',
         items: [
+            { view: 'subscription', routeName: 'owner.subscription.dashboard', label: 'Subscription & Billing', icon: CreditCard },
             { routeName: 'profile.edit', label: 'Pengaturan', icon: Settings },
         ],
     },
@@ -141,6 +143,7 @@ export default function OwnerSidebar({
                                         {item.routeName ? (
                                             <Link
                                                 href={route(item.routeName)}
+                                                aria-current={isActive ? 'page' : undefined}
                                                 className={sharedClass}
                                             >
                                                 <Icon

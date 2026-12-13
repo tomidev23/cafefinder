@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\SubscriptionInvoicePurpose;
 use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionPaymentApplicationStatus;
 use App\Enums\SubscriptionPaymentStatus;
@@ -21,6 +22,7 @@ class SubscriptionPaymentApplication
     public function __construct(
         private readonly SubscriptionLifecycle $lifecycle,
         private readonly CafePromotionService $promotions,
+        private readonly SubscriptionDowngradePromotionSelectionService $promotionSelections,
     ) {}
 
     /** @param array<string, mixed> $providerStatus */
@@ -54,6 +56,12 @@ class SubscriptionPaymentApplication
 
             $paidAt = $evidence['paidAt'];
             $transactionId = $evidence['transactionId'];
+            $scheduleKey = $subscription->scheduled_plan_change_key;
+            $scheduledTargetMatches = $scheduleKey !== null
+                && (int) $subscription->scheduled_subscription_plan_price_id === (int) $invoice->subscription_plan_price_id
+                && $subscription->scheduled_plan_change_at !== null
+                && $invoice->period_starts_at?->equalTo($subscription->scheduled_plan_change_at) === true;
+            $invoiceScheduleKey = $this->scheduleKeyFromCycle($invoice->cycle_key);
             $alreadyApplied = $payment->fresh()->application_status === SubscriptionPaymentApplicationStatus::APPLIED;
             if ($alreadyApplied) {
                 return true;
@@ -101,6 +109,12 @@ class SubscriptionPaymentApplication
                     'failure_code' => 'provider_transaction_reference_conflict',
                 ])->save();
                 $this->requireReconciliation($invoice, $payment, 'provider_transaction_reference_conflict');
+                $this->audit($payment, 'subscription.payment.reconciliation_required', [
+                    'invoice_id' => $invoice->id,
+                    'reason_code' => 'provider_transaction_reference_conflict',
+                    'amount_rupiah' => $payment->amount,
+                    'currency' => 'IDR',
+                ]);
 
                 return false;
             }
@@ -112,6 +126,21 @@ class SubscriptionPaymentApplication
                 'provider_amount' => $evidence['providerAmount'],
                 'provider_currency' => $evidence['providerCurrency'],
             ])->save();
+
+            if (($invoice->purpose === SubscriptionInvoicePurpose::SCHEDULED_PLAN_CHANGE && ! $scheduledTargetMatches)
+                || ($invoiceScheduleKey !== null && $invoiceScheduleKey !== $scheduleKey)) {
+                $this->requireReconciliation($invoice, $payment, 'schedule_identity_mismatch');
+                $this->audit($payment, 'subscription.payment.schedule_identity_mismatch', [
+                    'invoice_id' => $invoice->id,
+                    'subscription_id' => $subscription->id,
+                    'invoice_schedule_key' => $invoiceScheduleKey,
+                    'current_schedule_key' => $scheduleKey,
+                    'amount_rupiah' => $payment->amount,
+                    'currency' => 'IDR',
+                ]);
+
+                return false;
+            }
 
             if ($evidence['providerAmount'] !== $invoice->total_amount
                 || $evidence['providerCurrency'] !== 'IDR'
@@ -133,6 +162,10 @@ class SubscriptionPaymentApplication
 
                 return false;
             }
+
+            $priceBeforeApplication = $subscription->price()->with('plan')->first();
+            $isScheduledDowngrade = $scheduledTargetMatches
+                && $this->isPlanDowngrade($priceBeforeApplication, $targetPrice);
 
             $activation = $this->activationPeriod($cafe, $subscription, $invoice, $payment, $paidAt, $targetPrice);
             if ($activation === null) {
@@ -174,6 +207,7 @@ class SubscriptionPaymentApplication
             }
 
             $targetPriceId = (int) $targetPrice->id;
+            $appliedScheduleKey = $scheduledTargetMatches ? $scheduleKey : null;
 
             $appliedSubscription = $activation['subscription'];
             if ($activation['new_subscription']) {
@@ -193,8 +227,9 @@ class SubscriptionPaymentApplication
                     $subscription->forceFill([
                         'scheduled_subscription_plan_price_id' => $targetPriceId,
                         'scheduled_plan_change_at' => $activation['startsAt'],
+                        'scheduled_plan_change_key' => $appliedScheduleKey,
                     ])->save();
-                    $subscription->applyVerifiedScheduledPrice($targetPriceId);
+                    $subscription->applyVerifiedScheduledPrice($targetPriceId, $appliedScheduleKey);
                 } elseif ($subscription->scheduled_subscription_plan_price_id !== null) {
                     $subscription->forceFill([
                         'scheduled_subscription_plan_price_id' => null,
@@ -243,7 +278,34 @@ class SubscriptionPaymentApplication
                 'currency' => 'IDR',
                 'paid_at' => $paidAt->toISOString(),
             ]);
-            $this->promotions->reconcileLockedCafe($cafe);
+            $selectedPromotionIds = [];
+            if ($appliedScheduleKey !== null && $isScheduledDowngrade) {
+                if ($invoiceScheduleKey === $appliedScheduleKey) {
+                    $selectedPromotionIds = $this->promotionSelections->selectionsForApplication(
+                        $subscription,
+                        $appliedScheduleKey,
+                        $cafe,
+                        $this->promotionSelections->targetPlanSlotLimit($targetPrice),
+                    );
+                } else {
+                    $this->audit($payment, 'subscription.downgrade.promotion_selection_skipped', [
+                        'invoice_id' => $invoice->id,
+                        'subscription_id' => $subscription->id,
+                        'schedule_key' => $appliedScheduleKey,
+                        'reason_code' => 'invoice_schedule_identity_missing',
+                    ]);
+                }
+            }
+            $this->promotions->reconcileLockedCafe($cafe, $selectedPromotionIds);
+            if ($appliedScheduleKey !== null) {
+                if ($appliedSubscription->id !== $subscription->id) {
+                    $subscription->forceFill([
+                        'scheduled_subscription_plan_price_id' => null,
+                        'scheduled_plan_change_at' => null,
+                    ])->save();
+                }
+                $subscription->completeVerifiedScheduledChange($appliedScheduleKey);
+            }
 
             return true;
         }, attempts: 3);
@@ -270,7 +332,7 @@ class SubscriptionPaymentApplication
         }
 
         $transactionId = $providerStatus['transaction_id'] ?? null;
-        $settlementTime = $providerStatus['settlement_time'] ?? $providerStatus['transaction_time'] ?? null;
+        $settlementTime = $providerStatus['settlement_time'] ?? null;
         if (! is_string($transactionId) || $transactionId === '' || ! is_string($settlementTime)) {
             return null;
         }
@@ -389,6 +451,24 @@ class SubscriptionPaymentApplication
         return $payment->payment_method === 'qris'
             ? $providerType === 'qris'
             : in_array($providerType, ['bank_transfer', 'echannel', 'permata_va', 'bca_va', 'bni_va', 'bri_va', 'cimb_va', 'danamon_va', 'bsi_va', 'seabank_va', 'saqu_va'], true);
+    }
+
+    private function scheduleKeyFromCycle(string $cycleKey): ?string
+    {
+        if (preg_match('/\:schedule\:([0-9a-f-]{36})(?:\:retry\:\d+)?\z/i', $cycleKey, $matches) !== 1) {
+            return null;
+        }
+
+        return strtolower($matches[1]);
+    }
+
+    private function isPlanDowngrade(?SubscriptionPlanPrice $currentPrice, SubscriptionPlanPrice $targetPrice): bool
+    {
+        $currentPlan = $currentPrice?->plan()->first();
+        $targetPlan = $targetPrice->plan()->first();
+
+        return $currentPlan !== null && $targetPlan !== null
+            && $targetPlan->sort_order < $currentPlan->sort_order;
     }
 
     private function requireReconciliation(SubscriptionInvoice $invoice, SubscriptionPayment $payment, string $reason): void

@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -94,6 +96,51 @@ return new class extends Migration
      */
     public function down(): void
     {
+        $historyTables = [
+            'subscriptions',
+            'subscription_downgrade_promotion_selections',
+            'subscription_webhook_events',
+            'subscription_payments',
+            'subscription_invoices',
+        ];
+        $history = [];
+
+        foreach ($historyTables as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->exists()) {
+                $history[] = $table;
+            }
+        }
+
+        if (Schema::hasTable('platform_audit_logs') && DB::table('platform_audit_logs')
+            ->where(function (Builder $query): void {
+                $query->where('action', 'like', 'subscription.%')
+                    ->orWhere('target_type', 'like', '%Subscription%');
+            })
+            ->exists()) {
+            $history[] = 'platform_audit_logs(subscription history)';
+        }
+
+        if ($history !== []) {
+            throw new RuntimeException(
+                'Subscription foundation rollback refused; historical subscription or financial records exist in: '
+                .implode(', ', $history).'. Preserve them and use a forward-fix strategy.',
+            );
+        }
+
+        $dependentTables = array_values(array_filter([
+            'subscription_downgrade_promotion_selections',
+            'subscription_webhook_events',
+            'subscription_payments',
+            'subscription_invoices',
+        ], fn (string $table): bool => Schema::hasTable($table)));
+
+        if ($dependentTables !== []) {
+            throw new RuntimeException(
+                'Subscription foundation rollback refused; dependent subscription migrations must be rolled back first: '
+                .implode(', ', $dependentTables).'.',
+            );
+        }
+
         Schema::dropIfExists('subscriptions');
         Schema::dropIfExists('subscription_plan_features');
         Schema::dropIfExists('subscription_plan_prices');

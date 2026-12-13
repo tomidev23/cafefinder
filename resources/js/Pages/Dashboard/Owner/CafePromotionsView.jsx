@@ -70,19 +70,30 @@ export default function CafePromotionsView({ notify = () => {} }) {
     const [error, setError] = useState('');
     const [form, setForm] = useState(emptyForm);
     const [editingId, setEditingId] = useState(null);
+    const [downgradeSelection, setDowngradeSelection] = useState(null);
+    const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
+    const [selectionLoading, setSelectionLoading] = useState(true);
+    const [selectionSaving, setSelectionSaving] = useState(false);
+    const [selectionError, setSelectionError] = useState('');
 
     const load = useCallback(async (requestedPage = page) => {
         setLoading(true);
         setError('');
         try {
-            const result = await jsonRequest('owner.promotions.index', {
-                params: { page: requestedPage },
-            });
+            const [result, selectionResult] = await Promise.all([
+                jsonRequest('owner.promotions.index', { params: { page: requestedPage } }),
+                jsonRequest('owner.subscription.downgrade.promotions.show'),
+            ]);
             setPayload(result.data);
+            setDowngradeSelection(selectionResult.data);
+            const eligibleIds = new Set((selectionResult.data.candidates || []).map((promotion) => promotion.id));
+            setSelectedPromotionIds((selectionResult.data.selectedPromotionIds || []).filter((id) => eligibleIds.has(id)));
+            setSelectionError('');
         } catch (failure) {
             setError(failure.message || 'Promosi belum dapat dimuat.');
         } finally {
             setLoading(false);
+            setSelectionLoading(false);
         }
     }, [page]);
 
@@ -151,6 +162,37 @@ export default function CafePromotionsView({ notify = () => {} }) {
         }
     };
 
+    const saveDowngradeSelection = async (clear = false) => {
+        if (!downgradeSelection?.scheduleKey) return;
+        const action = clear ? 'menghapus' : 'menyimpan';
+        if (!window.confirm(`Konfirmasi ${action} pilihan promosi untuk downgrade? Promosi periode berjalan tidak berubah. Pilihan akan divalidasi kembali saat tanggal efektif.`)) return;
+
+        setSelectionSaving(true);
+        setSelectionError('');
+        try {
+            const result = await jsonRequest(
+                clear ? 'owner.subscription.downgrade.promotions.destroy' : 'owner.subscription.downgrade.promotions.update',
+                {
+                    method: clear ? 'DELETE' : 'PUT',
+                    data: {
+                        schedule_key: downgradeSelection.scheduleKey,
+                        ...(clear ? {} : { promotion_ids: selectedPromotionIds }),
+                    },
+                },
+            );
+            setDowngradeSelection(result.data);
+            setSelectedPromotionIds(result.data.selectedPromotionIds || []);
+            notify(clear ? 'Pilihan promosi dihapus.' : 'Pilihan promosi disimpan untuk downgrade.');
+        } catch (failure) {
+            setSelectionError(failure.message || 'Pilihan promosi belum dapat disimpan.');
+            if (failure.status === 409) {
+                await load(page);
+            }
+        } finally {
+            setSelectionSaving(false);
+        }
+    };
+
     const slot = payload?.slots;
     const promotions = payload?.data || [];
     const slotMessage = !slot
@@ -195,6 +237,75 @@ export default function CafePromotionsView({ notify = () => {} }) {
                     </button>
                 </div>
             )}
+
+            <section className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-sm dark:border-amber-900/70 dark:bg-amber-950/20" aria-labelledby="downgrade-promotion-selection-heading">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 id="downgrade-promotion-selection-heading" className="font-semibold text-stone-900 dark:text-white">Promosi yang dipertahankan saat downgrade</h2>
+                        <p className="mt-1 max-w-3xl text-sm leading-6 text-stone-600 dark:text-stone-300">
+                            Pilihan ini tidak mengubah promosi pada periode berjalan. Kami akan memeriksa ulang status dan kuota saat downgrade berlaku; promosi yang sudah tidak memenuhi syarat tidak akan diaktifkan kembali.
+                        </p>
+                    </div>
+                    <button type="button" disabled={selectionLoading || selectionSaving} onClick={() => load(page)} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-950 disabled:opacity-50 dark:border-amber-800 dark:text-amber-200">
+                        {selectionLoading ? 'Memuat…' : 'Muat ulang'}
+                    </button>
+                </div>
+
+                {selectionError && <p role="alert" className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-stone-900 dark:text-rose-200">{selectionError}</p>}
+
+                {selectionLoading ? (
+                    <p role="status" className="text-sm text-stone-600 dark:text-stone-300">Memuat jadwal downgrade…</p>
+                ) : !downgradeSelection?.scheduleKey ? (
+                    <p className="rounded-lg bg-white/80 p-4 text-sm text-stone-600 dark:bg-stone-900/70 dark:text-stone-300">{downgradeSelection?.message || 'Belum ada downgrade terjadwal.'}</p>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg bg-white/80 p-3 dark:bg-stone-900/70"><span className="block text-xs text-stone-500">Paket saat ini</span><strong className="mt-1 block capitalize text-stone-900 dark:text-white">{downgradeSelection.currentPlan || '—'} · {downgradeSelection.currentSlotLimit} slot</strong></div>
+                            <div className="rounded-lg bg-white/80 p-3 dark:bg-stone-900/70"><span className="block text-xs text-stone-500">Paket tujuan</span><strong className="mt-1 block capitalize text-stone-900 dark:text-white">{downgradeSelection.targetPlan || '—'} · {downgradeSelection.targetSlotLimit} slot</strong></div>
+                            <div className="rounded-lg bg-white/80 p-3 dark:bg-stone-900/70"><span className="block text-xs text-stone-500">Efektif</span><strong className="mt-1 block text-stone-900 dark:text-white">{localDateTime(downgradeSelection.effectiveAt)}</strong></div>
+                            <div className="rounded-lg bg-white/80 p-3 dark:bg-stone-900/70"><span className="block text-xs text-stone-500">Slot terpakai saat ini</span><strong className="mt-1 block text-stone-900 dark:text-white">{downgradeSelection.activePromotionCount} / {downgradeSelection.currentSlotLimit}</strong></div>
+                        </div>
+                        {downgradeSelection.editable ? (
+                            <>
+                                <p className="text-xs text-stone-600 dark:text-stone-300">Pilih hingga {downgradeSelection.targetSlotLimit} promosi aktif. Jika tidak memilih, sistem mempertahankan promosi aktif paling awal, lalu memakai ID terkecil sebagai pemecah seri.</p>
+                                {downgradeSelection.selectedPromotions?.some((promotion) => !promotion.eligible) && (
+                                    <div role="status" className="rounded-lg border border-amber-300 bg-white/80 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-stone-900/70 dark:text-amber-100">
+                                        <p className="font-semibold">Pilihan tersimpan yang perlu ditinjau</p>
+                                        <ul className="mt-1 list-inside list-disc">
+                                            {downgradeSelection.selectedPromotions.filter((promotion) => !promotion.eligible).map((promotion) => (
+                                                <li key={promotion.id}>{promotion.title} — {statusLabels[promotion.status] || 'Tidak memenuhi syarat'}; pilihan ini akan dibersihkan saat Anda menyimpan perubahan.</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {downgradeSelection.candidates?.length ? (
+                                    <fieldset disabled={selectionSaving} className="space-y-2">
+                                        <legend className="mb-2 text-sm font-medium text-stone-800 dark:text-stone-100">Promosi aktif yang dapat dipilih</legend>
+                                        {downgradeSelection.candidates.map((promotion) => {
+                                            const checked = selectedPromotionIds.includes(promotion.id);
+                                            const atLimit = selectedPromotionIds.length >= downgradeSelection.targetSlotLimit;
+                                            return (
+                                                <label key={promotion.id} className="flex items-center gap-3 rounded-lg border border-stone-200 bg-white p-3 text-sm dark:border-stone-800 dark:bg-stone-900">
+                                                    <input type="checkbox" checked={checked} disabled={!checked && atLimit} onChange={(event) => setSelectedPromotionIds((current) => event.target.checked ? [...current, promotion.id] : current.filter((id) => id !== promotion.id))} className="rounded border-stone-300 text-amber-800 focus:ring-amber-700" />
+                                                    <span className="min-w-0 flex-1"><strong className="block text-stone-900 dark:text-white">{promotion.title}</strong><span className="text-xs text-stone-500">Aktif sejak {localDateTime(promotion.activatedAt)} · berakhir {localDateTime(promotion.endsAt)}</span></span>
+                                                </label>
+                                            );
+                                        })}
+                                    </fieldset>
+                                ) : (
+                                    <p className="rounded-lg bg-white/80 p-4 text-sm text-stone-600 dark:bg-stone-900/70 dark:text-stone-300">Tidak ada promosi aktif yang dapat dipilih. Sistem akan memakai fallback jika masih ada promosi yang memenuhi syarat saat downgrade.</p>
+                                )}
+                                <div className="flex flex-wrap gap-2">
+                                    <button type="button" disabled={selectionSaving || selectedPromotionIds.length > downgradeSelection.targetSlotLimit} onClick={() => saveDowngradeSelection(false)} className="rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{selectionSaving ? 'Menyimpan…' : 'Simpan pilihan'}</button>
+                                    {downgradeSelection.selectedPromotionIds?.length > 0 && <button type="button" disabled={selectionSaving} onClick={() => saveDowngradeSelection(true)} className="rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-700 disabled:opacity-50 dark:border-stone-700 dark:text-stone-200">Hapus pilihan</button>}
+                                </div>
+                            </>
+                        ) : (
+                            <p className="rounded-lg bg-white/80 p-4 text-sm text-stone-600 dark:bg-stone-900/70 dark:text-stone-300">{downgradeSelection.message}</p>
+                        )}
+                    </div>
+                )}
+            </section>
 
             <form id="owner-promotion-form" onSubmit={submit} className="grid gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900 md:grid-cols-2">
                 <div className="md:col-span-2">

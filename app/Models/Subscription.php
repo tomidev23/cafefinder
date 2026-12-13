@@ -51,6 +51,12 @@ class Subscription extends Model
         return $this->hasMany(SubscriptionInvoice::class);
     }
 
+    /** @return HasMany<SubscriptionDowngradePromotionSelection, $this> */
+    public function downgradePromotionSelections(): HasMany
+    {
+        return $this->hasMany(SubscriptionDowngradePromotionSelection::class);
+    }
+
     protected static function booted(): void
     {
         static::updating(function (self $subscription): void {
@@ -101,10 +107,14 @@ class Subscription extends Model
         static::deleting(fn (): never => throw new LogicException('Subscription history cannot be deleted.'));
     }
 
-    public function applyVerifiedScheduledPrice(int $priceId): void
+    public function applyVerifiedScheduledPrice(int $priceId, ?string $scheduleKey = null): void
     {
         if ((int) $this->scheduled_subscription_plan_price_id !== $priceId || DB::transactionLevel() < 1) {
             throw new LogicException('A plan price can only be applied from its verified scheduled target in a transaction.');
+        }
+
+        if ($this->scheduled_plan_change_key !== null && $this->scheduled_plan_change_key !== $scheduleKey) {
+            throw new LogicException('A scheduled plan price must be applied with its matching schedule identity.');
         }
 
         $this->applyingVerifiedPrice = true;
@@ -116,6 +126,18 @@ class Subscription extends Model
         ])->save();
         $this->verifiedPriceId = null;
         $this->applyingVerifiedPrice = false;
+    }
+
+    public function completeVerifiedScheduledChange(string $scheduleKey): void
+    {
+        if (DB::transactionLevel() < 1
+            || $this->scheduled_plan_change_key !== $scheduleKey
+            || $this->scheduled_subscription_plan_price_id !== null
+            || $this->scheduled_plan_change_at !== null) {
+            throw new LogicException('A schedule identity can only be cleared after its verified change is completed.');
+        }
+
+        $this->forceFill(['scheduled_plan_change_key' => null])->save();
     }
 
     /** @param array<string, mixed> $attributes */
@@ -169,6 +191,7 @@ class Subscription extends Model
             'cancel_at_period_end' => 'boolean',
             'cancellation_scheduled_at' => 'datetime',
             'scheduled_plan_change_at' => 'datetime',
+            'scheduled_plan_change_key' => 'string',
             'canceled_at' => 'datetime',
             'ended_at' => 'datetime',
         ];

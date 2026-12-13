@@ -295,6 +295,8 @@ class SubscriptionLifecycleTest extends TestCase
         $lifecycle = app(SubscriptionLifecycle::class);
 
         $scheduled = $lifecycle->scheduleDowngrade($owner, 'growth', BillingInterval::MONTHLY);
+        $firstScheduleKey = $scheduled->scheduled_plan_change_key;
+        $this->assertIsString($firstScheduleKey);
         $growthPrice = $scheduled->scheduledPrice;
         $this->assertSame($proPrice->id, $scheduled->subscription_plan_price_id);
         $this->assertSame('active', $scheduled->status->value);
@@ -306,11 +308,13 @@ class SubscriptionLifecycleTest extends TestCase
         $replacement = $lifecycle->scheduleDowngrade($owner, 'starter', BillingInterval::MONTHLY);
         $this->assertSame($proPrice->id, $replacement->subscription_plan_price_id);
         $this->assertSame('starter', $replacement->scheduledPrice->plan->slug);
+        $this->assertNotSame($firstScheduleKey, $replacement->scheduled_plan_change_key);
         $this->assertDatabaseCount('platform_audit_logs', 2);
 
         $canceled = $lifecycle->cancelScheduledDowngrade($owner);
         $this->assertNull($canceled->scheduled_subscription_plan_price_id);
         $this->assertNull($canceled->scheduled_plan_change_at);
+        $this->assertNull($canceled->scheduled_plan_change_key);
         $this->assertDatabaseCount('platform_audit_logs', 3);
     }
 
@@ -321,10 +325,12 @@ class SubscriptionLifecycleTest extends TestCase
         $lifecycle = app(SubscriptionLifecycle::class);
 
         $first = $lifecycle->scheduleDowngrade($owner, 'starter', BillingInterval::MONTHLY);
+        $scheduleKey = $first->scheduled_plan_change_key;
         $auditCount = PlatformAuditLog::query()->count();
         $retry = $lifecycle->scheduleDowngrade($owner, 'starter', BillingInterval::MONTHLY);
 
         $this->assertSame($first->id, $retry->id);
+        $this->assertSame($scheduleKey, $retry->scheduled_plan_change_key);
         $this->assertSame($auditCount, PlatformAuditLog::query()->count());
         $this->assertSame($subscription->subscription_plan_price_id, $retry->subscription_plan_price_id);
 
@@ -643,6 +649,7 @@ class SubscriptionLifecycleTest extends TestCase
             $this->assertSame('Simulated audit storage failure.', $exception->getMessage());
             $this->assertNull($subscription->fresh()->scheduled_subscription_plan_price_id);
             $this->assertNull($subscription->fresh()->scheduled_plan_change_at);
+            $this->assertNull($subscription->fresh()->scheduled_plan_change_key);
             $this->assertDatabaseCount('platform_audit_logs', 0);
         }
     }

@@ -51,6 +51,7 @@ class SubscriptionCatalog
                     'name' => $plan->name,
                     'eyebrow' => $plan->eyebrow,
                     'description' => $plan->description,
+                    'sortOrder' => (int) $plan->sort_order,
                     'prices' => [
                         'monthly' => $this->priceData($monthly),
                         'annual' => $this->priceData($annual),

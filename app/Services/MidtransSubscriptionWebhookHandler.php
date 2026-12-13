@@ -14,6 +14,7 @@ use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionWebhookEvent;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class MidtransSubscriptionWebhookHandler
@@ -115,12 +116,12 @@ class MidtransSubscriptionWebhookHandler
         if ($transactionStatus === 'settlement') {
             try {
                 $this->application->apply($payment->id, $status->data);
-            } catch (QueryException) {
-                $this->markReconciliation($payment, $event, 'provider_transaction_reference_conflict');
+            } catch (QueryException $exception) {
+                $this->recordSettlementFailure($event->id, $payment->id, $exception);
 
-                return 200;
-            } catch (Throwable) {
-                $this->failEvent($event->id, 'settlement_processing_failed');
+                return 503;
+            } catch (Throwable $exception) {
+                $this->recordSettlementFailure($event->id, $payment->id, $exception);
 
                 return 503;
             }
@@ -241,6 +242,42 @@ class MidtransSubscriptionWebhookHandler
             'failure_code' => $failureCode,
             'updated_at' => now()->utc(),
         ]);
+    }
+
+    private function recordSettlementFailure(int $eventId, int $paymentId, Throwable $exception): void
+    {
+        $context = [
+            'webhook_event_id' => $eventId,
+            'payment_id' => $paymentId,
+            'exception_class' => $exception::class,
+            'failure_code' => 'settlement_processing_failed',
+        ];
+
+        if ($exception instanceof QueryException) {
+            $sqlState = $exception->errorInfo[0] ?? null;
+            $driverCode = $exception->errorInfo[1] ?? null;
+
+            if (is_string($sqlState) && preg_match('/\A[A-Z0-9]{5}\z/i', $sqlState) === 1) {
+                $context['sql_state'] = strtoupper($sqlState);
+            }
+
+            if (is_int($driverCode) || (is_string($driverCode) && ctype_digit($driverCode))) {
+                $context['driver_code'] = (int) $driverCode;
+            }
+        }
+
+        Log::error('Verified subscription settlement could not be applied; reconciliation is required.', $context);
+
+        try {
+            $this->failEvent($eventId, 'settlement_processing_failed');
+        } catch (Throwable $persistenceException) {
+            Log::critical('Subscription webhook failure state could not be persisted.', [
+                'webhook_event_id' => $eventId,
+                'payment_id' => $paymentId,
+                'exception_class' => $persistenceException::class,
+                'failure_code' => 'webhook_failure_state_persistence_failed',
+            ]);
+        }
     }
 
     private function markReconciliation(SubscriptionPayment $payment, SubscriptionWebhookEvent $event, string $reason): void

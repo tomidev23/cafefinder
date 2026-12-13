@@ -19,6 +19,8 @@ use App\Models\SubscriptionPlanPrice;
 use App\Models\SubscriptionWebhookEvent;
 use App\Models\User;
 use App\Services\CafePromotionService;
+use App\Services\Payments\MidtransSnapGateway;
+use App\Services\SubscriptionDowngradePromotionSelectionService;
 use App\Services\SubscriptionInvoiceEngine;
 use App\Services\SubscriptionLifecycle;
 use App\Services\SubscriptionPaymentApplication;
@@ -29,7 +31,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Mockery;
+use PDOException;
 use Tests\TestCase;
 
 class SubscriptionBillingTest extends TestCase
@@ -45,6 +51,8 @@ class SubscriptionBillingTest extends TestCase
             'subscription_billing.enabled' => true,
             'subscription_billing.tax_rate_basis_points' => 0,
             'subscription_billing.midtrans.server_key' => 'SB-test-server-key',
+            'subscription_billing.midtrans.signature_secret_key' => 'SB-test-signature-secret',
+            'subscription_billing.midtrans.previous_signature_secret_key' => null,
             'subscription_billing.midtrans.client_key' => null,
             'subscription_billing.midtrans.is_production' => false,
             'subscription_billing.midtrans.live_payments_enabled' => false,
@@ -153,6 +161,109 @@ class SubscriptionBillingTest extends TestCase
             'id' => $invoice->id,
             'status' => SubscriptionInvoiceStatus::ISSUED->value,
         ]);
+    }
+
+    public function test_webhook_signature_uses_the_separate_midtrans_signature_secret_key(): void
+    {
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+        $status = $this->settledStatus($payment);
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response($status, 200),
+        ]);
+
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $payment,
+            $this->signature($payment, '149000.00'),
+        ))->assertOk();
+
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'application_status' => SubscriptionPaymentApplicationStatus::APPLIED->value,
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $cafe->id,
+            'status' => SubscriptionStatus::ACTIVE->value,
+        ]);
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.sandbox.midtrans.com/'));
+    }
+
+    public function test_webhook_signature_rotation_accepts_previous_secret_without_using_server_key(): void
+    {
+        config(['subscription_billing.midtrans.previous_signature_secret_key' => 'SB-previous-signature-secret']);
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response($this->settledStatus($payment), 200),
+        ]);
+
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $payment,
+            $this->signature($payment, '149000.00', 'SB-previous-signature-secret'),
+        ))->assertOk();
+
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $cafe->id,
+            'status' => SubscriptionStatus::ACTIVE->value,
+        ]);
+    }
+
+    public function test_server_key_is_not_accepted_as_a_notification_signature_secret(): void
+    {
+        Http::preventStrayRequests();
+        [$owner] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $payment,
+            $this->signature($payment, '149000.00', 'SB-test-server-key'),
+        ))->assertForbidden();
+
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'status' => SubscriptionPaymentStatus::PENDING->value,
+        ]);
+    }
+
+    public function test_production_status_reconciliation_keeps_production_endpoint_when_live_checkout_is_disabled(): void
+    {
+        config([
+            'subscription_billing.midtrans.is_production' => true,
+            'subscription_billing.midtrans.live_payments_enabled' => false,
+        ]);
+        Http::fake([
+            'https://api.midtrans.com/v2/*/status' => Http::response(['order_id' => 'CF-prod-order'], 200),
+        ]);
+
+        $result = app(MidtransSnapGateway::class)->transactionStatus('CFprod-order');
+
+        $this->assertTrue($result->available);
+        $this->assertTrue($result->found);
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.midtrans.com/'));
+    }
+
+    public function test_gateway_refuses_to_create_production_checkout_when_live_payments_are_disabled(): void
+    {
+        config([
+            'subscription_billing.midtrans.is_production' => true,
+            'subscription_billing.midtrans.live_payments_enabled' => false,
+        ]);
+        Http::preventStrayRequests();
+        $payment = new SubscriptionPayment;
+        $payment->forceFill(['provider_order_id' => 'CF-order', 'amount' => 149000, 'payment_method' => 'qris']);
+
+        $result = app(MidtransSnapGateway::class)->createCheckout($payment, [
+            'expires_at' => now()->addMinutes(10)->toISOString(),
+            'invoice_number' => 'CF-INV-TEST',
+            'plan_name_snapshot' => 'Starter',
+            'billing_interval' => 'monthly',
+        ]);
+
+        $this->assertFalse($result->accepted);
+        $this->assertSame('production_payments_disabled', $result->failureCode);
     }
 
     public function test_invalid_webhook_signature_cannot_poison_a_later_valid_notification(): void
@@ -336,6 +447,149 @@ class SubscriptionBillingTest extends TestCase
         ]);
     }
 
+    public function test_actual_provider_transaction_reference_conflict_is_reconciled_without_duplicate_entitlement(): void
+    {
+        Http::preventStrayRequests();
+        [$firstOwner, $firstCafe] = $this->ownerWithCafe();
+        [$secondOwner, $secondCafe] = $this->ownerWithCafe();
+        $firstInvoice = $this->createInvoice($firstOwner);
+        $secondInvoice = $this->createInvoice($secondOwner);
+        $firstPayment = $this->createPayment($firstInvoice);
+        $secondPayment = $this->createPayment($secondInvoice);
+        $transactionId = 'shared-provider-transaction';
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::sequence()
+                ->push($this->settledStatus($firstPayment, ['transaction_id' => $transactionId]), 200)
+                ->push($this->settledStatus($secondPayment, ['transaction_id' => $transactionId]), 200),
+        ]);
+
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $firstPayment,
+            $this->signature($firstPayment, '149000.00'),
+        ))->assertOk();
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $secondPayment,
+            $this->signature($secondPayment, '149000.00'),
+        ))->assertOk();
+
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $secondPayment->id,
+            'provider_transaction_id' => null,
+            'status' => SubscriptionPaymentStatus::SUCCESSFUL->value,
+            'application_status' => SubscriptionPaymentApplicationStatus::RECONCILIATION_REQUIRED->value,
+            'failure_code' => 'provider_transaction_reference_conflict',
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $firstCafe->id,
+            'status' => SubscriptionStatus::ACTIVE->value,
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $secondCafe->id,
+            'status' => SubscriptionStatus::PENDING_PAYMENT->value,
+        ]);
+        $this->assertSame(1, Subscription::query()->where('status', SubscriptionStatus::ACTIVE)->count());
+        $this->assertDatabaseHas('platform_audit_logs', [
+            'action' => 'subscription.payment.reconciliation_required',
+            'target_type' => SubscriptionPayment::class,
+            'target_id' => (string) $secondPayment->id,
+        ]);
+    }
+
+    public function test_unrelated_database_exceptions_are_retryable_and_never_mislabeled_as_provider_conflicts(): void
+    {
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+        $otherPayment = $this->createPayment($invoice);
+
+        $unrelatedUniqueViolation = $this->captureQueryException(fn () => DB::table('subscription_payments')
+            ->where('id', $otherPayment->id)
+            ->update(['reference' => $payment->reference]));
+
+        $foreignKeyViolation = $this->captureQueryException(fn () => DB::table('subscription_payments')->insert([
+            'subscription_invoice_id' => 999999999,
+            'reference' => 'SP-'.str()->ulid(),
+            'provider' => 'midtrans',
+            'provider_order_id' => 'CF'.str()->ulid(),
+            'idempotency_key' => hash('sha256', 'invalid-payment-'.str()->ulid()),
+            'payment_method' => 'qris',
+            'currency' => 'IDR',
+            'amount' => $invoice->total_amount,
+            'status' => SubscriptionPaymentStatus::PENDING->value,
+            'application_status' => SubscriptionPaymentApplicationStatus::PENDING->value,
+            'created_at' => now()->utc(),
+            'updated_at' => now()->utc(),
+        ]));
+
+        $unexpectedDatabaseException = $this->captureQueryException(fn () => DB::table('missing_subscription_test_table')->first());
+        $retryExhaustion = new PDOException('transaction retry limit reached', 40001);
+        $retryExhaustion->errorInfo = ['40001', 1213, 'transaction retry limit reached'];
+        $retryExhaustion = new QueryException('mariadb', 'UPDATE subscriptions SET status = ?', [], $retryExhaustion);
+        $exceptions = [
+            $unrelatedUniqueViolation,
+            $foreignKeyViolation,
+            $unexpectedDatabaseException,
+            $retryExhaustion,
+        ];
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::sequence()
+                ->push($this->settledStatus($payment, ['transaction_id' => 'conflict-test-1']), 200)
+                ->push($this->settledStatus($payment, ['transaction_id' => 'conflict-test-2']), 200)
+                ->push($this->settledStatus($payment, ['transaction_id' => 'conflict-test-3']), 200)
+                ->push($this->settledStatus($payment, ['transaction_id' => 'conflict-test-4']), 200),
+        ]);
+        Log::spy();
+
+        foreach ($exceptions as $index => $exception) {
+            $application = Mockery::mock(SubscriptionPaymentApplication::class);
+            $application->shouldReceive('apply')->once()->andThrow($exception);
+            app()->instance(SubscriptionPaymentApplication::class, $application);
+
+            $notification = $this->notification(
+                $payment,
+                $this->signature($payment, '149000.00'),
+            );
+            $notification['transaction_id'] = 'notification-conflict-test-'.($index + 1);
+
+            $this->postJson(route('api.webhooks.midtrans.subscriptions'), $notification)->assertServiceUnavailable();
+        }
+
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'status' => SubscriptionPaymentStatus::PENDING->value,
+            'application_status' => SubscriptionPaymentApplicationStatus::PENDING->value,
+            'provider_transaction_id' => null,
+        ]);
+        $this->assertDatabaseHas('subscription_invoices', [
+            'id' => $invoice->id,
+            'status' => SubscriptionInvoiceStatus::ISSUED->value,
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $cafe->id,
+            'status' => SubscriptionStatus::PENDING_PAYMENT->value,
+        ]);
+        $this->assertDatabaseCount('subscription_webhook_events', count($exceptions));
+        $this->assertSame(
+            count($exceptions),
+            SubscriptionWebhookEvent::query()->where('processing_status', 'failed')
+                ->where('failure_code', 'settlement_processing_failed')->count(),
+        );
+        $this->assertSame(0, PlatformAuditLog::query()->where('action', 'subscription.payment.verified_and_applied')->count());
+        Log::shouldHaveReceived('error')->times(count($exceptions))->with(
+            'Verified subscription settlement could not be applied; reconciliation is required.',
+            Mockery::on(fn (array $context): bool => isset($context['payment_id'], $context['webhook_event_id'])
+                && $context['failure_code'] === 'settlement_processing_failed'
+                && ! array_key_exists('sql', $context)
+                && ! array_key_exists('bindings', $context)
+                && ! array_key_exists('signature', $context)
+                && ! array_key_exists('payload', $context)),
+        );
+        $this->assertSame(0, SubscriptionPayment::query()
+            ->where('failure_code', 'provider_transaction_reference_conflict')
+            ->count());
+    }
+
     public function test_timely_settlement_is_applied_after_invoice_expiry_job_ran(): void
     {
         Http::preventStrayRequests();
@@ -513,12 +767,22 @@ class SubscriptionBillingTest extends TestCase
         }
 
         app(SubscriptionLifecycle::class)->scheduleDowngrade($owner, 'growth', BillingInterval::MONTHLY);
+        $scheduled = $subscription->fresh();
+        app(SubscriptionDowngradePromotionSelectionService::class)->saveSelection(
+            $owner,
+            (string) $scheduled->scheduled_plan_change_key,
+            [(int) $promotions[1]->id],
+        );
         $invoice = app(SubscriptionInvoiceEngine::class)->issue(
             $owner,
             'growth',
             BillingInterval::MONTHLY,
             'promo-downgrade-'.str()->random(16),
         );
+        DB::table('subscription_invoices')->where('id', $invoice->id)->update([
+            'cycle_key' => preg_replace('/\\:schedule\\:[0-9a-f-]{36}\\z/i', '', $invoice->cycle_key),
+        ]);
+        $invoice->refresh();
         $payment = $this->createPayment($invoice);
         $this->travelTo($periodEnd);
 
@@ -536,11 +800,175 @@ class SubscriptionBillingTest extends TestCase
             ->where('status', CafePromotionStatus::PAUSED->value)->count());
         $this->assertSame($promotions[0]->id, CafePromotion::query()
             ->where('cafe_id', $cafe->id)->where('status', CafePromotionStatus::ACTIVE->value)->value('id'));
+        $this->assertDatabaseHas('platform_audit_logs', [
+            'action' => 'subscription.downgrade.promotion_selection_skipped',
+            'target_id' => (string) $payment->id,
+        ]);
         $this->assertSame(2, DB::table('platform_audit_logs')->where('action', 'promotion.paused')
             ->where('metadata->reason_code', 'slot_limit')->count());
         $this->assertDatabaseHas('subscription_payments', [
             'id' => $payment->id,
             'application_status' => SubscriptionPaymentApplicationStatus::APPLIED->value,
+        ]);
+    }
+
+    public function test_verified_downgrade_keeps_owner_selected_promotion_and_clears_schedule_identity_atomically(): void
+    {
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $cafe->forceFill(['is_open' => true])->save();
+        config([
+            'subscriptions.entitlements_enabled' => true,
+            'subscriptions.features.promotional_slots' => true,
+            'subscription_billing.invoice_expiration_minutes' => 10080,
+        ]);
+        DB::table('subscription_plan_features')->whereIn('subscription_plan_id', function ($query): void {
+            $query->select('id')->from('subscription_plans')->whereIn('slug', ['growth', 'pro']);
+        })->where('feature_code', SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value)->update(['is_implemented' => true]);
+        $proPrice = SubscriptionPlanPrice::query()->whereHas('plan', fn ($query) => $query->where('slug', 'pro'))
+            ->where('billing_interval', 'monthly')->firstOrFail();
+        $periodEnd = CarbonImmutable::instance(now())->utc()->addDays(2);
+        $subscription = Subscription::factory()->for($cafe)->for($proPrice, 'price')->create([
+            'status' => SubscriptionStatus::ACTIVE,
+            'current_period_starts_at' => $periodEnd->subMonthNoOverflow(),
+            'current_period_ends_at' => $periodEnd,
+            'billing_anchor_day' => $periodEnd->day,
+        ]);
+        $promotions = [];
+        foreach (['A', 'B', 'C'] as $title) {
+            $promotion = app(CafePromotionService::class)->createDraft($cafe, $owner, [
+                'title' => 'Pilihan '.$title,
+                'starts_at' => now()->subMinute()->toISOString(),
+                'ends_at' => now()->addDays(10)->toISOString(),
+            ]);
+            $promotions[] = app(CafePromotionService::class)->activate($promotion, $owner);
+        }
+
+        $scheduled = app(SubscriptionLifecycle::class)->scheduleDowngrade($owner, 'growth', BillingInterval::MONTHLY);
+        $scheduleKey = $scheduled->scheduled_plan_change_key;
+        app(SubscriptionDowngradePromotionSelectionService::class)->saveSelection($owner, $scheduleKey, [(int) $promotions[1]->id]);
+        $invoice = app(SubscriptionInvoiceEngine::class)->issue(
+            $owner,
+            'growth',
+            BillingInterval::MONTHLY,
+            'owner-selection-'.str()->random(16),
+        );
+        $this->assertStringContainsString(':schedule:'.$scheduleKey, $invoice->cycle_key);
+        $payment = $this->createPayment($invoice);
+        $providerStatus = [
+            ...$this->settledStatus($payment),
+            'gross_amount' => $invoice->total_amount.'.00',
+            'settlement_time' => now()->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'transaction_id' => 'selected-downgrade-'.str()->random(12),
+        ];
+
+        $this->assertTrue(app(SubscriptionPaymentApplication::class)->apply($payment->id, $providerStatus));
+        $this->assertSame(SubscriptionStatus::ACTIVE, $subscription->fresh()->status);
+        $this->assertSame($proPrice->id, $subscription->fresh()->subscription_plan_price_id);
+        $this->assertSame($scheduleKey, $subscription->fresh()->scheduled_plan_change_key);
+        $this->assertSame(3, CafePromotion::query()->where('cafe_id', $cafe->id)
+            ->where('status', CafePromotionStatus::ACTIVE->value)->count());
+        $this->assertSame(SubscriptionPaymentApplicationStatus::PENDING, $payment->fresh()->application_status);
+
+        $this->travelTo($periodEnd);
+        $this->assertTrue(app(SubscriptionPaymentApplication::class)->apply($payment->id, $providerStatus));
+
+        $this->assertSame($invoice->subscription_plan_price_id, $subscription->fresh()->subscription_plan_price_id);
+        $this->assertNull($subscription->fresh()->scheduled_subscription_plan_price_id);
+        $this->assertNull($subscription->fresh()->scheduled_plan_change_at);
+        $this->assertNull($subscription->fresh()->scheduled_plan_change_key);
+        $this->assertSame(CafePromotionStatus::PAUSED, $promotions[0]->fresh()->status);
+        $this->assertSame(CafePromotionStatus::ACTIVE, $promotions[1]->fresh()->status);
+        $this->assertSame(CafePromotionStatus::PAUSED, $promotions[2]->fresh()->status);
+        $this->assertDatabaseHas('platform_audit_logs', [
+            'action' => 'subscription.downgrade.promotion_selection_applied',
+            'target_id' => (string) $subscription->id,
+        ]);
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'application_status' => SubscriptionPaymentApplicationStatus::APPLIED->value,
+        ]);
+    }
+
+    public function test_payment_for_replaced_schedule_cannot_apply_selection_from_the_new_schedule(): void
+    {
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $cafe->forceFill(['is_open' => true])->save();
+        config([
+            'subscriptions.entitlements_enabled' => true,
+            'subscriptions.features.promotional_slots' => true,
+            'subscription_billing.invoice_expiration_minutes' => 10080,
+        ]);
+        DB::table('subscription_plan_features')->whereIn('subscription_plan_id', function ($query): void {
+            $query->select('id')->from('subscription_plans')->whereIn('slug', ['growth', 'pro']);
+        })->where('feature_code', SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value)->update(['is_implemented' => true]);
+        $proPrice = SubscriptionPlanPrice::query()->whereHas('plan', fn ($query) => $query->where('slug', 'pro'))
+            ->where('billing_interval', 'monthly')->firstOrFail();
+        $periodEnd = CarbonImmutable::instance(now())->utc()->addDays(2);
+        $subscription = Subscription::factory()->for($cafe)->for($proPrice, 'price')->create([
+            'status' => SubscriptionStatus::ACTIVE,
+            'current_period_starts_at' => $periodEnd->subMonthNoOverflow(),
+            'current_period_ends_at' => $periodEnd,
+            'billing_anchor_day' => $periodEnd->day,
+        ]);
+        $promotions = [];
+        foreach (['A', 'B', 'C'] as $title) {
+            $promotion = app(CafePromotionService::class)->createDraft($cafe, $owner, [
+                'title' => 'Jadwal '.$title,
+                'starts_at' => now()->subMinute()->toISOString(),
+                'ends_at' => now()->addDays(10)->toISOString(),
+            ]);
+            $promotions[] = app(CafePromotionService::class)->activate($promotion, $owner);
+        }
+
+        $oldSchedule = app(SubscriptionLifecycle::class)->scheduleDowngrade($owner, 'growth', BillingInterval::MONTHLY);
+        $oldScheduleKey = (string) $oldSchedule->scheduled_plan_change_key;
+        $invoice = app(SubscriptionInvoiceEngine::class)->issue(
+            $owner,
+            'growth',
+            BillingInterval::MONTHLY,
+            'old-schedule-'.str()->random(16),
+        );
+        $payment = $this->createPayment($invoice);
+
+        // Model a schedule replacement after an old invoice snapshot already exists.
+        $newScheduleKey = (string) Str::uuid();
+        DB::table('subscriptions')->where('id', $subscription->id)
+            ->update(['scheduled_plan_change_key' => $newScheduleKey]);
+        app(SubscriptionDowngradePromotionSelectionService::class)->saveSelection(
+            $owner,
+            $newScheduleKey,
+            [(int) $promotions[1]->id],
+        );
+
+        $this->assertFalse(app(SubscriptionPaymentApplication::class)->apply($payment->id, [
+            ...$this->settledStatus($payment),
+            'gross_amount' => $invoice->total_amount.'.00',
+            'settlement_time' => now()->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'transaction_id' => 'stale-schedule-'.str()->random(12),
+        ]));
+
+        $subscription->refresh();
+        $this->assertSame($newScheduleKey, $subscription->scheduled_plan_change_key);
+        $this->assertSame($proPrice->id, $subscription->subscription_plan_price_id);
+        $this->assertSame(3, CafePromotion::query()->where('cafe_id', $cafe->id)
+            ->where('status', CafePromotionStatus::ACTIVE->value)->count());
+        $this->assertDatabaseHas('subscription_downgrade_promotion_selections', [
+            'subscription_id' => $subscription->id,
+            'schedule_key' => $newScheduleKey,
+            'cafe_promotion_id' => $promotions[1]->id,
+            'deselected_at' => null,
+        ]);
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'status' => SubscriptionPaymentStatus::SUCCESSFUL->value,
+            'application_status' => SubscriptionPaymentApplicationStatus::RECONCILIATION_REQUIRED->value,
+            'failure_code' => 'schedule_identity_mismatch',
+        ]);
+        $this->assertDatabaseHas('platform_audit_logs', [
+            'action' => 'subscription.payment.schedule_identity_mismatch',
+            'target_id' => (string) $payment->id,
+            'metadata->invoice_schedule_key' => $oldScheduleKey,
+            'metadata->current_schedule_key' => $newScheduleKey,
         ]);
     }
 
@@ -609,6 +1037,42 @@ class SubscriptionBillingTest extends TestCase
         $this->assertDatabaseHas('subscriptions', ['cafe_id' => $cafe->id, 'status' => SubscriptionStatus::PENDING_PAYMENT->value]);
     }
 
+    public function test_settlement_without_provider_settlement_time_is_not_applied_using_transaction_time(): void
+    {
+        Http::preventStrayRequests();
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+        $providerStatus = $this->settledStatus($payment, [
+            'transaction_time' => now()->subMinutes(30)->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+        ]);
+        unset($providerStatus['settlement_time']);
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response($providerStatus, 200),
+        ]);
+
+        $this->postJson(route('api.webhooks.midtrans.subscriptions'), $this->notification(
+            $payment,
+            $this->signature($payment, '149000.00'),
+        ))->assertOk();
+
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'status' => SubscriptionPaymentStatus::RECONCILIATION_REQUIRED->value,
+            'application_status' => SubscriptionPaymentApplicationStatus::RECONCILIATION_REQUIRED->value,
+            'failure_code' => 'provider_data_mismatch',
+            'verified_at' => null,
+        ]);
+        $this->assertDatabaseHas('subscription_invoices', [
+            'id' => $invoice->id,
+            'status' => SubscriptionInvoiceStatus::RECONCILIATION_REQUIRED->value,
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $cafe->id,
+            'status' => SubscriptionStatus::PENDING_PAYMENT->value,
+        ]);
+    }
+
     public function test_reconciliation_applies_a_settlement_when_the_webhook_was_not_received(): void
     {
         [$owner, $cafe] = $this->ownerWithCafe();
@@ -618,6 +1082,34 @@ class SubscriptionBillingTest extends TestCase
         Http::fake([
             'https://api.sandbox.midtrans.com/v2/*/status' => Http::response($this->settledStatus($payment), 200),
         ]);
+
+        $result = app(SubscriptionPaymentReconciler::class)->run(10);
+
+        $this->assertSame(['checked' => 1, 'applied' => 1, 'deferred' => 0, 'review' => 0], $result);
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'application_status' => SubscriptionPaymentApplicationStatus::APPLIED->value,
+        ]);
+        $this->assertDatabaseHas('subscriptions', [
+            'cafe_id' => $cafe->id,
+            'status' => SubscriptionStatus::ACTIVE->value,
+        ]);
+        $this->assertDatabaseHas('subscription_invoices', [
+            'id' => $invoice->id,
+            'status' => SubscriptionInvoiceStatus::PAID->value,
+        ]);
+    }
+
+    public function test_reconciliation_applies_existing_settlement_when_new_billing_is_disabled(): void
+    {
+        [$owner, $cafe] = $this->ownerWithCafe();
+        $invoice = $this->createInvoice($owner);
+        $payment = $this->createPayment($invoice);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response($this->settledStatus($payment), 200),
+        ]);
+        config(['subscription_billing.enabled' => false]);
 
         $result = app(SubscriptionPaymentReconciler::class)->run(10);
 
@@ -764,6 +1256,17 @@ class SubscriptionBillingTest extends TestCase
         return $payment->refresh();
     }
 
+    private function captureQueryException(callable $operation): QueryException
+    {
+        try {
+            $operation();
+        } catch (QueryException $exception) {
+            return $exception;
+        }
+
+        $this->fail('The disposable database should have rejected the invalid query.');
+    }
+
     /** @return array<string, mixed> */
     private function notification(SubscriptionPayment $payment, string $signature): array
     {
@@ -799,8 +1302,11 @@ class SubscriptionBillingTest extends TestCase
         ], $overrides);
     }
 
-    private function signature(SubscriptionPayment $payment, string $grossAmount): string
-    {
-        return hash('sha512', $payment->provider_order_id.'200'.$grossAmount.'SB-test-server-key');
+    private function signature(
+        SubscriptionPayment $payment,
+        string $grossAmount,
+        string $secret = 'SB-test-signature-secret',
+    ): string {
+        return hash('sha512', $payment->provider_order_id.'200'.$grossAmount.$secret);
     }
 }

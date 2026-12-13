@@ -160,7 +160,6 @@ class SubscriptionPaymentCheckout
     {
         return SubscriptionInvoice::query()
             ->whereHas('cafe', fn ($query) => $query->where('owner_id', $owner->id))
-            ->with(['payments' => fn ($query) => $query->latest('id')])
             ->findOrFail($invoiceId);
     }
 

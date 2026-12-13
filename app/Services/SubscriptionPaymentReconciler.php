@@ -24,10 +24,6 @@ class SubscriptionPaymentReconciler
     /** @return array{checked: int, applied: int, deferred: int, review: int} */
     public function run(?int $limit = null): array
     {
-        if (! config('subscription_billing.enabled')) {
-            return ['checked' => 0, 'applied' => 0, 'deferred' => 0, 'review' => 0];
-        }
-
         $limit = min(250, max(1, $limit ?? (int) config('subscription_billing.reconciliation_batch_size', 50)));
         $payments = SubscriptionPayment::query()
             ->with('invoice:id,cafe_id,subscription_id')

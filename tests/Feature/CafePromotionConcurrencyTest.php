@@ -16,12 +16,14 @@ use App\Models\SubscriptionPlanFeature;
 use App\Models\SubscriptionPlanPrice;
 use App\Models\User;
 use App\Services\CafePromotionService;
+use App\Services\SubscriptionDowngradePromotionSelectionService;
 use App\Services\SubscriptionInvoiceEngine;
 use App\Services\SubscriptionLifecycle;
 use App\Services\SubscriptionPaymentApplication;
 use Database\Seeders\SubscriptionPlanCatalogSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Concerns\IsolatedConcurrencyDatabase;
 use Tests\TestCase;
 use Throwable;
@@ -176,6 +178,117 @@ class CafePromotionConcurrencyTest extends TestCase
         $this->assertGreaterThanOrEqual(1, DB::table('cafe_promotions')->where('cafe_id', $cafe->id)->where('status', 'paused')->count());
     }
 
+    public function test_concurrent_owner_selection_and_verified_downgrade_are_applied_or_rejected_atomically(): void
+    {
+        if (DB::getDriverName() !== 'mariadb' || ! function_exists('pcntl_fork')) {
+            $this->markTestSkipped('Requires disposable MariaDB/InnoDB and pcntl.');
+        }
+
+        config([
+            'subscriptions.entitlements_enabled' => true,
+            'subscriptions.features.promotional_slots' => true,
+            'subscription_billing.enabled' => true,
+            'subscription_billing.tax_rate_basis_points' => 0,
+            'subscription_billing.invoice_expiration_minutes' => 10080,
+        ]);
+        $this->seed(SubscriptionPlanCatalogSeeder::class);
+        DB::table('subscription_plan_features')->whereIn('subscription_plan_id', function ($query): void {
+            $query->select('id')->from('subscription_plans')->whereIn('slug', ['growth', 'pro']);
+        })->where('feature_code', SubscriptionFeatureCode::ACTIVE_SPOTLIGHT_SLOTS->value)
+            ->update(['is_implemented' => true]);
+
+        $owner = User::factory()->create(['role' => 'owner', 'email_verified_at' => now(), 'deactivated_at' => null]);
+        $cafe = Cafe::factory()->for($owner, 'owner')->create([
+            'verification_status' => 'approved', 'archived_at' => null, 'suspended_at' => null, 'is_open' => true,
+        ]);
+        $proPrice = SubscriptionPlanPrice::query()->whereHas('plan', fn ($query) => $query->where('slug', 'pro'))
+            ->where('billing_interval', 'monthly')->firstOrFail();
+        $periodEnd = now()->utc()->addDays(2)->toImmutable();
+        Subscription::factory()->for($cafe)->for($proPrice, 'price')->create([
+            'status' => SubscriptionStatus::ACTIVE,
+            'current_period_starts_at' => $periodEnd->subMonthNoOverflow(),
+            'current_period_ends_at' => $periodEnd,
+            'billing_anchor_day' => $periodEnd->day,
+        ]);
+
+        $promotions = [];
+        foreach (['Fallback older', 'Owner preferred', 'Fallback newer'] as $title) {
+            $promotion = app(CafePromotionService::class)->createDraft($cafe, $owner, [
+                'title' => $title,
+                'starts_at' => now()->subMinute()->toISOString(),
+                'ends_at' => now()->addDays(10)->toISOString(),
+            ]);
+            $promotions[] = app(CafePromotionService::class)->activate($promotion, $owner);
+        }
+
+        $subscription = app(SubscriptionLifecycle::class)->scheduleDowngrade($owner, 'growth', BillingInterval::MONTHLY);
+        $scheduleKey = (string) $subscription->scheduled_plan_change_key;
+        $invoice = app(SubscriptionInvoiceEngine::class)->issue(
+            $owner,
+            'growth',
+            BillingInterval::MONTHLY,
+            'selection-race-'.str()->random(14),
+        );
+        $payment = new SubscriptionPayment;
+        $payment->forceFill([
+            'subscription_invoice_id' => $invoice->id,
+            'reference' => 'SP-'.str()->ulid(),
+            'provider' => 'midtrans',
+            'provider_order_id' => 'CF'.str()->ulid(),
+            'idempotency_key' => hash('sha256', 'selection-race-'.$invoice->id),
+            'payment_method' => 'qris',
+            'currency' => 'IDR',
+            'amount' => $invoice->total_amount,
+            'status' => SubscriptionPaymentStatus::PENDING,
+            'application_status' => SubscriptionPaymentApplicationStatus::PENDING,
+            'expires_at' => $invoice->expires_at,
+        ])->save();
+        $providerStatus = [
+            'order_id' => $payment->provider_order_id,
+            'status_code' => '200',
+            'gross_amount' => $invoice->total_amount.'.00',
+            'transaction_status' => 'settlement',
+            'transaction_id' => 'selection-race-settlement-'.str()->random(10),
+            'payment_type' => 'qris',
+            'currency' => 'IDR',
+            'settlement_time' => $periodEnd->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'fraud_status' => 'accept',
+        ];
+        $this->travelTo($periodEnd);
+
+        $ownerId = (int) $owner->id;
+        $preferredPromotionId = (int) $promotions[1]->id;
+        $paymentId = (int) $payment->id;
+        $results = $this->race(
+            fn (): string => $this->saveSelectionInChild($ownerId, $scheduleKey, $preferredPromotionId),
+            fn (): string => $this->applyDowngradeInChild($paymentId, $providerStatus),
+        );
+
+        sort($results);
+        $this->assertContains($results, [['applied', 'selected'], ['applied', 'stale']]);
+        $this->assertSame(1, DB::table('cafe_promotions')->where('cafe_id', $cafe->id)
+            ->where('status', 'active')->count());
+        $activePromotionId = (int) DB::table('cafe_promotions')->where('cafe_id', $cafe->id)
+            ->where('status', 'active')->value('id');
+        $this->assertSame(in_array('selected', $results, true)
+            ? $preferredPromotionId
+            : (int) $promotions[0]->id, $activePromotionId);
+        $this->assertSame(3, DB::table('cafe_promotions')->where('cafe_id', $cafe->id)->count());
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $subscription->id,
+            'subscription_plan_price_id' => $invoice->subscription_plan_price_id,
+            'scheduled_subscription_plan_price_id' => null,
+            'scheduled_plan_change_key' => null,
+        ]);
+        $this->assertDatabaseHas('subscription_payments', [
+            'id' => $payment->id,
+            'application_status' => SubscriptionPaymentApplicationStatus::APPLIED->value,
+        ]);
+        $this->assertSame(in_array('selected', $results, true) ? 1 : 0,
+            DB::table('subscription_downgrade_promotion_selections')->whereNull('deselected_at')->count());
+        $this->assertSame(2, DB::table('cafe_promotions')->where('cafe_id', $cafe->id)->where('status', 'paused')->count());
+    }
+
     private function activateInChild(int $ownerId, int $promotionId): string
     {
         DB::disconnect();
@@ -197,6 +310,20 @@ class CafePromotionConcurrencyTest extends TestCase
         return app(SubscriptionPaymentApplication::class)->apply($paymentId, $providerStatus)
             ? 'applied'
             : 'not_applied';
+    }
+
+    private function saveSelectionInChild(int $ownerId, string $scheduleKey, int $promotionId): string
+    {
+        DB::disconnect();
+        try {
+            $owner = User::query()->findOrFail($ownerId);
+            app(SubscriptionDowngradePromotionSelectionService::class)
+                ->saveSelection($owner, $scheduleKey, [$promotionId]);
+
+            return 'selected';
+        } catch (HttpException $exception) {
+            return $exception->getStatusCode() === 409 ? 'stale' : 'denied';
+        }
     }
 
     /** @return array{string, string} */
@@ -221,9 +348,7 @@ class CafePromotionConcurrencyTest extends TestCase
             $children[] = $pid;
         }
 
-        foreach ($children as $pid) {
-            pcntl_waitpid($pid, $status);
-        }
+        $this->waitForConcurrencyChildren($children);
         DB::disconnect();
         $results = array_map('file_get_contents', $paths);
         foreach ($paths as $path) {

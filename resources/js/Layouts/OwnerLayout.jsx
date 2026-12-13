@@ -33,6 +33,7 @@ const ownerQuickViews = [
     { label: 'Perangkat & KDS', view: 'devices' },
     { label: 'Staf & PIN Kasir', view: 'cashierStaff' },
     { label: 'Jadwal & Shift', view: 'schedule' },
+    { label: 'Subscription & Billing', routeName: 'owner.subscription.dashboard' },
 ];
 
 const initialsFor = (name = '') =>
@@ -56,6 +57,11 @@ function scrollToSection(id) {
 }
 
 function openDashboardTarget(target) {
+    if (target.routeName) {
+        window.location.assign(route(target.routeName));
+        return;
+    }
+
     const currentView =
         new URLSearchParams(window.location.search).get('view') ?? 'bi';
     const targetView = target.view ?? 'bi';
@@ -85,6 +91,7 @@ function openDashboardTarget(target) {
 
 function DashboardSearch({
     className = '',
+    dashboardTargets = [],
     onNavigate,
     inputId = 'owner-dashboard-search',
 }) {
@@ -332,6 +339,7 @@ export default function OwnerLayout({ children }) {
 
                     <DashboardSearch
                         className="hidden w-55 shrink-0 md:block lg:w-62.5 xl:w-70"
+                        dashboardTargets={dashboardTargets}
                         onNavigate={openDashboardTarget}
                     />
 
@@ -489,6 +497,7 @@ export default function OwnerLayout({ children }) {
 
                         <DashboardSearch
                             className="w-full"
+                            dashboardTargets={dashboardTargets}
                             inputId="owner-mobile-dashboard-search"
                             onNavigate={(target) => {
                                 setMobileNavigationOpen(false);

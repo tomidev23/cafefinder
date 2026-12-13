@@ -19,7 +19,11 @@ use Illuminate\Validation\ValidationException;
 
 class SubscriptionInvoiceEngine
 {
-    public function __construct(private readonly SubscriptionLifecycle $lifecycle) {}
+    public function __construct(
+        private readonly SubscriptionLifecycle $lifecycle,
+        private readonly SubscriptionDowngradePromotionSelectionService $promotionSelections,
+        private readonly SubscriptionScheduleInvoiceGuard $scheduleInvoiceGuard,
+    ) {}
 
     public function issue(
         User $authenticatedOwner,
@@ -115,9 +119,15 @@ class SubscriptionInvoiceEngine
                 $periodEnd = $this->lifecycle->periodEnd($periodStart->toImmutable()->utc(), $price->billing_interval, $anchor);
             }
 
+            $scheduleKey = $subscription->scheduled_plan_change_key;
+            if ($subscription->scheduledPrice !== null && $scheduleKey === null) {
+                $this->reject('Identitas jadwal perubahan paket belum dapat direkonsiliasi.');
+            }
+
             $baseCycleKey = $periodStart === null
                 ? $purpose->value.':'.$price->id
-                : 'period:'.$periodStart->utc()->format('YmdHis').':'.$price->id;
+                : 'period:'.$periodStart->utc()->format('YmdHis').':'.$price->id
+                    .($scheduleKey === null ? '' : ':schedule:'.$scheduleKey);
 
             $cycleInvoices = SubscriptionInvoice::query()
                 ->where('subscription_id', $subscription->id)
@@ -211,16 +221,25 @@ class SubscriptionInvoiceEngine
             && (int) $subscription->scheduledPrice->subscription_plan_id === (int) $targetPlan->id
             && $subscription->scheduledPrice->billing_interval === $interval
             && (int) $subscription->scheduledPrice->id === (int) $targetPrice->id) {
+            if ($subscription->scheduled_plan_change_key === null) {
+                $this->reject('Identitas jadwal perubahan paket belum dapat direkonsiliasi.');
+            }
+
             return;
         }
+
+        $this->scheduleInvoiceGuard->assertNoUnresolvedInvoiceForChange($subscription);
+        $this->promotionSelections->invalidateSchedule($subscription, $owner, 'schedule_replaced');
 
         $before = [
             'target_price_id' => $subscription->scheduled_subscription_plan_price_id,
             'effective_at' => $subscription->scheduled_plan_change_at?->toISOString(),
+            'schedule_key' => $subscription->scheduled_plan_change_key,
         ];
         $subscription->forceFill([
             'scheduled_subscription_plan_price_id' => $targetPrice->id,
             'scheduled_plan_change_at' => $subscription->current_period_ends_at,
+            'scheduled_plan_change_key' => (string) Str::uuid(),
         ])->save();
 
         PlatformAuditLog::query()->create([
@@ -234,6 +253,8 @@ class SubscriptionInvoiceEngine
                 'before_price_id' => $before['target_price_id'],
                 'after_price_id' => $targetPrice->id,
                 'effective_at' => $subscription->scheduled_plan_change_at?->toISOString(),
+                'previous_schedule_key' => $before['schedule_key'],
+                'schedule_key' => $subscription->scheduled_plan_change_key,
                 'billing_interval' => $interval->value,
             ],
         ]);
@@ -250,18 +271,7 @@ class SubscriptionInvoiceEngine
             return;
         }
 
-        $hasOutstandingInvoice = SubscriptionInvoice::query()
-            ->where('subscription_id', $subscription->id)
-            ->where('period_starts_at', $subscription->current_period_ends_at)
-            ->whereIn('status', [
-                SubscriptionInvoiceStatus::ISSUED->value,
-                SubscriptionInvoiceStatus::RECONCILIATION_REQUIRED->value,
-            ])
-            ->exists();
-
-        if ($hasOutstandingInvoice) {
-            $this->reject('Invoice renewal yang masih berlaku harus dibayar atau direkonsiliasi sebelum target paket diubah.');
-        }
+        $this->scheduleInvoiceGuard->assertNoUnresolvedInvoiceForChange($subscription);
     }
 
     private function currentPrice(SubscriptionPlan $plan, BillingInterval $interval): SubscriptionPlanPrice

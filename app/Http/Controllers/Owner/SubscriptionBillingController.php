@@ -3,33 +3,87 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Enums\BillingInterval;
+use App\Enums\SubscriptionInvoiceStatus;
+use App\Enums\SubscriptionPaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\IssueSubscriptionInvoiceRequest;
 use App\Http\Requests\Owner\StartSubscriptionPaymentRequest;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Services\SubscriptionInvoiceEngine;
+use App\Services\SubscriptionInvoicePresenter;
 use App\Services\SubscriptionPaymentCheckout;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 
 class SubscriptionBillingController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, SubscriptionInvoicePresenter $presenter): JsonResponse
     {
         $owner = $this->owner($request);
-        $invoices = SubscriptionInvoice::query()
-            ->whereHas('cafe', fn ($query) => $query->where('owner_id', $owner->id))
-            ->with(['payments' => fn ($query) => $query->latest('id')])
-            ->latest('issued_at')
-            ->paginate(20)
-            ->through(fn (SubscriptionInvoice $invoice): array => $this->invoiceData($invoice));
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in(array_column(SubscriptionInvoiceStatus::cases(), 'value'))],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        $query = SubscriptionInvoice::query()
+            ->whereHas('cafe', fn (Builder $query) => $query->where('owner_id', $owner->id));
+        $this->applyDateFilters($query, $filters, 'issued_at');
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        $invoices = $query->orderByDesc('issued_at')->orderByDesc('id')->paginate(10)->withQueryString();
+        $paymentsByInvoice = $this->latestPaymentsByInvoice($invoices->getCollection()->modelKeys());
+
+        $invoices->through(fn (SubscriptionInvoice $invoice): array => $presenter->invoice(
+            $invoice,
+            $paymentsByInvoice->get((int) $invoice->id),
+        ));
 
         return response()->json($invoices)->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(IssueSubscriptionInvoiceRequest $request, SubscriptionInvoiceEngine $invoices): JsonResponse
+    public function payments(Request $request, SubscriptionInvoicePresenter $presenter): JsonResponse
     {
+        $owner = $this->owner($request);
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in(array_column(SubscriptionPaymentStatus::cases(), 'value'))],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        $query = SubscriptionPayment::query()
+            ->with('invoice:id,invoice_number')
+            ->whereHas('invoice.cafe', fn (Builder $query) => $query->where('owner_id', $owner->id));
+        $this->applyDateFilters($query, $filters, 'created_at');
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        $payments = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(10)->withQueryString();
+
+        return response()->json($payments->through(fn (SubscriptionPayment $payment): array => [
+            ...$presenter->payment($payment),
+            'invoiceNumber' => $payment->invoice?->invoice_number,
+        ]))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function store(
+        IssueSubscriptionInvoiceRequest $request,
+        SubscriptionInvoiceEngine $invoices,
+        SubscriptionInvoicePresenter $presenter,
+    ): JsonResponse {
         $owner = $this->owner($request);
         $data = $request->validated();
         $invoice = $invoices->issue(
@@ -40,16 +94,27 @@ class SubscriptionBillingController extends Controller
         );
         $alreadyIssued = $invoice->wasRecentlyCreated === false;
 
-        return response()->json(['invoice' => $this->invoiceData($invoice->load('payments'))], $alreadyIssued ? 200 : 201)
+        $latestPayment = $invoice->payments()->orderByDesc('id')->first();
+
+        return response()->json(['invoice' => $presenter->invoice($invoice, $latestPayment)], $alreadyIssued ? 200 : 201)
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $request, int $invoice, SubscriptionPaymentCheckout $checkout): JsonResponse
-    {
+    public function show(
+        Request $request,
+        int $invoice,
+        SubscriptionPaymentCheckout $checkout,
+        SubscriptionInvoicePresenter $presenter,
+    ): JsonResponse {
         $owner = $this->owner($request);
         $record = $checkout->invoiceForOwner($owner, $invoice);
+        $payments = $record->payments()->orderByDesc('id')->limit(20)->get()->reverse()->values();
+        $latestPayment = $payments->last();
+        $invoicePayload = $presenter->invoice($record, $latestPayment);
+        $invoicePayload['payments'] = $payments->map($presenter->payment(...))->all();
 
-        return response()->json(['invoice' => $this->invoiceData($record)])->header('Cache-Control', 'private, no-store');
+        return response()->json(['invoice' => $invoicePayload])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function startPayment(
@@ -72,40 +137,42 @@ class SubscriptionBillingController extends Controller
         return $user;
     }
 
-    /** @return array<string, mixed> */
-    private function invoiceData(SubscriptionInvoice $invoice): array
+    /** @param list<int> $invoiceIds
+     * @return Collection<int, SubscriptionPayment>
+     */
+    private function latestPaymentsByInvoice(array $invoiceIds): Collection
     {
-        return [
-            'id' => $invoice->id,
-            'invoiceNumber' => $invoice->invoice_number,
-            'purpose' => $invoice->purpose->value,
-            'status' => $invoice->status->value,
-            'plan' => [
-                'slug' => $invoice->plan_slug_snapshot,
-                'name' => $invoice->plan_name_snapshot,
-                'priceVersion' => $invoice->price_version_snapshot,
-                'interval' => $invoice->billing_interval->value,
-            ],
-            'currency' => $invoice->currency,
-            'subtotal' => (string) $invoice->subtotal_amount,
-            'taxRateBasisPoints' => $invoice->tax_rate_basis_points,
-            'tax' => (string) $invoice->tax_amount,
-            'total' => (string) $invoice->total_amount,
-            'periodStartsAt' => $invoice->period_starts_at?->toISOString(),
-            'periodEndsAt' => $invoice->period_ends_at?->toISOString(),
-            'issuedAt' => $invoice->issued_at->toISOString(),
-            'expiresAt' => $invoice->expires_at->toISOString(),
-            'paidAt' => $invoice->paid_at?->toISOString(),
-            'payments' => $invoice->payments->map(fn ($payment): array => [
-                'reference' => $payment->reference,
-                'method' => $payment->payment_method,
-                'status' => $payment->status->value,
-                'applicationStatus' => $payment->application_status->value,
-                'amount' => (string) $payment->amount,
-                'currency' => $payment->currency,
-                'checkoutUrl' => $payment->status->value === 'pending' ? $payment->checkout_url : null,
-                'expiresAt' => $payment->expires_at?->toISOString(),
-            ])->values()->all(),
-        ];
+        if ($invoiceIds === []) {
+            return collect();
+        }
+
+        $latestPaymentIds = SubscriptionPayment::query()
+            ->selectRaw('MAX(id) AS id')
+            ->whereIn('subscription_invoice_id', $invoiceIds)
+            ->groupBy('subscription_invoice_id')
+            ->pluck('id');
+
+        return SubscriptionPayment::query()->whereIn('id', $latestPaymentIds)->get()
+            ->keyBy(fn (SubscriptionPayment $payment): int => (int) $payment->subscription_invoice_id);
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function applyDateFilters(Builder $query, array $filters, string $column): void
+    {
+        $timezone = (string) config('subscriptions.display_timezone', 'Asia/Jakarta');
+        $from = isset($filters['from']) ? CarbonImmutable::parse($filters['from'], $timezone)->startOfDay()->utc() : null;
+        $to = isset($filters['to']) ? CarbonImmutable::parse($filters['to'], $timezone)->endOfDay()->utc() : null;
+
+        if ($from !== null && $to !== null && $from->greaterThan($to)) {
+            abort(422, 'Rentang tanggal tidak valid.');
+        }
+
+        if ($from !== null) {
+            $query->where($column, '>=', $from);
+        }
+
+        if ($to !== null) {
+            $query->where($column, '<=', $to);
+        }
     }
 }

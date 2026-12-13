@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 
-const statusLabels = { completed: 'Selesai', served: 'Disajikan', pending: 'Menunggu', held: 'Ditahan', cancelled: 'Dibatalkan', canceled: 'Dibatalkan', confirmed: 'Dikonfirmasi', rejected: 'Ditolak', paid: 'Berhasil', failed: 'Gagal', refunded: 'Dikembalikan', unpaid: 'Belum dibayar', open: 'Berlangsung', closed: 'Ditutup' };
-const paymentMethodLabels = { cash: 'Tunai', cash_on_site: 'Tunai di gerai', qris: 'QRIS', card: 'Kartu' };
+const statusLabels = { completed: 'Selesai', served: 'Disajikan', pending: 'Menunggu', pending_payment: 'Menunggu pembayaran', trialing: 'Trial aktif', active: 'Aktif', past_due: 'Masa tenggang', expired: 'Kedaluwarsa', held: 'Ditahan', cancelled: 'Dibatalkan', canceled: 'Dibatalkan', confirmed: 'Dikonfirmasi', rejected: 'Ditolak', paid: 'Berhasil', successful: 'Berhasil', failed: 'Gagal', refunded: 'Dikembalikan', partially_refunded: 'Pengembalian sebagian', unpaid: 'Belum dibayar', open: 'Berlangsung', closed: 'Ditutup', issued: 'Diterbitkan', voided: 'Dibatalkan', reconciliation_required: 'Perlu rekonsiliasi', applied: 'Diterapkan', scheduled_application: 'Menunggu periode efektif', pending_application: 'Menunggu penerapan', not_applied: 'Belum diterapkan', creating: 'Menyiapkan pembayaran', scheduled: 'Terjadwal', inactive: 'Nonaktif', draft: 'Draft', paused: 'Dijeda', ended: 'Berakhir' };
+const paymentMethodLabels = { cash: 'Tunai', cash_on_site: 'Tunai di gerai', qris: 'QRIS', card: 'Kartu', virtual_account: 'Virtual Account' };
 
 export function PageHeading({ eyebrow, title, description, count }) {
     return <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -33,10 +33,19 @@ export function SummaryCard({ label, value, detail }) {
 export function StatusBadge({ value }) {
     const tones = {
         paid: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+        active: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+        successful: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+        applied: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
         completed: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
         confirmed: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
         open: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
         pending: 'bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300',
+        pending_payment: 'bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300',
+        past_due: 'bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300',
+        reconciliation_required: 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300',
+        trialing: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
+        issued: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
+        scheduled: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
         unpaid: 'bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300',
         failed: 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300',
         cancelled: 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300',
@@ -84,6 +93,10 @@ export function localDateTime(value) {
 
 export function StatusLabel({ value }) {
     return statusLabels[value] ?? value ?? '—';
+}
+
+export function statusText(value) {
+    return statusLabels[value] ?? String(value ?? '—').replaceAll('_', ' ');
 }
 
 export function paymentMethodLabel(value) {

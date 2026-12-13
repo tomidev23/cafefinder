@@ -385,7 +385,8 @@ class CafePromotionService
     }
 
     /** Reconcile a cafe's promotions while the caller holds its row lock in a transaction. */
-    public function reconcileLockedCafe(Cafe $cafe): void
+    /** @param list<int> $preferredPromotionIds */
+    public function reconcileLockedCafe(Cafe $cafe, array $preferredPromotionIds = []): void
     {
         if (DB::transactionLevel() < 1) {
             throw new LogicException('Cafe promotions must be reconciled within the cafe transaction.');
@@ -405,6 +406,7 @@ class CafePromotionService
                 ->pluck('id')->map(fn ($id): int => (int) $id)->all(), true);
         $eligibility = $this->slots->forCafe($cafe);
         $active = [];
+        $scheduledDue = [];
 
         foreach ($promotions as $promotion) {
             if ($promotion->destination_menu_item_id !== null
@@ -425,19 +427,7 @@ class CafePromotionService
 
                     continue;
                 }
-                if (count($active) >= $eligibility['limit']) {
-                    $this->pauseSystem($promotion, 'slot_limit');
-
-                    continue;
-                }
-                $promotion->forceFill([
-                    'status' => CafePromotionStatus::ACTIVE,
-                    'activated_at' => $promotion->activated_at ?? $now,
-                    'paused_at' => null,
-                    'pause_reason_code' => null,
-                ])->save();
-                $this->audit(null, $promotion, 'promotion.activated', 'scheduled', 'active', 'scheduled_start', 'system');
-                $active[] = $promotion;
+                $scheduledDue[] = $promotion;
 
                 continue;
             }
@@ -454,8 +444,44 @@ class CafePromotionService
             return;
         }
 
+        $preferredOrder = array_flip(array_map('intval', $preferredPromotionIds));
+        usort($active, function (CafePromotion $left, CafePromotion $right) use ($preferredOrder): int {
+            $leftId = (int) $left->id;
+            $rightId = (int) $right->id;
+            $leftPreferred = $preferredOrder[$leftId] ?? PHP_INT_MAX;
+            $rightPreferred = $preferredOrder[$rightId] ?? PHP_INT_MAX;
+
+            if ($leftPreferred !== $rightPreferred) {
+                return $leftPreferred <=> $rightPreferred;
+            }
+
+            $activationOrder = ($left->activated_at?->getTimestamp() ?? PHP_INT_MAX)
+                <=> ($right->activated_at?->getTimestamp() ?? PHP_INT_MAX);
+
+            return $activationOrder !== 0 ? $activationOrder : $leftId <=> $rightId;
+        });
+
+        $retainedActive = array_slice($active, 0, $eligibility['limit']);
         foreach (array_slice($active, $eligibility['limit']) as $promotion) {
             $this->pauseSystem($promotion, 'slot_limit');
+        }
+
+        $availableSlots = max(0, $eligibility['limit'] - count($retainedActive));
+        foreach ($scheduledDue as $promotion) {
+            if ($availableSlots < 1) {
+                $this->pauseSystem($promotion, 'slot_limit');
+
+                continue;
+            }
+
+            $promotion->forceFill([
+                'status' => CafePromotionStatus::ACTIVE,
+                'activated_at' => $promotion->activated_at ?? $now,
+                'paused_at' => null,
+                'pause_reason_code' => null,
+            ])->save();
+            $this->audit(null, $promotion, 'promotion.activated', 'scheduled', 'active', 'scheduled_start', 'system');
+            $availableSlots--;
         }
     }
 

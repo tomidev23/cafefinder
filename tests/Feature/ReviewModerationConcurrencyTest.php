@@ -29,7 +29,9 @@ class ReviewModerationConcurrencyTest extends TestCase
         $moderate = fn (User $admin): int => $this->actingAsAdmin($admin)
             ->patch(route('admin.reviews.hide', $reviewId), ['reason_code' => 'spam', 'current_password' => 'password'])->status();
         $statuses = $this->race(fn (): int => $moderate($firstAdmin), fn (): int => $moderate($secondAdmin));
+        sort($statuses);
 
+        $this->assertSame([302, 302], $statuses);
         $this->assertSame(1, DB::table('platform_audit_logs')->where('action', 'review.hidden')->count());
         $this->assertNotNull(DB::table('reviews')->where('id', $reviewId)->value('admin_hidden_at'));
         $this->assertSame(0, (int) DB::table('cafes')->where('id', $cafe->id)->value('reviews_count'));
@@ -53,7 +55,9 @@ class ReviewModerationConcurrencyTest extends TestCase
         $anonymize = fn (): int => $this->actingAs($visitor)
             ->delete(route('profile.destroy'), ['password' => 'password'])->status();
         $statuses = $this->race($moderate, $anonymize);
+        sort($statuses);
 
+        $this->assertSame([302, 302], $statuses);
         $review = DB::table('reviews')->where('id', $reviewId)->first();
         $this->assertNotNull($review->moderation_pending_at);
         $this->assertNotNull($review->admin_hidden_at);
@@ -81,7 +85,9 @@ class ReviewModerationConcurrencyTest extends TestCase
             'cafe_id' => $cafe->id, 'rating' => 3, 'content' => 'A newly submitted visitor review',
         ])->status();
         $statuses = $this->race($moderate, $createReview);
+        sort($statuses);
 
+        $this->assertSame([302, 302], $statuses);
         $this->assertNotNull(DB::table('reviews')->where('id', $reviewId)->value('admin_hidden_at'));
         $this->assertSame(1, DB::table('reviews')->where('cafe_id', $cafe->id)->whereNull('admin_hidden_at')->whereNull('moderation_pending_at')->count());
         $this->assertSame(1, (int) DB::table('cafes')->where('id', $cafe->id)->value('reviews_count'));
@@ -122,9 +128,7 @@ class ReviewModerationConcurrencyTest extends TestCase
             $children[] = $pid;
         }
 
-        foreach ($children as $pid) {
-            pcntl_waitpid($pid, $status);
-        }
+        $this->waitForConcurrencyChildren($children);
 
         DB::disconnect();
         $results = array_map('file_get_contents', $paths);

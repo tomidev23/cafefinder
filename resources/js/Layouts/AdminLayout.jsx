@@ -46,10 +46,12 @@ const navigationGroups = [
     {
         title: 'Monetisasi & platform',
         items: [
-            { label: 'Subscription Plans', icon: BadgeDollarSign, enabled: false, phase: '3B' },
-            { label: 'Subscriptions', icon: BadgeDollarSign, enabled: false, phase: '3B' },
-            { label: 'Billing & Invoices', icon: ClipboardList, enabled: false, phase: '3B' },
-            { label: 'Platform Revenue', icon: ChartNoAxesCombined, enabled: false, phase: '3B' },
+            { label: 'Monetization Overview', icon: ChartNoAxesCombined, route: 'admin.monetization.index', href: '/admin/monetization', enabled: true },
+            { label: 'Subscriptions', icon: BadgeDollarSign, route: 'admin.monetization.subscriptions.index', href: '/admin/monetization/subscriptions', enabled: true },
+            { label: 'Plans & Pricing', icon: BadgeDollarSign, route: 'admin.monetization.plans.index', href: '/admin/monetization/plans', enabled: true },
+            { label: 'Subscription Invoices', icon: ClipboardList, route: 'admin.monetization.invoices.index', href: '/admin/monetization/invoices', enabled: true },
+            { label: 'Subscription Payments', icon: Wallet, route: 'admin.monetization.payments.index', href: '/admin/monetization/payments', enabled: true },
+            { label: 'Reconciliation Monitoring', icon: Activity, route: 'admin.monetization.reconciliation.index', href: '/admin/monetization/reconciliation', enabled: true },
             { label: 'Audit Logs', icon: Activity, route: 'admin.audit.index', href: '/admin/audit-logs', enabled: true },
             { label: 'Settings', icon: Settings, route: 'admin.settings.index', href: '/admin/settings', enabled: true },
         ],

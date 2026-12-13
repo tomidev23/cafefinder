@@ -1,0 +1,25 @@
+import AdminLayout from '@/Layouts/AdminLayout';
+import { Cell, FilterPanel, idr, localDateTime, PageHeading, Pagination, StatusBadge, TableFrame, TableHead } from '@/Components/Admin/MonetizationUI';
+
+const reasons = ['provider_data_mismatch', 'settlement_requires_review', 'schedule_identity_mismatch', 'settlement_amount_or_method_mismatch', 'subscription_conflict', 'provider_transaction_reference_conflict', 'invoice_schedule_identity_missing', 'provider_order_mismatch', 'provider_status_requires_review', 'unknown_order_reference', 'malformed_notification', 'settlement_processing_failed', 'status_unavailable'];
+
+function PaymentTable({ rows, emptyTitle, emptyDetail }) {
+    return <TableFrame empty={rows.data.length === 0} emptyTitle={emptyTitle} emptyDetail={emptyDetail}><table className="w-full min-w-[880px] text-left"><thead><tr><TableHead>Payment / invoice</TableHead><TableHead>Gerai</TableHead><TableHead>Receipt terverifikasi</TableHead><TableHead>Status</TableHead><TableHead>Aplikasi</TableHead><TableHead>Waktu</TableHead></tr></thead><tbody>{rows.data.map((row) => <tr key={row.id} className="border-t border-stone-100 dark:border-stone-800"><Cell>{row.reference}<span className="mt-1 block text-[10px] text-stone-500">{row.invoiceNumber}</span></Cell><Cell>{row.cafe}</Cell><Cell>{row.verifiedAmount === null ? '—' : `${idr(row.verifiedAmount)} ${row.verifiedCurrency}`}<span className="mt-1 block text-[10px] text-amber-800">{row.failureReason}</span></Cell><Cell><StatusBadge value={row.status} /></Cell><Cell><StatusBadge value={row.applicationStatus} /></Cell><Cell>{localDateTime(row.verifiedAt ?? row.createdAt)}</Cell></tr>)}</tbody></table></TableFrame>;
+}
+
+export default function Index({ issues, scheduledApplications, webhookEvents, filters, period, readOnlyNotice }) {
+    const fields = [
+        { name: 'search', label: 'Cari payment', placeholder: 'Reference internal' },
+        { name: 'period', label: 'Periode', type: 'select', options: [{ value: 'today', label: 'Hari ini' }, { value: '7d', label: '7 hari terakhir' }, { value: '30d', label: '30 hari terakhir' }, { value: 'month', label: 'Bulan ini' }, { value: 'custom', label: 'Rentang khusus' }] },
+        { name: 'reason', label: 'Reason code', type: 'select', options: reasons.map((value) => ({ value, label: value.replaceAll('_', ' ') })) },
+    ];
+    return <AdminLayout title="Reconciliation Monitoring"><div className="space-y-5">
+        <PageHeading eyebrow="Kontrol operasional pembayaran · read-only" title="Reconciliation monitoring" description={`Periode ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta. Pending application pada periode mendatang adalah status normal.`} />
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">{readOnlyNotice}</p>
+        <FilterPanel action="admin.monetization.reconciliation.index" filters={filters} fields={fields} />
+        <section className="space-y-3"><div><h2 className="text-sm font-bold">Pembayaran yang perlu perhatian</h2><p className="mt-1 text-[11px] text-stone-500">Status provider atau aplikasi tidak konsisten, atau pembayaran terverifikasi telah melewati waktu penerapan.</p></div><PaymentTable rows={issues} emptyTitle="Tidak ada anomali pembayaran" emptyDetail="Tidak ditemukan pembayaran yang memenuhi kondisi perhatian pada periode terpilih." /><Pagination paginator={issues} label="kasus" /></section>
+        <section className="space-y-3"><div><h2 className="text-sm font-bold">Menunggu tanggal efektif</h2><p className="mt-1 text-[11px] text-stone-500">Pembayaran terverifikasi untuk invoice dengan periode mendatang; bukan anomali.</p></div><PaymentTable rows={scheduledApplications} emptyTitle="Tidak ada penerapan terjadwal" emptyDetail="Tidak ada pembayaran terverifikasi yang menunggu tanggal efektif pada periode terpilih." /><Pagination paginator={scheduledApplications} label="penerapan terjadwal" /></section>
+        <section className="space-y-3"><div><h2 className="text-sm font-bold">Webhook yang gagal diproses</h2><p className="mt-1 text-[11px] text-stone-500">Payload mentah dan fingerprint provider tidak ditampilkan.</p></div><TableFrame empty={webhookEvents.data.length === 0} emptyTitle="Tidak ada webhook yang perlu ditinjau" emptyDetail="Event aktual yang gagal diproses atau memiliki status review akan muncul di sini."><table className="w-full min-w-[700px] text-left"><thead><tr><TableHead>Payment ID internal</TableHead><TableHead>Verification</TableHead><TableHead>Processing</TableHead><TableHead>Diterima</TableHead><TableHead>Alasan</TableHead></tr></thead><tbody>{webhookEvents.data.map((event) => <tr key={event.id} className="border-t border-stone-100 dark:border-stone-800"><Cell>{event.paymentId ?? 'Tidak terhubung'}</Cell><Cell>{event.verificationStatus}</Cell><Cell>{event.processingStatus}</Cell><Cell>{localDateTime(event.receivedAt)}</Cell><Cell>{event.reason}</Cell></tr>)}</tbody></table></TableFrame><Pagination paginator={webhookEvents} label="webhook" /></section>
+    </div></AdminLayout>;
+}
+

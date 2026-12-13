@@ -15,6 +15,14 @@ class MidtransSnapGateway implements SubscriptionPaymentGateway
 {
     public function createCheckout(SubscriptionPayment $payment, array $invoice): GatewayCheckoutResult
     {
+        $productionMode = $this->isProduction();
+        $livePaymentsEnabled = (bool) config('subscription_billing.midtrans.live_payments_enabled');
+
+        if (($productionMode && (! $livePaymentsEnabled || app()->environment() !== 'production'))
+            || (! $productionMode && app()->environment() === 'production')) {
+            return new GatewayCheckoutResult(false, failureCode: 'production_payments_disabled');
+        }
+
         $startTime = CarbonImmutable::now('Asia/Jakarta');
         $expiresAt = is_string($invoice['expires_at'] ?? null)
             ? CarbonImmutable::parse($invoice['expires_at'])->utc()
@@ -113,9 +121,20 @@ class MidtransSnapGateway implements SubscriptionPaymentGateway
             return false;
         }
 
-        $expected = hash('sha512', $orderId.(string) $statusCode.$grossAmount.$this->serverKey());
+        $signatureSecrets = array_filter([
+            config('subscription_billing.midtrans.signature_secret_key'),
+            config('subscription_billing.midtrans.previous_signature_secret_key'),
+        ], fn (mixed $key): bool => is_string($key) && $key !== '');
 
-        return hash_equals($expected, $signature);
+        foreach ($signatureSecrets as $secret) {
+            $expected = hash('sha512', $orderId.(string) $statusCode.$grossAmount.$secret);
+
+            if (hash_equals($expected, $signature)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function serverKey(): string
@@ -144,8 +163,7 @@ class MidtransSnapGateway implements SubscriptionPaymentGateway
 
     private function isProduction(): bool
     {
-        return (bool) config('subscription_billing.midtrans.is_production')
-            && (bool) config('subscription_billing.midtrans.live_payments_enabled');
+        return (bool) config('subscription_billing.midtrans.is_production');
     }
 
     private function snapBaseUrl(): string

@@ -75,9 +75,7 @@ class SubscriptionFoundationConcurrencyTest extends TestCase
             $children[] = $pid;
         }
 
-        foreach ($children as $pid) {
-            pcntl_waitpid($pid, $status);
-        }
+        $this->waitForConcurrencyChildren($children);
 
         DB::disconnect();
         $results = array_map('file_get_contents', $paths);

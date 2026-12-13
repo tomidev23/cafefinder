@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\Admin\AdministrativeActionsController;
 use App\Http\Controllers\Admin\CafesController;
+use App\Http\Controllers\Admin\MonetizationController;
 use App\Http\Controllers\Admin\OverviewController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\PosSessionsController;
@@ -13,15 +14,17 @@ use App\Http\Controllers\Admin\TransactionsController;
 use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\Owner\CafeProfileController;
-use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\CafePromotionController;
+use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\OperatingHoursController;
 use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
 use App\Http\Controllers\Owner\SubscriptionBillingController;
-use App\Http\Controllers\Owner\SubscriptionLifecycleController;
+use App\Http\Controllers\Owner\SubscriptionDashboardController;
+use App\Http\Controllers\Owner\SubscriptionDowngradePromotionController;
 use App\Http\Controllers\Owner\SubscriptionInsightsController;
+use App\Http\Controllers\Owner\SubscriptionLifecycleController;
 use App\Http\Controllers\Pos\CheckoutController;
 use App\Http\Controllers\Pos\OperationsController;
 use App\Http\Controllers\ProfileController;
@@ -189,6 +192,16 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::patch('/review-replies/{reply}/restore', [ReviewsController::class, 'restoreReply'])->whereNumber('reply')->middleware('throttle:admin-actions')->name('review-replies.restore');
         Route::get('/reports', [ReportsController::class, 'index'])->name('reports.index');
         Route::get('/reports/export', [ReportsController::class, 'export'])->name('reports.export');
+        Route::get('/monetization', [MonetizationController::class, 'overview'])->name('monetization.index');
+        Route::get('/monetization/subscriptions', [MonetizationController::class, 'subscriptions'])->name('monetization.subscriptions.index');
+        Route::get('/monetization/subscriptions/{subscription}', [MonetizationController::class, 'subscription'])->whereNumber('subscription')->name('monetization.subscriptions.show');
+        Route::get('/monetization/plans', [MonetizationController::class, 'plans'])->name('monetization.plans.index');
+        Route::get('/monetization/invoices', [MonetizationController::class, 'invoices'])->name('monetization.invoices.index');
+        Route::get('/monetization/invoices/{invoice}', [MonetizationController::class, 'invoice'])->whereNumber('invoice')->name('monetization.invoices.show');
+        Route::get('/monetization/payments', [MonetizationController::class, 'payments'])->name('monetization.payments.index');
+        Route::get('/monetization/payments/{payment}', [MonetizationController::class, 'payment'])->whereNumber('payment')->name('monetization.payments.show');
+        Route::get('/monetization/reconciliation', [MonetizationController::class, 'reconciliation'])->name('monetization.reconciliation.index');
+        Route::get('/monetization/export', [MonetizationController::class, 'export'])->name('monetization.export');
         Route::get('/settings', PlatformSettingsController::class)->name('settings.index');
         Route::get('/security', [TwoFactorController::class, 'security'])->name('security');
         Route::patch('/users/{user}/activate', [AdministrativeActionsController::class, 'activateUser'])->whereNumber('user')->middleware('throttle:admin-actions')->name('users.activate');
@@ -266,9 +279,11 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
 
     Route::post('/owner/cafe/archive', [CafeProfileController::class, 'archive'])->name('owner.cafe.archive');
     Route::middleware('can:manage-subscription')->prefix('owner/subscription')->name('owner.subscription.')->group(function (): void {
+        Route::get('/dashboard', SubscriptionDashboardController::class)->name('dashboard');
         Route::get('/', [SubscriptionLifecycleController::class, 'show'])->name('show');
         Route::get('/insights', SubscriptionInsightsController::class)->name('insights');
         Route::get('/invoices', [SubscriptionBillingController::class, 'index'])->name('invoices.index');
+        Route::get('/payments', [SubscriptionBillingController::class, 'payments'])->name('payments.index');
         Route::post('/invoices', [SubscriptionBillingController::class, 'store'])
             ->middleware('throttle:subscription-billing')->name('invoices.store');
         Route::get('/invoices/{invoice}', [SubscriptionBillingController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
@@ -284,6 +299,14 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
             ->middleware('throttle:subscription-actions')->name('downgrade.schedule');
         Route::delete('/downgrade', [SubscriptionLifecycleController::class, 'cancelScheduledDowngrade'])
             ->middleware('throttle:subscription-actions')->name('downgrade.cancel');
+        Route::get('/downgrade/promotion-selection', [SubscriptionDowngradePromotionController::class, 'show'])
+            ->name('downgrade.promotions.show');
+        Route::get('/downgrade/promotion-selection/candidates', [SubscriptionDowngradePromotionController::class, 'candidates'])
+            ->name('downgrade.promotions.candidates');
+        Route::put('/downgrade/promotion-selection', [SubscriptionDowngradePromotionController::class, 'update'])
+            ->middleware('throttle:subscription-actions')->name('downgrade.promotions.update');
+        Route::delete('/downgrade/promotion-selection', [SubscriptionDowngradePromotionController::class, 'destroy'])
+            ->middleware('throttle:subscription-actions')->name('downgrade.promotions.destroy');
     });
     Route::middleware('can:manage-subscription')->prefix('owner/promotions')->name('owner.promotions.')->group(function (): void {
         Route::get('/', [CafePromotionController::class, 'index'])->name('index');
