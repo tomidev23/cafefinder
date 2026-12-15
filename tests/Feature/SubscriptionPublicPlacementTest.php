@@ -21,7 +21,7 @@ class SubscriptionPublicPlacementTest extends TestCase
     public function test_search_priority_only_reorders_cafes_with_equal_relevance_and_respects_explicit_sort(): void
     {
         $this->enableRollouts();
-        Cafe::factory()->create([
+        $exact = Cafe::factory()->create([
             'name' => 'Kopi',
             'slug' => 'kopi-exact',
             'latitude' => 1.02,
@@ -58,6 +58,32 @@ class SubscriptionPublicPlacementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $basic->id)
             ->assertJsonPath('data.1.id', $pro->id);
+
+        $this->getJson('/api/v2/cafes?q=kopi&per_page=50')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $exact->id)
+            ->assertJsonPath('data.1.id', $pro->id)
+            ->assertJsonPath('data.2.id', $basic->id);
+
+        $this->getJson('/api/v2/cafes?q=kopi&sort=name&per_page=50')
+            ->assertOk()
+            ->assertJsonPath('data.1.id', $basic->id)
+            ->assertJsonPath('data.2.id', $pro->id);
+
+        $this->getJson('/api/v2/cafes?q=kopi&sort=distance&from_lat=1.0&from_lng=104.0&per_page=50')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $basic->id)
+            ->assertJsonPath('data.1.id', $pro->id);
+
+        config([
+            'subscriptions.entitlements_enabled' => false,
+            'subscriptions.features.search_priority' => false,
+        ]);
+
+        $this->getJson('/api/v2/cafes?q=kopi&per_page=50')
+            ->assertOk()
+            ->assertJsonPath('data.1.id', $basic->id)
+            ->assertJsonPath('data.2.id', $pro->id);
     }
 
     public function test_homepage_spotlight_is_labeled_and_does_not_replace_organic_ranking(): void
@@ -74,7 +100,7 @@ class SubscriptionPublicPlacementTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('homeData.ranking.0.id', $organicCafe->id)
+                ->where('homeData.cafes.0.id', $organicCafe->id)
                 ->where('homeData.cafes.1.searchPriorityEligible', true)
                 ->where('homeData.featured.0.id', $spotlightCafe->id)
                 ->where('homeData.featured.0.placement', 'sponsored')

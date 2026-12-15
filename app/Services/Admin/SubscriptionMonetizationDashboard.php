@@ -123,6 +123,7 @@ class SubscriptionMonetizationDashboard
         $receiptTrend = $this->receiptTrend($range);
         $planCatalog = $this->catalog->publicPlans();
         $promotionalPlacement = $this->promotionalSummary($now, $planCatalog);
+        $totalCafes = (int) DB::table('cafes')->count();
 
         return [
             'period' => [
@@ -132,9 +133,9 @@ class SubscriptionMonetizationDashboard
                 'timezone' => 'Asia/Jakarta',
             ],
             'snapshot' => [
-                'totalCafes' => (int) DB::table('cafes')->count(),
+                'totalCafes' => $totalCafes,
                 'cafesWithEffectiveSubscription' => $cafesWithEffectivePlan,
-                'cafesWithoutEffectiveSubscription' => max(0, (int) DB::table('cafes')->count() - $cafesWithEffectivePlan),
+                'cafesWithoutEffectiveSubscription' => max(0, $totalCafes - $cafesWithEffectivePlan),
                 'activePaidSubscriptions' => $activePaidCount,
                 'activeTrialSubscriptions' => (int) ($statusCounts['trialing'] ?? 0),
                 'gracePeriodSubscriptions' => (int) ($statusCounts['past_due'] ?? 0),

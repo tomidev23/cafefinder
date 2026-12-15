@@ -11,7 +11,7 @@ class LandingPageDataTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_landing_page_returns_complete_database_fields_for_featured_and_stats(): void
+    public function test_landing_page_returns_card_fields_and_featured_placement_references(): void
     {
         $cafe = Cafe::factory()->create([
             'name' => 'Kopi Batam Center',
@@ -35,10 +35,11 @@ class LandingPageDataTest extends TestCase
                 ->component('Welcome')
                 ->where('homeData.stats.cafeCount', 1)
                 ->where('homeData.featured.0.id', $cafe->id)
-                ->where('homeData.featured.0.desc', 'Roastery spesialti untuk WFH.')
-                ->where('homeData.featured.0.price_range', 'Rp 25k–50k')
-                ->where('homeData.featured.0.image', '/images/cafe-placeholder.svg')
-                ->where('homeData.featured.0.tags', ['WFH Friendly', 'WiFi Cepat', 'Long Table'])
+                ->where('homeData.featured.0.placement', 'organic')
+                ->where('homeData.cafes.0.desc', 'Roastery spesialti untuk WFH.')
+                ->where('homeData.cafes.0.price_range', 'Rp 25k–50k')
+                ->where('homeData.cafes.0.image', '/images/cafe-placeholder.svg')
+                ->where('homeData.cafes.0.tags', ['WFH Friendly', 'WiFi Cepat', 'Long Table'])
                 ->where('homeData.favoriteCafeIds', []));
     }
 

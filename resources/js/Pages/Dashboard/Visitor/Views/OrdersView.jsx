@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
+import { jsonRequest } from '@/utils/jsonRequest';
 import {
     Coffee,
     CheckCircle2,
@@ -14,6 +15,14 @@ import {
     Send,
     ShieldCheck
 } from 'lucide-react';
+
+const pageFromUrl = (key) => {
+    if (typeof window === 'undefined') return 1;
+    const page = Number(new URLSearchParams(window.location.search).get(key));
+    return Number.isInteger(page) && page > 0 ? page : 1;
+};
+
+const emptyPaginator = { data: [], current_page: 1, last_page: 1, total: 0 };
 
 export default function OrdersView({
     userName,
@@ -44,8 +53,8 @@ export default function OrdersView({
     setShowComments,
     latestVerifiedReview = null,
     reviewCafes = [],
-    visitorOrders = [],
-    visitorReservations = [],
+    historyRefreshVersion = 0,
+    onLatestOrder,
     isAuthenticated = false,
 }) {
     const commentForm = useForm({ content: '' });
@@ -58,6 +67,31 @@ export default function OrdersView({
     const [reviewRequestError, setReviewRequestError] = useState('');
     const [reviewSuccessMessage, setReviewSuccessMessage] = useState('');
     const reviewRequestActive = useRef(false);
+    const [ordersPage, setOrdersPage] = useState(() => pageFromUrl('orders_page'));
+    const [reservationsPage, setReservationsPage] = useState(() => pageFromUrl('reservations_page'));
+    const [ordersHistory, setOrdersHistory] = useState(emptyPaginator);
+    const [reservationsHistory, setReservationsHistory] = useState(emptyPaginator);
+    const [ordersLoading, setOrdersLoading] = useState(false);
+    const [reservationsLoading, setReservationsLoading] = useState(false);
+    const [historyRetryVersion, setHistoryRetryVersion] = useState(0);
+    const [ordersError, setOrdersError] = useState('');
+    const [reservationsError, setReservationsError] = useState('');
+    const [expandedOrderId, setExpandedOrderId] = useState(null);
+    const [expandedReservationId, setExpandedReservationId] = useState(null);
+    const [orderDetail, setOrderDetail] = useState(null);
+    const [reservationDetail, setReservationDetail] = useState(null);
+    const [detailError, setDetailError] = useState('');
+    const [reviewCafeLookupOpen, setReviewCafeLookupOpen] = useState(false);
+    const [reviewCafeSearch, setReviewCafeSearch] = useState('');
+    const [reviewCafeOptions, setReviewCafeOptions] = useState(reviewCafes);
+    const [reviewCafePagination, setReviewCafePagination] = useState(emptyPaginator);
+    const [reviewCafeLoading, setReviewCafeLoading] = useState(false);
+    const [reviewCafeError, setReviewCafeError] = useState('');
+    const [eligibleOrders, setEligibleOrders] = useState(emptyPaginator);
+    const [eligibleOrdersLoading, setEligibleOrdersLoading] = useState(false);
+    const [eligibleOrdersError, setEligibleOrdersError] = useState('');
+    const reviewCafeController = useRef(null);
+    const eligibleOrdersController = useRef(null);
     const reviewDate = latestVerifiedReview?.publishedAt
         ? new Date(latestVerifiedReview.publishedAt.replace(' ', 'T')).toLocaleDateString('id-ID', {
             day: 'numeric',
@@ -99,10 +133,182 @@ export default function OrdersView({
         };
     }, []);
 
-    const completedOrdersForCafe = visitorOrders.filter((order) => (
-        String(order.cafe_id) === String(reviewForm.data.cafe_id)
-        && order.status === 'completed'
-    ));
+    useEffect(() => {
+        const controller = new AbortController();
+        setOrdersLoading(true);
+        setOrdersError('');
+        jsonRequest('visitor.orders.index', { params: { page: ordersPage }, signal: controller.signal })
+            .then((result) => {
+                if (controller.signal.aborted) return;
+                setOrdersHistory(result);
+                if (ordersPage === 1) onLatestOrder?.(result.data?.[0] ?? null);
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) setOrdersError(error.message || 'Riwayat pesanan belum dapat dimuat.');
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setOrdersLoading(false);
+            });
+
+        return () => controller.abort();
+    }, [ordersPage, historyRefreshVersion, historyRetryVersion]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setReservationsLoading(true);
+        setReservationsError('');
+        jsonRequest('visitor.reservations.index', { params: { page: reservationsPage }, signal: controller.signal })
+            .then((result) => {
+                if (!controller.signal.aborted) setReservationsHistory(result);
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) setReservationsError(error.message || 'Riwayat reservasi belum dapat dimuat.');
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setReservationsLoading(false);
+            });
+
+        return () => controller.abort();
+    }, [reservationsPage, historyRefreshVersion, historyRetryVersion]);
+
+    useEffect(() => {
+        const syncPagesFromUrl = () => {
+            setOrdersPage(pageFromUrl('orders_page'));
+            setReservationsPage(pageFromUrl('reservations_page'));
+        };
+        window.addEventListener('popstate', syncPagesFromUrl);
+        return () => window.removeEventListener('popstate', syncPagesFromUrl);
+    }, []);
+
+    useEffect(() => {
+        if (!expandedOrderId) return undefined;
+        const controller = new AbortController();
+        setDetailError('');
+        jsonRequest('visitor.orders.show', { params: { order: expandedOrderId }, signal: controller.signal })
+            .then((result) => {
+                if (!controller.signal.aborted) setOrderDetail(result);
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) setDetailError(error.message || 'Detail pesanan belum dapat dimuat.');
+            });
+        return () => controller.abort();
+    }, [expandedOrderId]);
+
+    useEffect(() => {
+        if (!expandedReservationId) return undefined;
+        const controller = new AbortController();
+        setDetailError('');
+        jsonRequest('visitor.reservations.show', { params: { reservation: expandedReservationId }, signal: controller.signal })
+            .then((result) => {
+                if (!controller.signal.aborted) setReservationDetail(result.reservation);
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) setDetailError(error.message || 'Detail reservasi belum dapat dimuat.');
+            });
+        return () => controller.abort();
+    }, [expandedReservationId]);
+
+    useEffect(() => {
+        if (!reviewCafeLookupOpen) return undefined;
+        const controller = new AbortController();
+        reviewCafeController.current?.abort();
+        reviewCafeController.current = controller;
+        const timeout = window.setTimeout(() => {
+            setReviewCafeLoading(true);
+            setReviewCafeError('');
+            jsonRequest('visitor.reviews.eligible-cafes', {
+                params: { page: 1, ...(reviewCafeSearch.trim() && { search: reviewCafeSearch.trim() }) },
+                signal: controller.signal,
+            }).then((result) => {
+                if (controller.signal.aborted) return;
+                setReviewCafeOptions(result.data ?? []);
+                setReviewCafePagination(result);
+            }).catch((error) => {
+                if (!controller.signal.aborted) setReviewCafeError(error.message || 'Pilihan kafe belum dapat dimuat.');
+            }).finally(() => {
+                if (!controller.signal.aborted) setReviewCafeLoading(false);
+            });
+        }, 250);
+
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [reviewCafeLookupOpen, reviewCafeSearch]);
+
+    useEffect(() => {
+        const cafeId = reviewForm.data.cafe_id;
+        if (!cafeId) {
+            setEligibleOrders(emptyPaginator);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        eligibleOrdersController.current?.abort();
+        eligibleOrdersController.current = controller;
+        setEligibleOrdersLoading(true);
+        setEligibleOrdersError('');
+        jsonRequest('visitor.reviews.eligible-orders', {
+            params: { cafe_id: cafeId, page: 1 },
+            signal: controller.signal,
+        }).then((result) => {
+            if (!controller.signal.aborted) setEligibleOrders(result);
+        }).catch((error) => {
+            if (!controller.signal.aborted) setEligibleOrdersError(error.message || 'Pesanan kandidat belum dapat dimuat.');
+        }).finally(() => {
+            if (!controller.signal.aborted) setEligibleOrdersLoading(false);
+        });
+
+        return () => controller.abort();
+    }, [reviewForm.data.cafe_id]);
+
+    const updateHistoryPage = (key, page, setter) => {
+        const url = new URL(window.location);
+        url.searchParams.set(key, String(page));
+        url.searchParams.set('tab', 'orders');
+        window.history.pushState({}, '', url);
+        setter(page);
+    };
+
+    const loadReviewCafePage = (page) => {
+        const controller = new AbortController();
+        reviewCafeController.current?.abort();
+        reviewCafeController.current = controller;
+        setReviewCafeLoading(true);
+        setReviewCafeError('');
+        jsonRequest('visitor.reviews.eligible-cafes', {
+            params: { page, ...(reviewCafeSearch.trim() && { search: reviewCafeSearch.trim() }) },
+            signal: controller.signal,
+        }).then((result) => {
+            if (!controller.signal.aborted) {
+                setReviewCafeOptions(result.data ?? []);
+                setReviewCafePagination(result);
+            }
+        }).catch((error) => {
+            if (!controller.signal.aborted) setReviewCafeError(error.message || 'Pilihan kafe belum dapat dimuat.');
+        }).finally(() => {
+            if (!controller.signal.aborted) setReviewCafeLoading(false);
+        });
+    };
+
+    const loadEligibleOrderPage = (page) => {
+        if (!reviewForm.data.cafe_id) return;
+        const controller = new AbortController();
+        eligibleOrdersController.current?.abort();
+        eligibleOrdersController.current = controller;
+        setEligibleOrdersLoading(true);
+        setEligibleOrdersError('');
+        jsonRequest('visitor.reviews.eligible-orders', {
+            params: { cafe_id: reviewForm.data.cafe_id, page },
+            signal: controller.signal,
+        }).then((result) => {
+            if (!controller.signal.aborted) setEligibleOrders(result);
+        }).catch((error) => {
+            if (!controller.signal.aborted) setEligibleOrdersError(error.message || 'Pesanan kandidat belum dapat dimuat.');
+        }).finally(() => {
+            if (!controller.signal.aborted) setEligibleOrdersLoading(false);
+        });
+    };
 
     const updateReviewField = (field, value) => {
         reviewForm.setData(field, value);
@@ -303,16 +509,38 @@ export default function OrdersView({
             <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs">
                 <h3 className="text-base font-bold text-stone-900">Reservasi saya</h3>
                 <p className="mt-1 text-xs text-stone-500">Reservasi menunggu konfirmasi gerai.</p>
-                {visitorReservations.length > 0 ? (
+                {reservationsLoading ? (
+                    <p role="status" className="mt-3 text-xs text-stone-500">Memuat riwayat reservasi…</p>
+                ) : reservationsError ? (
+                    <div className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800" role="alert">
+                        <p>{reservationsError}</p>
+                            <button type="button" onClick={() => setHistoryRetryVersion((version) => version + 1)} className="mt-2 font-bold underline">Coba lagi</button>
+                    </div>
+                ) : reservationsHistory.data?.length > 0 ? (
                     <ul className="mt-3 divide-y divide-stone-100">
-                        {visitorReservations.map((reservation) => (
-                            <li key={reservation.id} className="flex flex-wrap justify-between gap-2 py-3 text-xs">
-                                <span className="font-semibold text-stone-800">{reservation.cafe_name} · {reservation.booking_code}</span>
-                                <span className="text-stone-600">{reservation.reservation_date} {reservation.time_slot} · {reservation.guests} tamu · {reservation.status}</span>
+                        {reservationsHistory.data.map((reservation) => (
+                            <li key={reservation.id} className="py-3 text-xs">
+                                <div className="flex flex-wrap justify-between gap-2">
+                                    <span className="font-semibold text-stone-800">{reservation.cafe_name || ('Cafe #'+reservation.cafe_id)} · {reservation.booking_code}</span>
+                                    <span className="text-stone-600">{reservation.reservation_date} {reservation.time_slot} · {reservation.guests} tamu · {reservation.status}</span>
+                                    <button type="button" onClick={() => { setExpandedReservationId((id) => id === reservation.id ? null : reservation.id); setReservationDetail(null); }} className="font-semibold text-[#56311F] underline">{expandedReservationId === reservation.id ? 'Tutup detail' : 'Detail'}</button>
+                                </div>
+                                {expandedReservationId === reservation.id && (
+                                    <div className="mt-2 rounded-lg bg-stone-50 p-3 text-stone-600">
+                                        {reservationDetail?.id === reservation.id ? 'Meja '+(reservationDetail.table_id ?? 'belum ditentukan')+' · '+(reservationDetail.notes || 'Tidak ada catatan tambahan.') : detailError || 'Memuat detail reservasi…'}
+                                    </div>
+                                )}
                             </li>
                         ))}
                     </ul>
                 ) : <p className="mt-3 rounded-xl border border-dashed border-stone-200 p-5 text-center text-xs text-stone-500">Belum ada reservasi.</p>}
+                {!reservationsLoading && !reservationsError && reservationsHistory.last_page > 1 && (
+                    <div className="mt-3 flex items-center justify-between text-xs text-stone-600">
+                        <button type="button" disabled={reservationsHistory.current_page <= 1} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page - 1, setReservationsPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
+                        <span>Halaman {reservationsHistory.current_page} dari {reservationsHistory.last_page}</span>
+                        <button type="button" disabled={reservationsHistory.current_page >= reservationsHistory.last_page} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page + 1, setReservationsPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
+                    </div>
+                )}
             </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -323,14 +551,29 @@ export default function OrdersView({
                         <h3 className="text-base font-bold text-stone-900">Pesanan saya</h3>
                         <p className="mt-1 text-xs text-stone-500">Status dan nominal dimuat dari catatan server.</p>
                     </div>
-                    {visitorOrders.length > 0 ? (
+                    {ordersLoading ? (
+                        <p role="status" className="rounded-xl bg-stone-50 p-4 text-sm text-stone-600">Memuat riwayat pesanan…</p>
+                    ) : ordersError ? (
+                        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
+                            <p>{ordersError}</p>
+                            <button type="button" onClick={() => setHistoryRetryVersion((version) => version + 1)} className="mt-2 font-bold underline">Coba lagi</button>
+                        </div>
+                    ) : ordersHistory.data?.length > 0 ? (
                         <ul className="divide-y divide-stone-100">
-                            {visitorOrders.map((order) => (
+                            {ordersHistory.data.map((order) => (
                                 <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                                     <div>
-                                        <p className="text-sm font-semibold text-stone-900">{order.cafe_name} · {order.order_code}</p>
+                                        <p className="text-sm font-semibold text-stone-900">{order.cafe_name || ('Cafe #'+order.cafe_id)} · {order.order_code}</p>
                                         <p className="mt-1 text-xs text-stone-500">{order.order_type} · {order.status} · {new Date(order.ordered_at).toLocaleString('id-ID')}</p>
                                         <p className="mt-1 text-[11px] text-amber-900">{order.payment_status === 'paid' ? 'Pembayaran terkonfirmasi' : 'Tunai di gerai · pembayaran belum dikonfirmasi'}</p>
+                                        <button type="button" onClick={() => { setExpandedOrderId((id) => id === order.id ? null : order.id); setOrderDetail(null); }} className="mt-2 text-xs font-semibold text-[#56311F] underline">{expandedOrderId === order.id ? 'Tutup detail' : 'Detail pesanan'}</button>
+                                        {expandedOrderId === order.id && (
+                                            <div className="mt-2 rounded-lg bg-stone-50 p-3 text-xs text-stone-600">
+                                                {orderDetail?.order?.id === order.id
+                                                    ? <ul>{orderDetail.items.map((item) => <li key={item.menu_item_id}>Menu #{item.menu_item_id} × {item.quantity} · Rp {Number(item.total_price).toLocaleString('id-ID')}</li>)}</ul>
+                                                    : detailError || 'Memuat detail pesanan…'}
+                                            </div>
+                                        )}
                                     </div>
                                     <span className="text-sm font-bold text-[#56311F]">Rp {Number(order.total_amount).toLocaleString('id-ID')}</span>
                                 </li>
@@ -341,6 +584,13 @@ export default function OrdersView({
                             <Coffee className="mx-auto mb-2 h-7 w-7 text-stone-300" />
                             <p className="text-sm font-semibold text-stone-800">Belum ada pesanan</p>
                             <p className="mt-1 text-xs text-stone-500">Pesanan yang tersimpan akan tampil di sini.</p>
+                        </div>
+                    )}
+                    {!ordersLoading && !ordersError && ordersHistory.last_page > 1 && (
+                        <div className="flex items-center justify-between text-xs text-stone-600">
+                            <button type="button" disabled={ordersHistory.current_page <= 1} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page - 1, setOrdersPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
+                            <span>Halaman {ordersHistory.current_page} dari {ordersHistory.last_page}</span>
+                            <button type="button" disabled={ordersHistory.current_page >= ordersHistory.last_page} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page + 1, setOrdersPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
                         </div>
                     )}
                 </div>
@@ -622,19 +872,28 @@ export default function OrdersView({
                             </Link>
                             {' '}untuk menulis ulasan.
                         </p>
-                    ) : reviewCafes.length === 0 ? (
-                        <p className="mt-4 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">
-                            Belum ada cafe yang tersedia untuk diberi ulasan.
-                        </p>
                     ) : (
                         <form onSubmit={handleReviewSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
                             <div>
                                 <label htmlFor="review-cafe" className="mb-1.5 block text-xs font-semibold text-stone-700">
                                     Cafe
                                 </label>
+                                <input
+                                    type="search"
+                                    value={reviewCafeSearch}
+                                    onFocus={() => setReviewCafeLookupOpen(true)}
+                                    onChange={(event) => {
+                                        setReviewCafeLookupOpen(true);
+                                        setReviewCafeSearch(event.target.value);
+                                    }}
+                                    placeholder="Cari nama cafe atau area"
+                                    aria-label="Cari cafe untuk ulasan"
+                                    className="mb-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                />
                                 <select
                                     id="review-cafe"
                                     value={reviewForm.data.cafe_id}
+                                    onFocus={() => setReviewCafeLookupOpen(true)}
                                     onChange={(event) => {
                                         updateReviewField('cafe_id', event.target.value);
                                         reviewForm.setData('order_id', '');
@@ -646,12 +905,26 @@ export default function OrdersView({
                                     className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
                                 >
                                     <option value="">Pilih cafe</option>
-                                    {reviewCafes.map((cafe) => (
+                                    {reviewCafeOptions.map((cafe) => (
                                         <option key={cafe.id} value={cafe.id}>
                                             {cafe.name}{cafe.area ? ` — ${cafe.area}` : ''}
                                         </option>
                                     ))}
                                 </select>
+                                {reviewCafeLoading && <p role="status" className="mt-1 text-xs text-stone-500">Memuat daftar cafe…</p>}
+                                {reviewCafeError && (
+                                    <div role="alert" className="mt-1 text-xs text-rose-700">
+                                        {reviewCafeError}{' '}
+                                        <button type="button" onClick={() => loadReviewCafePage(1)} className="font-bold underline">Coba lagi</button>
+                                    </div>
+                                )}
+                                {!reviewCafeLoading && !reviewCafeError && reviewCafePagination.last_page > 1 && (
+                                    <div className="mt-2 flex items-center justify-between text-xs text-stone-600">
+                                        <button type="button" disabled={reviewCafePagination.current_page <= 1} onClick={() => loadReviewCafePage(reviewCafePagination.current_page - 1)} className="rounded border px-2 py-1 disabled:opacity-40">Sebelumnya</button>
+                                        <span>Halaman {reviewCafePagination.current_page} / {reviewCafePagination.last_page}</span>
+                                        <button type="button" disabled={reviewCafePagination.current_page >= reviewCafePagination.last_page} onClick={() => loadReviewCafePage(reviewCafePagination.current_page + 1)} className="rounded border px-2 py-1 disabled:opacity-40">Berikutnya</button>
+                                    </div>
+                                )}
                                 {reviewForm.errors.cafe_id && (
                                     <p id="review-cafe-error" className="mt-1 text-xs text-rose-700">
                                         {reviewForm.errors.cafe_id}
@@ -719,23 +992,39 @@ export default function OrdersView({
                                     id="review-order"
                                     value={reviewForm.data.order_id}
                                     onChange={(event) => updateReviewField('order_id', event.target.value)}
-                                    disabled={!reviewForm.data.cafe_id || completedOrdersForCafe.length === 0}
+                                    disabled={!reviewForm.data.cafe_id || eligibleOrdersLoading || eligibleOrders.data?.length === 0}
                                     aria-invalid={Boolean(reviewForm.errors.order_id)}
                                     aria-describedby={reviewForm.errors.order_id ? 'review-order-error' : 'review-order-help'}
                                     className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F] disabled:cursor-not-allowed disabled:bg-stone-50"
                                 >
                                     <option value="">Kirim tanpa pesanan</option>
-                                    {completedOrdersForCafe.map((order) => (
+                                    {eligibleOrders.data?.map((order) => (
                                         <option key={order.id} value={order.id}>
                                             {order.order_code || `Pesanan #${order.id}`}
                                         </option>
                                     ))}
                                 </select>
                                 <p id="review-order-help" className="mt-1 text-xs text-stone-500">
-                                    {completedOrdersForCafe.length > 0
+                                    {eligibleOrders.data?.length > 0
                                         ? 'Pembayaran diverifikasi oleh server. Jika pesanan tidak memenuhi syarat, ulasan tetap tersimpan tanpa status terverifikasi.'
-                                        : 'Tidak ada pesanan selesai untuk cafe ini. Ulasan tetap dapat dikirim tanpa pesanan.'}
+                                        : eligibleOrdersLoading
+                                            ? 'Pesanan selesai sedang diperiksa.'
+                                            : 'Tidak ada pesanan selesai yang belum digunakan untuk cafe ini. Ulasan tetap dapat dikirim tanpa pesanan.'}
                                 </p>
+                                {eligibleOrdersLoading && <p role="status" className="mt-1 text-xs text-stone-500">Memeriksa pesanan selesai…</p>}
+                                {eligibleOrdersError && (
+                                    <div role="alert" className="mt-1 text-xs text-rose-700">
+                                        {eligibleOrdersError}{' '}
+                                        <button type="button" onClick={() => loadEligibleOrderPage(1)} className="font-bold underline">Coba lagi</button>
+                                    </div>
+                                )}
+                                {!eligibleOrdersLoading && !eligibleOrdersError && eligibleOrders.last_page > 1 && (
+                                    <div className="mt-2 flex items-center justify-between text-xs text-stone-600">
+                                        <button type="button" disabled={eligibleOrders.current_page <= 1} onClick={() => loadEligibleOrderPage(eligibleOrders.current_page - 1)} className="rounded border px-2 py-1 disabled:opacity-40">Pesanan lebih baru</button>
+                                        <span>Halaman {eligibleOrders.current_page} / {eligibleOrders.last_page}</span>
+                                        <button type="button" disabled={eligibleOrders.current_page >= eligibleOrders.last_page} onClick={() => loadEligibleOrderPage(eligibleOrders.current_page + 1)} className="rounded border px-2 py-1 disabled:opacity-40">Pesanan lebih lama</button>
+                                    </div>
+                                )}
                                 {reviewForm.errors.order_id && (
                                     <p id="review-order-error" className="mt-1 text-xs text-rose-700">
                                         {reviewForm.errors.order_id}

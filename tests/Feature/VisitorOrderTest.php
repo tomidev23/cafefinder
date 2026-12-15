@@ -100,6 +100,73 @@ class VisitorOrderTest extends TestCase
         ]))->assertNotFound();
     }
 
+    public function test_order_modal_catalog_is_scoped_to_an_open_public_cafe_and_contains_available_data_only(): void
+    {
+        [$visitor, $cafe, $menu] = $this->fixture();
+        $archivedMenu = DB::table('menu_items')->insertGetId([
+            'cafe_id' => $cafe->id, 'name' => 'Archived menu', 'price' => '12000.00',
+            'in_stock' => true, 'archived_at' => now(),
+        ]);
+        $outOfStockMenu = DB::table('menu_items')->insertGetId([
+            'cafe_id' => $cafe->id, 'name' => 'Out of stock', 'price' => '15000.00',
+            'in_stock' => false,
+        ]);
+        $zone = DB::table('table_zones')->insertGetId([
+            'cafe_id' => $cafe->id, 'name' => 'Indoor', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('cafe_tables')->insert([
+            'zone_id' => $zone, 'table_number' => 'A1', 'capacity' => 4, 'status' => 'available',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($visitor)
+            ->getJson(route('visitor.cafes.order-catalog', $cafe->id))
+            ->assertOk()
+            ->assertJsonCount(1, 'menuItems')
+            ->assertJsonPath('menuItems.0.id', (string) $menu)
+            ->assertJsonCount(1, 'tables')
+            ->assertJsonMissingPath('menuItems.0.cafe_id')
+            ->assertJsonMissingPath('tables.0.zone_id')
+            ->assertJsonMissing(['id' => (string) $archivedMenu])
+            ->assertJsonMissing(['id' => (string) $outOfStockMenu]);
+
+        $cashier = User::factory()->create(['role' => 'cashier', 'cafe_id' => $cafe->id]);
+        $this->actingAs($cashier)->getJson(route('visitor.cafes.order-catalog', $cafe->id))->assertUnauthorized();
+
+        DB::table('cafes')->where('id', $cafe->id)->update(['suspended_at' => now()]);
+        $this->actingAs($visitor)->getJson(route('visitor.cafes.order-catalog', $cafe->id))->assertNotFound();
+
+    }
+
+    public function test_order_history_keeps_server_pagination_and_private_user_scope(): void
+    {
+        [$visitor, $cafe] = $this->fixture();
+        for ($index = 0; $index < 16; $index++) {
+            DB::table('orders')->insert([
+                'cafe_id' => $cafe->id,
+                'user_id' => $visitor->id,
+                'order_code' => 'HISTORY-'.str_pad((string) $index, 3, '0', STR_PAD_LEFT),
+                'order_type' => 'take-away',
+                'status' => 'completed',
+                'subtotal' => 1000,
+                'total_amount' => 1000,
+                'ordered_at' => now()->subMinutes($index),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($visitor)->getJson(route('visitor.orders.index', ['page' => 1]))
+            ->assertOk()->assertJsonCount(15, 'data')->assertJsonPath('per_page', 15)
+            ->assertJsonPath('total', 16)->assertJsonPath('data.0.cafe_name', $cafe->name);
+        $this->getJson(route('visitor.orders.index', ['page' => 2]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('current_page', 2);
+
+        $anotherVisitor = User::factory()->create(['role' => 'visitor']);
+        $this->actingAs($anotherVisitor)->getJson(route('visitor.orders.index'))
+            ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('total', 0);
+    }
+
     /** @return array{User, Cafe, int} */
     private function fixture(): array
     {

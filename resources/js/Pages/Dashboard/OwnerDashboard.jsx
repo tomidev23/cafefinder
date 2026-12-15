@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
+import LazyComponent from '@/Components/LazyComponent';
 import { CheckCircle2 } from 'lucide-react';
 import OwnerSidebar from '@/Components/Owner/OwnerSidebar';
-import OwnerModal from '@/Components/Owner/OwnerModal';
 import { useFrontendData, buildMetrics, formatRupiah } from '@/utils/frontendData';
 import BiHeader from './Owner/BiHeader';
-import CapacityHeatmapCard from './Owner/CapacityHeatmapCard';
-import CashierStaffView from './Owner/CashierStaffView';
-import DevicesView from './Owner/DevicesView';
 import HourlyRushCard from './Owner/HourlyRushCard';
 import RetentionCard from './Owner/RetentionCard';
-import ScheduleView from './Owner/ScheduleView';
 import StatCards from './Owner/StatCards';
 import TopItemsCard from './Owner/TopItemsCard';
-import ReviewsView from './Owner/ReviewsView';
-import CafeProfileView from './Owner/CafeProfileView';
-import ReservationManagementView from './Owner/ReservationManagementView';
 import SubscriptionInsightsCard from './Owner/SubscriptionInsightsCard';
-import CafePromotionsView from './Owner/CafePromotionsView';
+
+const loadCafeProfileView = () => import('./Owner/CafeProfileView');
+const loadCashierStaffView = () => import('./Owner/CashierStaffView');
+const loadDevicesView = () => import('./Owner/DevicesView');
+const loadScheduleView = () => import('./Owner/ScheduleView');
+const loadReviewsView = () => import('./Owner/ReviewsView');
+const loadReservationManagementView = () => import('./Owner/ReservationManagementView');
+const loadCafePromotionsView = () => import('./Owner/CafePromotionsView');
+const loadOwnerModal = () => import('@/Components/Owner/OwnerModal');
 
 const ownerViewTitles = {
     profile: 'Profil & Setup Kafe',
@@ -91,6 +92,7 @@ export default function OwnerDashboard({
     });
     const [branchId, setBranchId] = useState(branchKeys[0] ?? 'default');
     const [activeModal, setActiveModal] = useState(null);
+    const [ownerModalLoaded, setOwnerModalLoaded] = useState(false);
     const [catalogExpanded, setCatalogExpanded] = useState(false);
     const [toast, setToast] = useState(null);
     const toastTimer = useRef(null);
@@ -116,6 +118,11 @@ export default function OwnerDashboard({
         settlements: [],
     };
     const metrics = buildMetrics(branch, 'all', null);
+
+    const openOrdersModal = () => {
+        setOwnerModalLoaded(true);
+        setActiveModal('orders');
+    };
 
     useEffect(() => {
         const syncViewFromHistory = () => setActiveView(getOwnerViewFromUrl());
@@ -245,40 +252,55 @@ export default function OwnerDashboard({
                     branch={branch}
                     activeView={activeView}
                     onNavigate={navigateView}
-                    onOpenOrders={() => setActiveModal('orders')}
+                    onOpenOrders={openOrdersModal}
                 />
 
                 <div className="min-w-0" data-owner-view={activeView}>
                     {activeView === 'profile' && (
-                        <CafeProfileView
-                            cafeProfile={cafeProfile}
-                            menuItems={resolvedMenuItems}
-                            tablesList={tablesList}
-                            operatingHours={operatingHours}
-                            storeCode={storeCode}
-                            notify={showToast}
+                        <LazyComponent
+                            load={loadCafeProfileView}
+                            componentProps={{
+                                cafeProfile,
+                                menuItems: resolvedMenuItems,
+                                tablesList,
+                                operatingHours,
+                                storeCode,
+                                notify: showToast,
+                            }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Profil gerai belum dapat dimuat."
                         />
                     )}
 
                     {activeView === 'menu' && (
-                        <CafeProfileView
-                            view="menu"
-                            cafeProfile={cafeProfile}
-                            menuItems={resolvedMenuItems}
-                            tablesList={tablesList}
-                            storeCode={storeCode}
-                            notify={showToast}
+                        <LazyComponent
+                            load={loadCafeProfileView}
+                            componentProps={{
+                                view: 'menu',
+                                cafeProfile,
+                                menuItems: resolvedMenuItems,
+                                tablesList,
+                                storeCode,
+                                notify: showToast,
+                            }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Menu gerai belum dapat dimuat."
                         />
                     )}
 
                     {activeView === 'tables' && (
-                        <CafeProfileView
-                            view="tables"
-                            cafeProfile={cafeProfile}
-                            menuItems={resolvedMenuItems}
-                            tablesList={tablesList}
-                            storeCode={storeCode}
-                            notify={showToast}
+                        <LazyComponent
+                            load={loadCafeProfileView}
+                            componentProps={{
+                                view: 'tables',
+                                cafeProfile,
+                                menuItems: resolvedMenuItems,
+                                tablesList,
+                                storeCode,
+                                notify: showToast,
+                            }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Data meja gerai belum dapat dimuat."
                         />
                     )}
 
@@ -312,81 +334,121 @@ export default function OwnerDashboard({
                     )}
 
                     {activeView === 'reviews' && (
-                        <ReviewsView
-                            branch={branch}
-                            notify={showToast}
-                            onNavigate={navigateView}
+                        <LazyComponent
+                            load={loadReviewsView}
+                            componentProps={{ branch, notify: showToast, onNavigate: navigateView }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Ulasan gerai belum dapat dimuat."
                         />
                     )}
 
                     {activeView === 'reservations' && (
-                        <ReservationManagementView notify={showToast} />
+                        <LazyComponent
+                            load={loadReservationManagementView}
+                            componentProps={{ notify: showToast }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Reservasi gerai belum dapat dimuat."
+                        />
                     )}
 
-                    {activeView === 'promotions' && <CafePromotionsView notify={showToast} />}
+                    {activeView === 'promotions' && (
+                        <LazyComponent
+                            load={loadCafePromotionsView}
+                            componentProps={{ notify: showToast }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Promosi gerai belum dapat dimuat."
+                        />
+                    )}
 
                     {activeView === 'devices' && (
-                        <DevicesView
-                            notify={showToast}
-                            onNavigate={navigateView}
+                        <LazyComponent
+                            load={loadDevicesView}
+                            componentProps={{ notify: showToast, onNavigate: navigateView }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Perangkat kasir belum dapat dimuat."
                         />
                     )}
 
                     {activeView === 'schedule' && (
-                        <ScheduleView
-                            notify={showToast}
-                            onNavigate={navigateView}
+                        <LazyComponent
+                            load={loadScheduleView}
+                            componentProps={{ notify: showToast, onNavigate: navigateView }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Jadwal dan shift belum dapat dimuat."
                         />
                     )}
 
                     {activeView === 'cashierStaff' && (
-                        <CashierStaffView
-                            cashiers={cashiers}
-                            storeCode={storeCode}
-                            cafeName={cafeProfile?.name || branch?.name || 'Gerai Anda'}
-                            flashStatus={flashStatus}
-                            notify={showToast}
+                        <LazyComponent
+                            load={loadCashierStaffView}
+                            componentProps={{
+                                cashiers,
+                                storeCode,
+                                cafeName: cafeProfile?.name || branch?.name || 'Gerai Anda',
+                                flashStatus,
+                                notify: showToast,
+                            }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Data staf kasir belum dapat dimuat."
                         />
                     )}
                 </div>
             </div>
 
-            <OwnerModal
-                show={activeModal === 'orders'}
-                onClose={() => setActiveModal(null)}
-                title="Pesanan gerai"
-                description={`${liveOrders.length} pesanan tercatat untuk ${branch.label}.`}
-                maxWidth="2xl"
-            >
-                <div className="px-5 py-5">
-                    {liveOrders.length > 0 ? (
-                        <ul className="divide-y divide-[#F0EFF4]">
-                            {liveOrders.map((order) => (
-                                <li
-                                    key={order.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="truncate text-[12px] font-semibold text-[#292632]">
-                                            {order.order_code || `#${order.id}`}
-                                        </p>
-                                        <p className="mt-1 text-[10.5px] text-[#77727F]">
-                                            {order.status} · {formatOrderDate(order.ordered_at)}
-                                        </p>
-                                    </div>
-                                    <p className="text-[12px] font-semibold text-[#3F3B47]">
-                                        {formatRupiah(order.total_amount)}
-                                    </p>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="rounded-xl border border-dashed border-[#E6E3EA] px-4 py-8 text-center text-[12px] text-[#77727F]">
-                            Belum ada pesanan untuk gerai ini.
-                        </p>
+            {ownerModalLoaded && (
+                <LazyComponent
+                    load={loadOwnerModal}
+                    componentProps={{
+                        show: activeModal === 'orders',
+                        onClose: () => setActiveModal(null),
+                        title: 'Pesanan gerai',
+                        description: `${liveOrders.length} pesanan tercatat untuk ${branch.label}.`,
+                        maxWidth: '2xl',
+                    }}
+                    loadingFallback={<div role="status" aria-live="polite" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/45 text-sm text-white">Memuat pesanan gerai…</div>}
+                    errorMessage="Pesanan gerai belum dapat dimuat."
+                    errorFallback={(onRetry) => (
+                        <div role="alert" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/50 p-4">
+                            <div className="rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-stone-900">
+                                <p className="text-sm text-stone-700 dark:text-stone-200">Pesanan gerai belum dapat dimuat.</p>
+                                <div className="mt-4 flex justify-center gap-3">
+                                    <button type="button" onClick={() => setActiveModal(null)} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold dark:border-stone-700">Tutup</button>
+                                    <button type="button" onClick={onRetry} className="rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white">Coba lagi</button>
+                                </div>
+                            </div>
+                        </div>
                     )}
-                </div>
-            </OwnerModal>
+                >
+                    <div className="px-5 py-5">
+                        {liveOrders.length > 0 ? (
+                            <ul className="divide-y divide-[#F0EFF4]">
+                                {liveOrders.map((order) => (
+                                    <li
+                                        key={order.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="truncate text-[12px] font-semibold text-[#292632]">
+                                                {order.order_code || `#${order.id}`}
+                                            </p>
+                                            <p className="mt-1 text-[10.5px] text-[#77727F]">
+                                                {order.status} · {formatOrderDate(order.ordered_at)}
+                                            </p>
+                                        </div>
+                                        <p className="text-[12px] font-semibold text-[#3F3B47]">
+                                            {formatRupiah(order.total_amount)}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="rounded-xl border border-dashed border-[#E6E3EA] px-4 py-8 text-center text-[12px] text-[#77727F]">
+                                Belum ada pesanan untuk gerai ini.
+                            </p>
+                        )}
+                    </div>
+                </LazyComponent>
+            )}
 
             {toast && (
                 <div

@@ -1,8 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-gsap.registerPlugin(ScrollTrigger);
+import { loadGsapScrollTrigger } from '@/utils/gsapScrollTrigger';
 
 /**
  * ScrollWordReveal
@@ -37,35 +34,67 @@ export default function ScrollWordReveal({
         const words = el.querySelectorAll('.scroll-word-inner');
         if (!words || words.length === 0) return;
 
-        const ctx = gsap.context(() => {
-            gsap.fromTo(
-                words,
-                {
-                    opacity: 0,
-                    y: '105%',
-                    rotateX: -35,
-                    filter: 'blur(4px)',
-                },
-                {
-                    opacity: 1,
-                    y: '0%',
-                    rotateX: 0,
-                    filter: 'blur(0px)',
-                    duration: 0.75,
-                    stagger: stagger,
-                    ease: 'power3.out',
-                    delay: delay,
-                    scrollTrigger: {
-                        trigger: el,
-                        start: 'top 88%',
-                        toggleActions: 'play none none none',
-                        once: true,
-                    },
-                }
-            );
-        }, containerRef);
+        let cancelled = false;
+        let context = null;
+        let observer = null;
 
-        return () => ctx.revert();
+        const animate = async () => {
+            try {
+                const { gsap } = await loadGsapScrollTrigger();
+
+                if (cancelled) {
+                    return;
+                }
+
+                context = gsap.context(() => {
+                    gsap.fromTo(
+                        words,
+                        {
+                            opacity: 0,
+                            y: '105%',
+                            rotateX: -35,
+                            filter: 'blur(4px)',
+                        },
+                        {
+                            opacity: 1,
+                            y: '0%',
+                            rotateX: 0,
+                            filter: 'blur(0px)',
+                            duration: 0.75,
+                            stagger,
+                            ease: 'power3.out',
+                            delay,
+                            scrollTrigger: {
+                                trigger: el,
+                                start: 'top 88%',
+                                toggleActions: 'play none none none',
+                                once: true,
+                            },
+                        },
+                    );
+                }, containerRef);
+            } catch {
+                // The text stays readable if the optional animation chunk cannot load.
+            }
+        };
+
+        if (typeof IntersectionObserver === 'function') {
+            observer = new IntersectionObserver((entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    observer?.disconnect();
+                    animate();
+                }
+            }, { rootMargin: '100px' });
+            observer.observe(el);
+        } else {
+            animate();
+        }
+
+        return () => {
+            cancelled = true;
+            observer?.disconnect();
+            context?.revert();
+        };
     }, [text, delay, stagger]);
 
     // Split text into individual words while preserving whitespace

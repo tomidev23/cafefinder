@@ -91,9 +91,10 @@ class DataMinimizationTest extends TestCase
                 ->has('scheduleShifts.0.staff', 0));
     }
 
-    public function test_catalog_does_not_use_category_details_from_another_cafe(): void
+    public function test_on_demand_order_catalog_does_not_use_category_details_from_another_cafe(): void
     {
-        $cafe = Cafe::factory()->create(['rating' => 5]);
+        $owner = User::factory()->create(['role' => 'owner']);
+        $cafe = Cafe::factory()->for($owner, 'owner')->create(['rating' => 5]);
         $otherCafe = Cafe::factory()->create(['rating' => 4]);
         $categoryId = DB::table('menu_categories')->insertGetId([
             'cafe_id' => $otherCafe->id,
@@ -108,10 +109,17 @@ class DataMinimizationTest extends TestCase
             'in_stock' => true,
         ]);
 
-        $this->actingAs(User::factory()->create())->get(route('dashboard.role', ['role' => 'visitor']))
+        $visitor = User::factory()->create();
+
+        $this->actingAs($visitor)->get(route('dashboard.role', ['role' => 'visitor']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('visitorCafes.0.menuItems.0.name', 'Cold Brew')
-                ->where('visitorCafes.0.menuItems.0.category', 'Signature'));
+                ->where('visitorCafes.0.id', $cafe->id)
+                ->missing('visitorCafes.0.menuItems'));
+
+        $this->getJson(route('visitor.cafes.order-catalog', $cafe->id))
+            ->assertOk()
+            ->assertJsonPath('menuItems.0.name', 'Cold Brew')
+            ->assertJsonPath('menuItems.0.category', 'Signature');
     }
 }

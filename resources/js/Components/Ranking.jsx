@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Link } from '@inertiajs/react';
 import { Navigation, ShoppingBag, Star, Trophy, Gauge, Droplets, Medal, Coffee, SearchX } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { article as motionArticle, div as motionDiv } from 'framer-motion/m';
 import Img from './Img';
 import ScrollWordReveal from './ScrollWordReveal';
 
@@ -86,7 +86,7 @@ function SideCard({ cafe, rank, intent = null }) {
     const rating = getRating(cafe);
 
     return (
-        <motion.article
+        <motionArticle
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-50px' }}
@@ -188,7 +188,7 @@ function SideCard({ cafe, rank, intent = null }) {
                     Pesan Sekarang
                 </Link>
             </div>
-        </motion.article>
+        </motionArticle>
     );
 }
 
@@ -205,7 +205,7 @@ function Champion({ cafe, intent = null }) {
     ].filter(Boolean);
 
     return (
-        <motion.article
+        <motionArticle
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             whileInView={{ opacity: 1, scale: 1, y: 0 }}
             viewport={{ once: true, margin: '-50px' }}
@@ -330,7 +330,7 @@ function Champion({ cafe, intent = null }) {
                     <ShoppingBag className="h-4 w-4" /> Pesan Sekarang
                 </Link>
             </div>
-        </motion.article>
+        </motionArticle>
     );
 }
 
@@ -530,7 +530,7 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                                 ].filter(Boolean).join(' • ');
 
                                 return (
-                                    <motion.div
+                                    <motionDiv
                                         key={r.id || r.name}
                                         initial={{ opacity: 0, y: 15 }}
                                         whileInView={{ opacity: 1, y: 0 }}
@@ -567,7 +567,7 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                                                 Lihat
                                             </span>
                                         )}
-                                    </motion.div>
+                                    </motionDiv>
                                 );
                             })}
                         </div>

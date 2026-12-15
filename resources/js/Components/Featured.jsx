@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Heart, MapPin, Star } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { article as motionArticle } from 'framer-motion/m';
 import Img from './Img';
 import ScrollWordReveal from './ScrollWordReveal';
 
@@ -8,11 +8,18 @@ const FALLBACK_IMAGE = '/images/cafe-placeholder.svg';
 
 export default function Featured({
     featured = [],
+    cafes = [],
     favoriteCafeIds = [],
     onSelectCafe,
 }) {
     const { auth } = usePage().props;
     const isAuthenticated = Boolean(auth?.user);
+    const cafesById = new Map(cafes.map((cafe) => [String(cafe.id), cafe]));
+    const featuredCards = featured.flatMap((placement) => {
+        const cafe = cafesById.get(String(placement.id));
+
+        return cafe ? [{ ...cafe, placement: placement.placement, isSponsored: placement.isSponsored }] : [];
+    });
 
     const toggleSave = (cafe) => {
         if (!isAuthenticated) {
@@ -49,9 +56,9 @@ export default function Featured({
                     </p>
                 </div>
 
-                {featured.length > 0 ? (
+                {featuredCards.length > 0 ? (
                     <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                        {featured.map((c, index) => {
+                        {featuredCards.map((c, index) => {
                             const isSaved = favoriteCafeIds.includes(c.id);
                             const ratingValue =
                                 c.rating !== null &&
@@ -69,7 +76,7 @@ export default function Featured({
                                 'Harga segera hadir';
 
                             return (
-                                <motion.article
+                                <motionArticle
                                     key={c.id ?? c.slug ?? c.name}
                                     initial={{ opacity: 0, y: 30 }}
                                     whileInView={{ opacity: 1, y: 0 }}
@@ -196,7 +203,7 @@ export default function Featured({
                                             )}
                                         </div>
                                     </div>
-                                </motion.article>
+                                </motionArticle>
                             );
                         })}
                     </div>

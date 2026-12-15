@@ -1,23 +1,18 @@
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import OwnerLayout from '@/Layouts/OwnerLayout';
 import { Head } from '@inertiajs/react';
-import AdminDashboard from '@/Pages/Dashboard/AdminDashboard';
-import CashierDashboard from '@/Pages/Dashboard/CashierDashboard';
-import OwnerDashboard from '@/Pages/Dashboard/OwnerDashboard';
-import VisitorDashboard from '@/Pages/Dashboard/VisitorDashboard';
+import LazyComponent from '@/Components/LazyComponent';
+
+const loadAuthenticatedLayout = () => import('@/Layouts/AuthenticatedLayout');
+const loadOwnerLayout = () => import('@/Layouts/OwnerLayout');
+const loadAdminDashboard = () => import('@/Pages/Dashboard/AdminDashboard');
+const loadCashierDashboard = () => import('@/Pages/Dashboard/CashierDashboard');
+const loadOwnerDashboard = () => import('@/Pages/Dashboard/OwnerDashboard');
+const loadVisitorDashboard = () => import('@/Pages/Dashboard/VisitorDashboard');
 
 const roleMeta = {
     visitor: { label: 'Pengunjung', accent: 'from-amber-500 to-orange-500', title: 'Dashboard Pengunjung' },
     owner: { label: 'Owner Cafe', accent: 'from-emerald-500 to-teal-500', title: 'Dashboard Owner Cafe' },
     admin: { label: 'Admin', accent: 'from-violet-500 to-indigo-500', title: 'Dashboard Admin' },
     cashier: { label: 'Admin Kasir', accent: 'from-rose-500 to-pink-500', title: 'Dashboard Admin Kasir' },
-};
-
-const dashboardMap = {
-    visitor: VisitorDashboard,
-    owner: OwnerDashboard,
-    admin: AdminDashboard,
-    cashier: CashierDashboard,
 };
 
 export default function Dashboard({
@@ -32,28 +27,40 @@ export default function Dashboard({
 }) {
     const safeRole = roleMeta[role] ? role : 'visitor';
     const selectedRole = roleMeta[safeRole];
-    const SelectedDashboard = dashboardMap[safeRole];
 
     if (safeRole === 'visitor') {
-        return <VisitorDashboard initialTab={tab} selectedCafeSlug={selectedCafeSlug} selectedMenuItemId={selectedMenuItemId} {...pageData} />;
+        return (
+            <LazyComponent
+                load={loadVisitorDashboard}
+                componentProps={{ initialTab: tab, selectedCafeSlug, selectedMenuItemId, ...pageData }}
+                errorMessage="Dashboard pengunjung belum dapat dimuat."
+            />
+        );
     }
 
     if (safeRole === 'owner') {
         return (
-            <OwnerLayout>
-                <OwnerDashboard
-                    cashiers={cashiers}
-                    storeCode={storeCode}
-                    flashStatus={flashStatus}
-                    {...pageData}
-                />
-            </OwnerLayout>
+            <LazyComponent
+                load={loadOwnerLayout}
+                componentProps={{
+                    children: (
+                        <LazyComponent
+                            load={loadOwnerDashboard}
+                            componentProps={{ cashiers, storeCode, flashStatus, ...pageData }}
+                            errorMessage="Dashboard gerai belum dapat dimuat."
+                        />
+                    ),
+                }}
+                errorMessage="Layout gerai belum dapat dimuat."
+            />
         );
     }
 
     return (
-        <AuthenticatedLayout
-            header={
+        <LazyComponent
+            load={loadAuthenticatedLayout}
+            componentProps={{
+                header: (
                 <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-900 dark:text-amber-400">
@@ -70,15 +77,24 @@ export default function Dashboard({
                         </span>
                     </div>
                 </div>
-            }
-        >
-            <Head title={selectedRole.title} />
+                ),
+                children: (
+                    <>
+                        <Head title={selectedRole.title} />
 
-            <div className="bg-stone-50 py-8 transition-colors duration-200 dark:bg-stone-950">
-                <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
-                    <SelectedDashboard />
-                </div>
-            </div>
-        </AuthenticatedLayout>
+                        <div className="bg-stone-50 py-8 transition-colors duration-200 dark:bg-stone-950">
+                            <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
+                                <LazyComponent
+                                    load={safeRole === 'admin' ? loadAdminDashboard : loadCashierDashboard}
+                                    errorMessage="Ringkasan dashboard belum dapat dimuat."
+                                />
+                            </div>
+                        </div>
+                    </>
+                ),
+            }}
+            errorMessage="Layout dashboard belum dapat dimuat."
+        >
+        </LazyComponent>
     );
 }

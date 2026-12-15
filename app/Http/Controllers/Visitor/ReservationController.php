@@ -29,10 +29,12 @@ class ReservationController extends Controller
     {
         $visitor = $this->visitor($request);
         $request->validate(['page' => ['sometimes', 'integer', 'between:1,100000']]);
-        $records = DB::table('reservations')->useWritePdo()->where('user_id', $visitor->id)
-            ->orderByDesc('reservation_date')->orderByDesc('id')
-            ->paginate(15, ['id', 'cafe_id', 'table_id', 'booking_code', 'reservation_date',
-                'time_slot', 'guests', 'area', 'status']);
+        $records = DB::table('reservations')->useWritePdo()->where('reservations.user_id', $visitor->id)
+            ->leftJoin('cafes', 'cafes.id', '=', 'reservations.cafe_id')
+            ->orderByDesc('reservations.reservation_date')->orderByDesc('reservations.id')
+            ->paginate(15, ['reservations.id', 'reservations.cafe_id', 'reservations.table_id',
+                'reservations.booking_code', 'reservations.reservation_date', 'reservations.time_slot',
+                'reservations.guests', 'reservations.area', 'reservations.status', 'cafes.name as cafe_name']);
 
         return response()->json($records)->header('Cache-Control', 'no-store, private');
     }

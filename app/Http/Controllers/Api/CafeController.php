@@ -6,10 +6,12 @@ use App\Enums\SubscriptionFeatureCode;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicCafeResource;
 use App\Models\Cafe;
+use App\Services\Cafe\PublicCafeSearchService;
 use App\Services\SubscriptionEntitlementService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CafeController extends Controller
 {
@@ -187,6 +189,138 @@ class CafeController extends Controller
             'status' => 'success',
             'count' => $cafes->count(),
             'data' => PublicCafeResource::collection($cafes)->resolve($request),
+        ]);
+    }
+
+    /**
+     * Return a bounded, server-filtered page of public cafes.
+     */
+    public function indexV2(Request $request, PublicCafeSearchService $search): JsonResponse
+    {
+        $boolean = static function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_scalar($value) || filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === null) {
+                $fail('validation.boolean')->translate();
+            }
+        };
+
+        $validated = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1', 'max:10001'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:80'],
+            'sort' => ['nullable', 'string', 'in:relevance,distance,rating,name'],
+            'search_context' => ['sometimes', 'string', 'in:api,hero,map'],
+            'intent' => ['sometimes', 'string', 'in:wfh,meeting,hangout,takeaway'],
+            'area_group' => ['sometimes', 'string', 'in:batam,batam-center,nagoya-penuin,tiban-sekupang,bengkong-pasir-putih,batu-aji-tembesi,sungai-panas,lainnya'],
+            'wifi' => ['sometimes', 'required', $boolean],
+            'coworking' => ['sometimes', 'required', $boolean],
+            'long_table' => ['sometimes', 'required', $boolean],
+            'smoking' => ['sometimes', 'required', $boolean],
+            'mushola' => ['sometimes', 'required', $boolean],
+            'open_now' => ['sometimes', 'required', $boolean],
+            'available_table' => ['sometimes', 'required', $boolean],
+            'from_lat' => ['bail', 'required_with:from_lng,radius', 'numeric', 'between:-90,90'],
+            'from_lng' => ['bail', 'required_with:from_lat,radius', 'numeric', 'between:-180,180'],
+            'radius' => ['bail', 'sometimes', 'required', 'numeric', 'between:0,20100000'],
+        ]);
+        $page = (int) ($validated['page'] ?? 1);
+        $perPage = (int) ($validated['per_page'] ?? 20);
+        if (($page - 1) * $perPage > 10_000) {
+            throw ValidationException::withMessages([
+                'page' => ['Parameter halaman berada di luar batas operasional.'],
+            ]);
+        }
+
+        if (($validated['sort'] ?? null) === 'distance'
+            && (! isset($validated['from_lat']) || ! isset($validated['from_lng']))) {
+            throw ValidationException::withMessages([
+                'sort' => ['Koordinat diperlukan untuk mengurutkan berdasarkan jarak.'],
+            ]);
+        }
+
+        if (($validated['sort'] ?? null) === 'relevance'
+            && (! array_key_exists('q', $validated) || $validated['q'] === null || $validated['q'] === '')) {
+            throw ValidationException::withMessages([
+                'sort' => ['Kata pencarian diperlukan untuk mengurutkan berdasarkan relevansi.'],
+            ]);
+        }
+
+        $result = $search->search($validated);
+
+        $data = PublicCafeResource::collection($result['cafes'])->resolve($request);
+
+        foreach ($result['cafes']->values() as $index => $cafe) {
+            $ownerIsEligible = $cafe->owner_id !== null
+                && $cafe->getAttribute('_public_owner_deactivated_at') === null;
+            $data[$index]['canOrderNow'] = $ownerIsEligible && (bool) $cafe->is_open;
+            $data[$index]['canReserve'] = $ownerIsEligible;
+        }
+
+        $response = response()->json([
+            'status' => 'success',
+            'count' => $result['cafes']->count(),
+            'data' => $data,
+            'pagination' => [
+                'current_page' => $result['current_page'],
+                'per_page' => $result['per_page'],
+                'has_more' => $result['has_more'],
+            ],
+        ]);
+
+        return $response;
+    }
+
+    /**
+     * Return at most 200 eligible cafe markers inside a validated map viewport.
+     */
+    public function viewportV2(Request $request, PublicCafeSearchService $search): JsonResponse
+    {
+        $boolean = static function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_scalar($value) || filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === null) {
+                $fail('validation.boolean')->translate();
+            }
+        };
+
+        $validated = $request->validate([
+            'north' => ['required', 'numeric', 'between:-90,90'],
+            'south' => ['required', 'numeric', 'between:-90,90'],
+            'east' => ['required', 'numeric', 'between:-180,180'],
+            'west' => ['required', 'numeric', 'between:-180,180'],
+            'zoom' => ['sometimes', 'integer', 'between:0,22'],
+            'selected_id' => ['sometimes', 'integer', 'min:1'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:80'],
+            'wifi' => ['sometimes', 'required', $boolean],
+            'coworking' => ['sometimes', 'required', $boolean],
+            'long_table' => ['sometimes', 'required', $boolean],
+            'smoking' => ['sometimes', 'required', $boolean],
+            'mushola' => ['sometimes', 'required', $boolean],
+            'open_now' => ['sometimes', 'required', $boolean],
+            'available_table' => ['sometimes', 'required', $boolean],
+        ]);
+
+        if ((float) $validated['south'] >= (float) $validated['north']) {
+            throw ValidationException::withMessages([
+                'south' => ['Batas latitude viewport tidak valid.'],
+            ]);
+        }
+
+        $result = $search->viewport(
+            [
+                'north' => $validated['north'],
+                'south' => $validated['south'],
+                'east' => $validated['east'],
+                'west' => $validated['west'],
+            ],
+            $validated,
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'count' => $result['cafes']->count(),
+            'data' => $result['cafes'],
+            'limited' => $result['limited'],
+            'limit' => $result['limit'],
         ]);
     }
 

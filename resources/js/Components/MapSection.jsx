@@ -36,6 +36,7 @@ import {
     List,
     Map as MapIcon,
 } from 'lucide-react';
+import { jsonRequest } from '@/utils/jsonRequest';
 
 
 const FILTERS = [
@@ -199,18 +200,89 @@ function MapClickHandler({ isPickingLocation, onLocationPick }) {
     return null;
 }
 
+function MapViewportLoader({ filters, query, selectedId, onMarkers, onError }) {
+    const map = useMap();
+    const filterKey = JSON.stringify(filters);
+
+    useEffect(() => {
+        let timeoutId;
+        let controller;
+        let requestSequence = 0;
+
+        const loadMarkers = () => {
+            window.clearTimeout(timeoutId);
+            const sequence = ++requestSequence;
+            controller?.abort();
+            timeoutId = window.setTimeout(async () => {
+                const bounds = map.getBounds();
+                const params = {
+                    north: bounds.getNorth(),
+                    south: bounds.getSouth(),
+                    east: bounds.getEast(),
+                    west: bounds.getWest(),
+                    zoom: map.getZoom(),
+                    ...(query ? { q: query } : {}),
+                    ...(selectedId ? { selected_id: selectedId } : {}),
+                    ...filters,
+                };
+                controller = new AbortController();
+
+                try {
+                    const response = await jsonRequest('api.v2.cafes.viewport', {
+                        params,
+                        signal: controller.signal,
+                    });
+                    if (!controller.signal.aborted && sequence === requestSequence) {
+                        onMarkers(response.data || [], Boolean(response.limited));
+                        onError('');
+                    }
+                } catch (error) {
+                    if (!controller.signal.aborted && sequence === requestSequence) {
+                        onError(error.message || 'Marker peta belum dapat dimuat.');
+                    }
+                }
+            }, 300);
+        };
+
+        map.on('moveend', loadMarkers);
+        map.on('zoomend', loadMarkers);
+        loadMarkers();
+
+        return () => {
+            window.clearTimeout(timeoutId);
+            controller?.abort();
+            map.off('moveend', loadMarkers);
+            map.off('zoomend', loadMarkers);
+        };
+    }, [filterKey, map, onError, onMarkers, query, selectedId]);
+
+    return null;
+}
+
 /* ------------------------------ Main MapSection Component ------------------------------ */
 
 export default function MapSection({
-    cafes: initialCafes = [],
     externalSearch = '',
     externalOrigin = null,
     externalSelectedId = null,
+    externalSelectedCafe = null,
     externalFilters = null,
 }) {
     const [map, setMap] = useState(null);
     const [cafes, setCafes] = useState([]);
+    const [selectedCafeRecord, setSelectedCafeRecord] = useState(null);
+    const [currentCafePage, setCurrentCafePage] = useState(1);
+    const [mapMarkers, setMapMarkers] = useState([]);
+    const [markersLimited, setMarkersLimited] = useState(false);
+    const [mapMarkerError, setMapMarkerError] = useState('');
     const [loadingCafes, setLoadingCafes] = useState(true);
+    const [loadingMoreCafes, setLoadingMoreCafes] = useState(false);
+    const [hasMoreCafes, setHasMoreCafes] = useState(false);
+    const [cafeSearchError, setCafeSearchError] = useState('');
+    const [searchRetryVersion, setSearchRetryVersion] = useState(0);
+    const cafeSearchController = useRef(null);
+    const cafeSearchSequence = useRef(0);
+    const selectedCafeController = useRef(null);
     const [activeFilters, setActiveFilters] = useState([]);
     const [searchCafeQuery, setSearchCafeQuery] = useState('');
     const [selectedId, setSelectedId] = useState(null);
@@ -243,18 +315,9 @@ export default function MapSection({
     // Mobile view mode toggle (Priority 8)
     const [mobileTab, setMobileTab] = useState('map'); // 'map' | 'list' | 'route'
 
-    /* 1. Use cafe records supplied by the Laravel page props. */
-    useEffect(() => {
-        setCafes(initialCafes);
-        setSelectedId(initialCafes[0]?.id ?? null);
-        setLoadingCafes(false);
-    }, [initialCafes]);
-
     /* Sync external props from Hero / Parent */
     useEffect(() => {
-        if (externalSearch !== undefined && externalSearch !== null && externalSearch !== '') {
-            setSearchCafeQuery(externalSearch);
-        }
+        setSearchCafeQuery(externalSearch || '');
     }, [externalSearch]);
 
     useEffect(() => {
@@ -266,19 +329,121 @@ export default function MapSection({
 
     useEffect(() => {
         if (externalSelectedId != null) {
-            setSelectedId(externalSelectedId);
-            const targetCafe = cafes.find((c) => c.id === externalSelectedId);
+            setSelectedId(Number(externalSelectedId));
+            if (externalSelectedCafe) {
+                setSelectedCafeRecord(externalSelectedCafe);
+            }
+            const targetCafe = externalSelectedCafe;
             if (targetCafe && targetCafe.lat != null && targetCafe.lng != null) {
                 map?.flyTo([targetCafe.lat, targetCafe.lng], 16, { duration: 0.6 });
             }
         }
-    }, [externalSelectedId, cafes, map]);
+    }, [externalSelectedId, externalSelectedCafe, map]);
 
     useEffect(() => {
-        if (Array.isArray(externalFilters) && externalFilters.length > 0) {
+        if (Array.isArray(externalFilters)) {
             setActiveFilters(externalFilters);
         }
     }, [externalFilters]);
+
+    const cafeQueryFilters = useMemo(() => {
+        const params = {
+            search_context: 'map',
+            from_lat: origin.lat,
+            from_lng: origin.lng,
+            ...(searchCafeQuery.trim() ? { q: searchCafeQuery.trim() } : { sort: 'distance' }),
+        };
+        activeFilters.forEach((filter) => {
+            params[filter] = true;
+        });
+
+        return params;
+    }, [activeFilters, origin.lat, origin.lng, searchCafeQuery]);
+    const viewportFilters = useMemo(() => Object.fromEntries(activeFilters.map((filter) => [filter, true])), [activeFilters]);
+
+    useEffect(() => {
+        cafeSearchController.current?.abort();
+        const controller = new AbortController();
+        cafeSearchController.current = controller;
+        const sequence = ++cafeSearchSequence.current;
+        setLoadingCafes(true);
+        setCafes([]);
+        setCafeSearchError('');
+        setLoadingMoreCafes(false);
+        setHasMoreCafes(false);
+        setCurrentCafePage(1);
+
+        const timeoutId = window.setTimeout(() => {
+            jsonRequest('api.v2.cafes.index', {
+                params: { ...cafeQueryFilters, page: 1, per_page: 20 },
+                signal: controller.signal,
+            }).then((response) => {
+                if (controller.signal.aborted || sequence !== cafeSearchSequence.current) return;
+                const pageCafes = (response.data || []).map((cafe) => ({ ...cafe, id: Number(cafe.id) }));
+                setCafes(pageCafes);
+                setHasMoreCafes(Boolean(response.pagination?.has_more));
+                setCurrentCafePage(1);
+                setSelectedId((current) => pageCafes.some((cafe) => cafe.id === Number(current)) ? current : null);
+            }).catch((error) => {
+                if (!controller.signal.aborted && sequence === cafeSearchSequence.current) {
+                    setCafes([]);
+                    setCafeSearchError(error.message || 'Pencarian kafe belum dapat dimuat.');
+                }
+            }).finally(() => {
+                if (!controller.signal.aborted && sequence === cafeSearchSequence.current) setLoadingCafes(false);
+            });
+        }, 300);
+
+        return () => {
+            window.clearTimeout(timeoutId);
+            controller.abort();
+        };
+    }, [cafeQueryFilters, searchRetryVersion]);
+
+    useEffect(() => () => {
+        cafeSearchController.current?.abort();
+        selectedCafeController.current?.abort();
+    }, []);
+
+    const loadMoreCafes = async () => {
+        if (!hasMoreCafes || loadingMoreCafes) return;
+        const controller = new AbortController();
+        cafeSearchController.current?.abort();
+        cafeSearchController.current = controller;
+        const sequence = cafeSearchSequence.current;
+        const nextPage = currentCafePage + 1;
+        setLoadingMoreCafes(true);
+        setCafeSearchError('');
+        try {
+            const response = await jsonRequest('api.v2.cafes.index', {
+                params: { ...cafeQueryFilters, page: nextPage, per_page: 20 },
+                signal: controller.signal,
+            });
+            if (!controller.signal.aborted && sequence === cafeSearchSequence.current) {
+                setCafes((current) => {
+                    const existingIds = new Set(current.map((cafe) => Number(cafe.id)));
+                    const additions = (response.data || []).filter((cafe) => !existingIds.has(Number(cafe.id)))
+                        .map((cafe) => ({ ...cafe, id: Number(cafe.id) }));
+
+                    return [...current, ...additions];
+                });
+                setHasMoreCafes(Boolean(response.pagination?.has_more));
+                setCurrentCafePage(nextPage);
+            }
+        } catch (error) {
+            if (!controller.signal.aborted && sequence === cafeSearchSequence.current) {
+                setCafeSearchError(error.message || 'Halaman berikutnya belum dapat dimuat.');
+            }
+        } finally {
+            if (!controller.signal.aborted && sequence === cafeSearchSequence.current) setLoadingMoreCafes(false);
+        }
+    };
+
+    const onViewportMarkers = useCallback((markers, limited) => {
+        setMapMarkers(markers);
+        setMarkersLimited(limited);
+    }, []);
+    const onViewportError = useCallback((message) => setMapMarkerError(message), []);
 
     const handleSearchAddress = async (event) => {
         event.preventDefault();
@@ -328,66 +493,13 @@ export default function MapSection({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    /* 3. Filter and Sort Cafes relative to Origin */
-    const visibleCafes = useMemo(() => {
-        const tests = FILTERS.filter((f) => activeFilters.includes(f.key)).map((f) => f.test);
-        let list = cafes.filter((c) => tests.every((t) => t(c)));
-
-        if (searchCafeQuery.trim()) {
-            const q = searchCafeQuery.toLowerCase();
-            list = list.filter(
-                (c) =>
-                    (c.name && c.name.toLowerCase().includes(q)) ||
-                    (c.area && c.area.toLowerCase().includes(q)) ||
-                    (c.address && c.address.toLowerCase().includes(q))
-            );
-        }
-
-        const normalizedQuery = searchCafeQuery.trim().toLocaleLowerCase();
-        const relevanceTier = (cafe) => {
-            const name = (cafe.name || '').toLocaleLowerCase();
-            const area = (cafe.area || '').toLocaleLowerCase();
-            const address = (cafe.address || '').toLocaleLowerCase();
-
-            if (name === normalizedQuery) return 0;
-            if (name.startsWith(normalizedQuery)) return 1;
-            if (name.includes(normalizedQuery)) return 2;
-            if (area.includes(normalizedQuery) || address.includes(normalizedQuery)) return 3;
-
-            return 4;
-        };
-
-        return [...list].sort((first, second) => {
-            if (normalizedQuery) {
-                const relevanceOrder = relevanceTier(first) - relevanceTier(second);
-                if (relevanceOrder !== 0) return relevanceOrder;
-
-                const priorityOrder = Number(Boolean(second.searchPriorityEligible))
-                    - Number(Boolean(first.searchPriorityEligible));
-                if (priorityOrder !== 0) return priorityOrder;
-            }
-
-            const distanceOrder = origin
-                ? (haversine(origin, first) ?? Infinity) - (haversine(origin, second) ?? Infinity)
-                : 0;
-
-            return distanceOrder || (first.id - second.id);
-        });
-    }, [cafes, activeFilters, searchCafeQuery, origin]);
-
+    const visibleCafes = cafes;
     const selected = useMemo(() => {
-        return cafes.find((c) => c.id === selectedId) || visibleCafes[0] || cafes[0];
-    }, [cafes, selectedId, visibleCafes]);
-
-    /* Fit bounds whenever visible cafes change */
-    useEffect(() => {
-        if (!map || visibleCafes.length === 0 || route) return;
-        const validCoords = visibleCafes.filter((c) => c.lat != null && c.lng != null).map((c) => [c.lat, c.lng]);
-        if (validCoords.length > 0) {
-            const bounds = L.latLngBounds(validCoords);
-            map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
-        }
-    }, [map, activeFilters]);
+        return cafes.find((c) => Number(c.id) === Number(selectedId))
+            || (Number(selectedCafeRecord?.id) === Number(selectedId) ? selectedCafeRecord : null)
+            || visibleCafes[0]
+            || cafes[0];
+    }, [cafes, selectedCafeRecord, selectedId, visibleCafes]);
 
     /* Invalidate Leaflet size to ensure tiles fill full width without clipping */
     useEffect(() => {
@@ -407,11 +519,28 @@ export default function MapSection({
     }, [map, mobileTab]);
 
     /* Select Cafe */
-    const selectCafe = (cafe) => {
-        setSelectedId(cafe.id);
+    const selectCafe = async (cafe) => {
+        setSelectedId(Number(cafe.id));
+        setSelectedCafeRecord(cafe);
         setRoute(null);
         setError('');
         map?.flyTo([cafe.lat, cafe.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
+
+        if ('wifi' in cafe || !cafe.id) return;
+        selectedCafeController.current?.abort();
+        const controller = new AbortController();
+        selectedCafeController.current = controller;
+        try {
+            const response = await jsonRequest('api.cafes.show', {
+                params: { id: cafe.id },
+                signal: controller.signal,
+            });
+            if (!controller.signal.aborted && Number(response.data?.id) === Number(cafe.id)) {
+                setSelectedCafeRecord(response.data);
+            }
+        } catch {
+            // Keep the lightweight public marker usable if its detail request fails.
+        }
     };
 
     /* Priority 4: Manual Origin Handlers */
@@ -577,7 +706,7 @@ export default function MapSection({
     const facilities = selected ? FACILITIES.filter((f) => selected[f.key] === true) : [];
 
     return (
-        <section id="maps" className="w-full bg-stone-50 py-12 text-stone-900 transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100 md:py-16">
+        <section className="w-full bg-stone-50 py-12 text-stone-900 transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100 md:py-16">
             {/* Full Width Container matching Hero, Ranking, and Featured */}
             <div className="w-full px-4 sm:px-6 lg:px-10">
                 
@@ -597,7 +726,7 @@ export default function MapSection({
 
                     <div className="flex items-center gap-2">
                         <span className="rounded-full bg-stone-200/70 px-3 py-1 text-xs font-semibold text-stone-700">
-                            {visibleCafes.length} dari {cafes.length} Kafe
+                            {visibleCafes.length}{hasMoreCafes ? '+' : ''} kafe di halaman hasil
                         </span>
                     </div>
                 </div>
@@ -832,6 +961,13 @@ export default function MapSection({
                                 isPickingLocation={isPickingLocation}
                                 onLocationPick={handleMapLocationPick}
                             />
+                            <MapViewportLoader
+                                filters={viewportFilters}
+                                query={searchCafeQuery.trim()}
+                                selectedId={selectedId}
+                                onMarkers={onViewportMarkers}
+                                onError={onViewportError}
+                            />
 
                             {/* Origin Marker */}
                             {origin && origin.lat != null && (
@@ -843,9 +979,9 @@ export default function MapSection({
                             )}
 
                             {/* Cafe Markers */}
-                            {visibleCafes.map((cafe) => {
+                            {mapMarkers.map((cafe) => {
                                 if (cafe.lat == null || cafe.lng == null) return null;
-                                const isSelected = cafe.id === selectedId;
+                                const isSelected = Number(cafe.id) === Number(selectedId);
                                 return (
                                     <Marker
                                         key={cafe.id}
@@ -873,6 +1009,17 @@ export default function MapSection({
                                 />
                             )}
                         </MapContainer>
+
+                        {(markersLimited || mapMarkerError) && (
+                            <div className="absolute left-4 right-4 top-16 z-1000 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-950 shadow-sm">
+                                <span role={mapMarkerError ? 'alert' : 'status'}>
+                                    {mapMarkerError || 'Banyak kafe di area ini. Perbesar peta atau persempit area untuk melihat marker lainnya.'}
+                                </span>
+                                {mapMarkerError && (
+                                    <button type="button" onClick={() => map?.fire('moveend')} className="font-bold underline">Coba lagi</button>
+                                )}
+                            </div>
+                        )}
 
                         {/* Floating Map Zoom / Center Controls */}
                         <div className="absolute left-4 top-4 z-1000 flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white/95 shadow-md backdrop-blur-md">
@@ -1157,7 +1304,7 @@ export default function MapSection({
                                     Kafe Terdekat dari {origin.name}
                                 </h4>
                                 <span className="text-[11px] font-semibold text-stone-400">
-                                    {visibleCafes.length} spot
+                                    {visibleCafes.length}{hasMoreCafes ? '+' : ''} spot
                                 </span>
                             </div>
 
@@ -1183,11 +1330,6 @@ export default function MapSection({
                                                     <p className={`text-xs font-bold truncate ${isSelected ? 'text-[#56311F]' : 'text-stone-900'}`}>
                                                         {c.name}
                                                     </p>
-                                                    {searchCafeQuery.trim() && c.searchPriorityEligible && (
-                                                        <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-semibold text-amber-900">
-                                                            Eligible prioritas paket
-                                                        </span>
-                                                    )}
                                                     <p className="text-[11px] text-stone-500 truncate mt-0.5">
                                                         {c.area || c.address || 'Batam'}
                                                     </p>
@@ -1211,7 +1353,20 @@ export default function MapSection({
 
                                 {visibleCafes.length === 0 && (
                                     <li className="py-6 text-center text-xs text-stone-500">
-                                        Tidak ada kafe yang cocok dengan filter yang dipilih.
+                                        {loadingCafes ? 'Memuat hasil kafe…' : cafeSearchError || 'Tidak ada kafe yang cocok dengan filter yang dipilih.'}
+                                        {cafeSearchError && (
+                                            <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="mt-2 block w-full font-bold text-amber-900 underline">Coba lagi</button>
+                                        )}
+                                    </li>
+                                )}
+                                {cafeSearchError && visibleCafes.length > 0 && (
+                                    <li className="py-2 text-center text-xs text-rose-700" role="alert">{cafeSearchError}</li>
+                                )}
+                                {hasMoreCafes && (
+                                    <li className="pt-2 text-center">
+                                        <button type="button" onClick={loadMoreCafes} disabled={loadingMoreCafes} className="rounded-lg border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 disabled:opacity-60">
+                                            {loadingMoreCafes ? 'Memuat…' : 'Muat kafe berikutnya'}
+                                        </button>
                                     </li>
                                 )}
                             </ul>

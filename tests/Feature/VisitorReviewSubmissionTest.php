@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -191,6 +192,66 @@ class VisitorReviewSubmissionTest extends TestCase
         }
     }
 
+    public function test_completed_order_eligibility_is_paginated_and_includes_orders_beyond_the_first_history_page(): void
+    {
+        $cafe = Cafe::factory()->create();
+        $visitor = User::factory()->create(['role' => 'visitor']);
+        $olderOrderId = null;
+
+        for ($index = 0; $index < 16; $index++) {
+            $orderedAt = now()->subDays(16 - $index)->toDateTimeString();
+            $orderId = $this->createOrder($cafe, $visitor, 'completed', $orderedAt);
+            $this->createPayment($orderId, 'paid');
+            if ($index === 0) {
+                $olderOrderId = $orderId;
+            }
+        }
+
+        $this->actingAs($visitor)
+            ->getJson(route('visitor.reviews.eligible-orders', ['cafe_id' => $cafe->id, 'page' => 2]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $olderOrderId)
+            ->assertJsonMissingPath('data.0.user_id')
+            ->assertJsonMissingPath('data.0.cafe_id');
+
+        $this->from(route('dashboard.role', ['role' => 'visitor']))
+            ->post(route('visitor.reviews.store'), [
+                'cafe_id' => $cafe->id,
+                'order_id' => $olderOrderId,
+                'rating' => 5,
+                'content' => 'Pesanan lama tetap dapat dipakai untuk ulasan.',
+            ])
+            ->assertRedirect(route('dashboard.role', ['role' => 'visitor']));
+
+        $this->assertDatabaseHas('reviews', [
+            'cafe_id' => $cafe->id,
+            'user_id' => $visitor->id,
+            'order_id' => $olderOrderId,
+            'verified' => true,
+        ]);
+    }
+
+    public function test_review_cafe_lookup_is_paginated_and_rejects_non_visitor_roles(): void
+    {
+        $cafes = Cafe::factory()->count(16)->create();
+        $visitor = User::factory()->create(['role' => 'visitor']);
+
+        $this->actingAs($visitor)
+            ->getJson(route('visitor.reviews.eligible-cafes', ['page' => 1]))
+            ->assertOk()
+            ->assertJsonCount(15, 'data')
+            ->assertJsonPath('per_page', 15)
+            ->assertJsonMissingPath('data.0.owner_id');
+        $expectedPageTwoId = DB::table('cafes')->whereNull('archived_at')->whereNull('suspended_at')
+            ->where('verification_status', 'approved')->orderBy('name')->orderBy('id')->skip(15)->value('id');
+        $this->getJson(route('visitor.reviews.eligible-cafes', ['page' => 2]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $expectedPageTwoId);
+
+        $owner = User::factory()->create(['role' => 'owner']);
+        $this->actingAs($owner)->getJson(route('visitor.reviews.eligible-cafes'))->assertForbidden();
+    }
+
     #[DataProvider('nonVisitorRoles')]
     public function test_non_visitors_cannot_submit_visitor_reviews(string $role): void
     {
@@ -230,16 +291,17 @@ class VisitorReviewSubmissionTest extends TestCase
         ];
     }
 
-    private function createOrder(Cafe $cafe, User $visitor, string $status = 'completed'): int
+    private function createOrder(Cafe $cafe, User $visitor, string $status = 'completed', ?string $orderedAt = null): int
     {
         return DB::table('orders')->insertGetId([
             'cafe_id' => $cafe->id,
             'user_id' => $visitor->id,
-            'order_code' => 'REVIEW-SUBMISSION-001',
+            'order_code' => 'REVIEW-SUBMISSION-'.Str::uuid(),
             'order_type' => 'dine-in',
             'status' => $status,
             'subtotal' => 1000,
             'total_amount' => 1000,
+            'ordered_at' => $orderedAt ?? now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);

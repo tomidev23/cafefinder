@@ -9,8 +9,11 @@ use App\Models\Cafe;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlanPrice;
 use App\Models\User;
+use App\Services\Admin\MonitoringPeriod;
+use App\Services\Admin\SubscriptionMonetizationDashboard;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SubscriptionPlanCatalogSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -87,6 +90,25 @@ class AdminMonetizationTest extends TestCase
                 ->where('rollouts.entitlements', false)
                 ->missing('financial.merchantRevenue')
                 ->missing('financial.netRevenue'));
+    }
+
+    public function test_monetization_overview_reads_total_cafe_count_once(): void
+    {
+        $cafeCountQueries = 0;
+
+        DB::listen(function (QueryExecuted $query) use (&$cafeCountQueries): void {
+            if (preg_match('/^select count\(\*\) as [`"]aggregate[`"] from [`"]cafes[`"]$/i', trim($query->sql)) === 1) {
+                $cafeCountQueries++;
+            }
+        });
+
+        $overview = app(SubscriptionMonetizationDashboard::class)->overview(
+            app(MonitoringPeriod::class)->resolve(['period' => '30d']),
+        );
+
+        $this->assertSame(0, $overview['snapshot']['totalCafes']);
+        $this->assertSame(0, $overview['snapshot']['cafesWithoutEffectiveSubscription']);
+        $this->assertSame(1, $cafeCountQueries);
     }
 
     public function test_current_subscription_mrr_uses_immutable_price_version_and_excludes_trial_grace_and_pending(): void
@@ -358,6 +380,10 @@ class AdminMonetizationTest extends TestCase
             ->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')
             ->assertHeader('cache-control', 'no-store, private')->streamedContent();
 
+        $this->assertSame(
+            ['id', 'cafe', 'owner', 'plan', 'billing_interval', 'effective_status', 'current_period_starts_at', 'current_period_ends_at', 'created_at'],
+            str_getcsv(strtok($csv, "\n")),
+        );
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertStringNotContainsString('password', $csv);
         $this->assertStringNotContainsString('remember_token', $csv);

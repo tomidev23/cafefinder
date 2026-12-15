@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Visitor;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VisitorOrderRequest;
+use App\Models\Cafe;
 use App\Models\User;
+use App\Services\Cafe\PublicCafePageData;
 use App\Services\VisitorOrders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +43,15 @@ class OrderController extends Controller
             ->paginate(15);
 
         return response()->json($orders)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function catalog(Request $request, Cafe $cafe, PublicCafePageData $pageData): JsonResponse
+    {
+        $this->visitor($request);
+        abort_unless($cafe->canReceiveNewOperations() && $cafe->is_open, 404);
+
+        return response()->json($pageData->orderCatalog($cafe))
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function show(Request $request, int $order): JsonResponse

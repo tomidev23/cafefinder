@@ -18,13 +18,10 @@ import {
     Check
 } from 'lucide-react';
 
-import { useFrontendData } from '@/utils/frontendData';
-
-export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
-    const frontendData = useFrontendData('cafes');
-    const podium = Array.isArray(frontendData?.podium) ? frontendData.podium : [];
-    const ranking = Array.isArray(frontendData?.ranking) ? frontendData.ranking : [];
-    const areas = Array.isArray(frontendData?.areas) ? frontendData.areas : [];
+export default function LeaderboardView({ cafes = [], query = '', filters = {}, onFiltersChange, isLoading = false, loadError = '', hasMore = false, isLoadingMore = false, loadMoreError = '', onLoadMore, onRetry, onOrderCafe, onReserveCafe }) {
+    const ranking = Array.isArray(cafes) ? cafes : [];
+    const podium = ranking.slice(0, 3);
+    const areas = [...new Set(ranking.map((cafe) => cafe.area).filter(Boolean))];
 
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [selectedRegion, setSelectedRegion] = useState(areas[0] || 'Seluruh Wilayah');
@@ -40,11 +37,24 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
 
     const regions = areas;
 
-    const tableRows = ranking;
+    const hasCompletePodium = ranking.length >= 3;
+    const tableRows = hasCompletePodium ? ranking.slice(3) : ranking;
 
     const champ1 = podium[0] || {};
     const champ2 = podium[1] || {};
     const champ3 = podium[2] || {};
+
+    if (isLoading) {
+        return <div role="status" className="rounded-3xl border border-[#EFEAE3] bg-white p-8 text-center text-sm text-stone-600">Memuat daftar kafe…</div>;
+    }
+
+    if (loadError) {
+        return <div className="rounded-3xl border border-rose-200 bg-white p-8 text-center"><p role="alert" className="text-sm text-rose-800">{loadError}</p><button type="button" onClick={onRetry} className="mt-3 rounded-lg bg-[#56311F] px-4 py-2 text-sm font-semibold text-white">Coba lagi</button></div>;
+    }
+
+    if (ranking.length === 0) {
+        return <div className="rounded-3xl border border-dashed border-[#DFD6CB] bg-white p-10 text-center text-sm text-stone-600">Belum ada kafe publik yang tersedia.</div>;
+    }
 
     const reviewers = [
         { initials: 'RD', name: 'Reza Dermawan', role: 'Q-Arabica Grader • 48 Ulasan', badge: '#1 Reviewer' },
@@ -134,17 +144,23 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
 
                     <div className="flex items-center gap-1.5 text-xs text-stone-500 shrink-0">
                         <span>Urutkan:</span>
-                        <button
-                            type="button"
-                            className="font-bold text-stone-900 inline-flex items-center gap-1 hover:text-[#56311F]"
+                        <select
+                            aria-label="Urutkan hasil pencarian kafe"
+                            value={filters.sort === 'relevance' && !query.trim() ? 'rating' : filters.sort || (query.trim() ? 'relevance' : 'rating')}
+                            onChange={(event) => onFiltersChange?.({ ...filters, sort: event.target.value })}
+                            className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 font-bold text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800"
                         >
-                            Skor Tertinggi (Default) <ChevronDown className="h-3.5 w-3.5 text-stone-400" />
-                        </button>
+                            <option value="relevance" disabled={!query.trim()}>Paling relevan</option>
+                            <option value="rating">Rating tertinggi</option>
+                            <option value="name">Nama A–Z</option>
+                            <option value="distance" disabled={filters.from_lat == null || filters.from_lng == null}>Jarak terdekat</option>
+                        </select>
                     </div>
                 </div>
             </div>
 
-            {/* 3. PODIUM KEHORMATAN PEKAN INI (TOP 3) */}
+            {/* 3. First results */}
+            {hasCompletePodium && (
             <section className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -216,7 +232,7 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => onOrderCafe && onOrderCafe({ name: champ2.name, area: champ2.area })}
+                                onClick={() => onOrderCafe && onOrderCafe(champ2)}
                                 className="w-full py-2 rounded-xl bg-[#56311F] text-white font-bold text-xs hover:bg-[#432516] transition shadow-xs"
                             >
                                 Pesan Meja
@@ -297,7 +313,7 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                         <div className="flex items-center gap-2 pt-1">
                             <button
                                 type="button"
-                                onClick={() => onOrderCafe && onOrderCafe({ name: champ1.name, area: champ1.area })}
+                                onClick={() => onOrderCafe && onOrderCafe(champ1)}
                                 className="flex-1 py-3 rounded-xl bg-[#56311F] text-white font-bold text-xs hover:bg-[#432516] transition shadow-md text-center active:scale-[0.99]"
                             >
                                 Kunjungi Profil Roastery
@@ -365,7 +381,7 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => onOrderCafe && onOrderCafe({ name: champ3.name, area: champ3.area })}
+                                onClick={() => onOrderCafe && onOrderCafe(champ3)}
                                 className="w-full py-2 rounded-xl bg-[#56311F] text-white font-bold text-xs hover:bg-[#432516] transition shadow-xs"
                             >
                                 Pesan Meja
@@ -376,6 +392,7 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                 </div>
 
             </section>
+            )}
 
             {/* 4. TWO-COLUMN LOWER: TOP 4-15 TABLE (LEFT) & WIDGETS (RIGHT) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -386,10 +403,10 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-stone-100">
                         <div className="flex items-center gap-2">
                             <h3 className="text-base font-bold text-stone-900">
-                                Peringkat 4 hingga 15 Terpilih
+                                Hasil lainnya
                             </h3>
                             <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold">
-                                12 Kafe Terkurasi
+                                {tableRows.length} hasil
                             </span>
                         </div>
                         <span className="text-[11px] text-stone-400">
@@ -411,43 +428,43 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-stone-100">
-                                {tableRows.map((r) => (
-                                    <tr key={r.rank} className="hover:bg-stone-50/80 transition">
+                {tableRows.map((r, index) => (
+                                    <tr key={r.id} className="hover:bg-stone-50/80 transition">
                                         <td className="py-3.5 px-2 font-mono font-bold text-stone-500">
-                                            #{r.rank}
+                                            #{index + (hasCompletePodium ? 4 : 1)}
                                         </td>
                                         <td className="py-3.5 px-3">
                                             <div className="font-bold text-stone-900">{r.name}</div>
-                                            <div className="text-[11px] text-stone-400 mt-0.5">{r.location}</div>
-                                            <div className="text-[10px] text-amber-800 font-medium">{r.highlight}</div>
+                                            <div className="text-[11px] text-stone-400 mt-0.5">{r.area || r.address || 'Lokasi belum tersedia'}</div>
+                                            {r.note && <div className="text-[10px] text-amber-800 font-medium">{r.note}</div>}
                                         </td>
                                         <td className="py-3.5 px-3">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded bg-amber-50 text-[10px] font-bold text-amber-900">
-                                                    {r.flavor?.label1 ?? '—'}: {r.flavor?.val1 ?? '—'}
+                                                    WiFi: {r.wifi_rating ?? 'Belum tersedia'}
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded bg-stone-100 text-[10px] font-bold text-stone-700">
-                                                    {r.flavor?.label2 ?? '—'}: {r.flavor?.val2 ?? '—'}
+                                                    WFC: {r.coworking ? 'Ya' : 'Tidak'}
                                                 </span>
                                             </div>
                                         </td>
                                         <td className="py-3.5 px-3">
                                             <div className="font-semibold text-stone-800 flex items-center gap-1">
                                                 <Wifi className="h-3 w-3 text-stone-400" />
-                                                {r.wifi}
+                                                {r.wifi_speed ? `${r.wifi_speed} Mbps` : '—'}
                                             </div>
                                             <div className="text-[10px] text-stone-400">{r.wifiSub}</div>
                                         </td>
                                         <td className="py-3.5 px-3">
                                             <span className="font-extrabold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded text-[11px]">
-                                                {r.satisfaction}
+                                                {r.rating == null ? 'Belum ada rating' : `★ ${Number(r.rating).toFixed(1)}`}
                                             </span>
-                                            <div className="text-[10px] text-stone-400 mt-0.5">{r.reviewsCount}</div>
+                                            <div className="text-[10px] text-stone-400 mt-0.5">{r.reviews_count ?? 0} ulasan</div>
                                         </td>
                                         <td className="py-3.5 px-2 text-right">
                                             <button
                                                 type="button"
-                                                onClick={() => onOrderCafe && onOrderCafe({ name: r.name, area: r.location })}
+                                                onClick={() => onOrderCafe && onOrderCafe(r)}
                                                 className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-100 font-semibold text-[11px] text-stone-700 transition"
                                             >
                                                 Lihat Profil
@@ -460,14 +477,12 @@ export default function LeaderboardView({ onOrderCafe, onReserveCafe }) {
                     </div>
 
                     {/* Pagination */}
-                    <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
-                        <span>Menampilkan 10 dari 128 Kedai Terverifikasi</span>
-                        <div className="flex items-center gap-1">
-                            <button type="button" className="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50">Sebelumnya</button>
-                            <button type="button" className="px-2.5 py-1 rounded-md bg-[#56311F] text-white font-bold">1</button>
-                            <button type="button" className="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50">2</button>
-                            <button type="button" className="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50">3</button>
-                            <button type="button" className="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50">Berikutnya</button>
+                    <div className="pt-3 border-t border-stone-100 flex flex-col items-start gap-3 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
+                        <span role="status">Menampilkan {ranking.length} hasil cafe yang telah dimuat. Jumlah total tidak dihitung.</span>
+                        {loadMoreError && <p role="alert" className="text-rose-700">{loadMoreError}</p>}
+                        <div className="flex items-center gap-2">
+                            {loadMoreError && <button type="button" onClick={onLoadMore} disabled={isLoadingMore} className="rounded-md border border-stone-200 px-3 py-1.5 font-semibold hover:bg-stone-50 disabled:opacity-50">Coba lagi</button>}
+                            {hasMore && <button type="button" onClick={onLoadMore} disabled={isLoadingMore} className="rounded-md bg-[#56311F] px-3 py-1.5 font-bold text-white disabled:opacity-50">{isLoadingMore ? 'Memuat…' : 'Muat hasil berikutnya'}</button>}
                         </div>
                     </div>
 

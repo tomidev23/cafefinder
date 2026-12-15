@@ -11,11 +11,12 @@ use App\Enums\SubscriptionPaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
-use App\Models\PlatformAuditLog;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
+use App\Services\Admin\Monetization\MonitoringPresenter;
+use App\Services\Admin\Monetization\MonitoringQueries;
 use App\Services\Admin\MonitoringPeriod;
 use App\Services\Admin\SubscriptionMonetizationDashboard;
 use App\Services\SubscriptionEntitlementService;
@@ -31,6 +32,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonetizationController extends Controller
 {
+    public function __construct(
+        private readonly MonitoringQueries $monitoringQueries,
+        private readonly MonitoringPresenter $monitoringPresenter,
+    ) {}
+
     public function overview(
         Request $request,
         MonitoringPeriod $period,
@@ -95,7 +101,7 @@ class MonetizationController extends Controller
         };
 
         $subscriptions = $query->paginate(20)->withQueryString();
-        $subscriptions->through(fn (Subscription $subscription): array => $this->subscriptionRow($subscription, $lifecycle, $now));
+        $subscriptions->through(fn (Subscription $subscription): array => $this->monitoringPresenter->subscriptionRow($subscription, $lifecycle, $now));
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Subscriptions/Index', [
             'subscriptions' => $subscriptions,
@@ -132,14 +138,14 @@ class MonetizationController extends Controller
             ->select('status')->selectRaw('COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $invoices = SubscriptionInvoice::query()->where('subscription_id', $record->id)
             ->orderByDesc('issued_at')->orderByDesc('id')->limit(10)->get()
-            ->map(fn (SubscriptionInvoice $invoice): array => $this->invoiceRow($invoice, $record->cafe?->name))->all();
+            ->map(fn (SubscriptionInvoice $invoice): array => $this->monitoringPresenter->invoiceRow($invoice, $record->cafe?->name))->all();
         $payments = SubscriptionPayment::query()->whereHas('invoice', fn ($query) => $query->where('subscription_id', $record->id))
             ->with('invoice:id,invoice_number')
             ->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get()
-            ->map(fn (SubscriptionPayment $payment): array => $this->paymentRow($payment, $record->cafe?->name))->all();
+            ->map(fn (SubscriptionPayment $payment): array => $this->monitoringPresenter->paymentRow($payment, $record->cafe?->name))->all();
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Subscriptions/Show', [
-            'subscription' => $this->subscriptionRow($record, $lifecycle, $now),
+            'subscription' => $this->monitoringPresenter->subscriptionRow($record, $lifecycle, $now),
             'effectiveEntitlement' => [
                 'plan' => $resolved['plan'] ?? null,
                 'status' => $resolved['status'] ?? null,
@@ -159,7 +165,7 @@ class MonetizationController extends Controller
             ],
             'invoices' => $invoices,
             'payments' => $payments,
-            'lifecycle' => $this->subscriptionAuditHistory((int) $record->id),
+            'lifecycle' => $this->monitoringPresenter->subscriptionAuditHistory((int) $record->id),
         ]));
     }
 
@@ -238,10 +244,10 @@ class MonetizationController extends Controller
             'plan' => ['nullable', 'string', 'max:64'],
             'cafe_id' => ['nullable', 'integer', 'min:1', 'exists:cafes,id'],
         ]);
-        $query = $this->invoiceQuery();
+        $query = $this->monitoringQueries->invoiceQuery();
         $range = $this->filterRange($filters, $period);
-        $this->applyInvoiceFilters($query, $filters, $range);
-        $this->applySearch($query, $filters['search'] ?? '', 'invoices.invoice_number', 'cafes.name');
+        $this->monitoringQueries->applyInvoiceFilters($query, $filters, $range);
+        $this->monitoringQueries->applySearch($query, $filters['search'] ?? '', 'invoices.invoice_number', 'cafes.name');
         $query->orderByDesc('invoices.issued_at')->orderByDesc('invoices.id');
 
         $invoices = $query->select([
@@ -259,7 +265,7 @@ class MonetizationController extends Controller
             WHEN COALESCE(payment_summary.applied_count, 0) > 0 THEN 'applied'
             ELSE 'not_applied'
         END as application_status", [now()->utc()])->paginate(20)->withQueryString();
-        $invoices->through(fn (object $invoice): array => $this->invoiceRow($invoice));
+        $invoices->through(fn (object $invoice): array => $this->monitoringPresenter->invoiceRow($invoice));
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Invoices/Index', [
             'invoices' => $invoices,
@@ -272,13 +278,13 @@ class MonetizationController extends Controller
     public function invoice(int $invoice): HttpResponse
     {
         $record = SubscriptionInvoice::query()->with(['cafe:id,name', 'subscription:id,cafe_id,status'])->findOrFail($invoice);
-        $paymentSummary = $this->invoiceApplicationSummary($record);
+        $paymentSummary = $this->monitoringQueries->invoiceApplicationSummary($record);
         $payments = SubscriptionPayment::query()->where('subscription_invoice_id', $record->id)
             ->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get()
-            ->map(fn (SubscriptionPayment $payment): array => $this->paymentRow($payment, $record->cafe?->name))->all();
+            ->map(fn (SubscriptionPayment $payment): array => $this->monitoringPresenter->paymentRow($payment, $record->cafe?->name))->all();
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Invoices/Show', [
-            'invoice' => $this->invoiceRow($record, $record->cafe?->name, $paymentSummary),
+            'invoice' => $this->monitoringPresenter->invoiceRow($record, $record->cafe?->name, $paymentSummary),
             'subscription' => $record->subscription === null ? null : [
                 'id' => (int) $record->subscription->id,
                 'status' => $record->subscription->status->value,
@@ -296,10 +302,10 @@ class MonetizationController extends Controller
             'method' => ['nullable', 'in:'.implode(',', array_map(fn (SubscriptionPaymentMethod $method): string => $method->value, SubscriptionPaymentMethod::cases()))],
             'cafe_id' => ['nullable', 'integer', 'min:1', 'exists:cafes,id'],
         ]);
-        $query = $this->paymentQuery();
+        $query = $this->monitoringQueries->paymentQuery();
         $range = $this->filterRange($filters, $period);
-        $this->applyPaymentFilters($query, $filters, $range);
-        $this->applySearch($query, $filters['search'] ?? '', 'payments.reference', 'cafes.name', 'invoices.invoice_number');
+        $this->monitoringQueries->applyPaymentFilters($query, $filters, $range);
+        $this->monitoringQueries->applySearch($query, $filters['search'] ?? '', 'payments.reference', 'cafes.name', 'invoices.invoice_number');
         $query->orderByRaw('COALESCE(payments.verified_at, payments.created_at) DESC')->orderByDesc('payments.id');
         $payments = $query->select([
             'payments.id', 'payments.reference', 'payments.subscription_invoice_id', 'payments.payment_method',
@@ -309,7 +315,7 @@ class MonetizationController extends Controller
             'invoices.plan_name_snapshot', 'invoices.billing_interval', 'invoices.period_starts_at',
             'cafes.name as cafe_name',
         ])->paginate(25)->withQueryString();
-        $payments->through(fn (object $payment): array => $this->paymentRow($payment));
+        $payments->through(fn (object $payment): array => $this->monitoringPresenter->paymentRow($payment));
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Payments/Index', [
             'payments' => $payments,
@@ -323,7 +329,7 @@ class MonetizationController extends Controller
 
     public function payment(int $payment): HttpResponse
     {
-        $query = $this->paymentQuery();
+        $query = $this->monitoringQueries->paymentQuery();
         $record = $query->where('payments.id', $payment)->firstOrFail([
             'payments.id', 'payments.reference', 'payments.subscription_invoice_id', 'payments.applied_subscription_id',
             'payments.payment_method', 'payments.currency', 'payments.amount', 'payments.provider_amount',
@@ -336,20 +342,14 @@ class MonetizationController extends Controller
         $webhooks = DB::table('subscription_webhook_events')->where('subscription_payment_id', $record->id)
             ->orderByDesc('received_at')->orderByDesc('id')->limit(20)->get([
                 'verification_status', 'processing_status', 'received_at', 'processed_at', 'failure_code',
-            ])->map(fn (object $event): array => [
-                'verificationStatus' => (string) $event->verification_status,
-                'processingStatus' => (string) $event->processing_status,
-                'receivedAt' => $this->jakarta($event->received_at),
-                'processedAt' => $this->jakarta($event->processed_at),
-                'reason' => $this->safeReason($event->failure_code),
-            ])->all();
+            ])->map(fn (object $event): array => $this->monitoringPresenter->webhookEventDetails($event))->all();
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Payments/Show', [
-            'payment' => $this->paymentRow($record),
+            'payment' => $this->monitoringPresenter->paymentRow($record),
             'invoiceUrl' => route('admin.monetization.invoices.show', $record->subscription_invoice_id),
             'subscriptionUrl' => route('admin.monetization.subscriptions.show', $record->subscription_id),
             'webhooks' => $webhooks,
-            'auditHistory' => $this->targetAuditHistory(SubscriptionPayment::class, (int) $record->id),
+            'auditHistory' => $this->monitoringPresenter->targetAuditHistory(SubscriptionPayment::class, (int) $record->id),
         ]));
     }
 
@@ -360,9 +360,9 @@ class MonetizationController extends Controller
         ]);
         $range = $this->filterRange($filters, $period);
         $now = CarbonImmutable::instance(now())->utc();
-        $base = $this->paymentQuery();
-        $this->applyPaymentFilters($base, $filters, $range);
-        $this->applySearch($base, $filters['search'] ?? '', 'payments.reference', 'cafes.name', 'invoices.invoice_number');
+        $base = $this->monitoringQueries->paymentQuery();
+        $this->monitoringQueries->applyPaymentFilters($base, $filters, $range);
+        $this->monitoringQueries->applySearch($base, $filters['search'] ?? '', 'payments.reference', 'cafes.name', 'invoices.invoice_number');
         if (filled($filters['reason'] ?? null)) {
             $base->where('payments.failure_code', $filters['reason']);
         }
@@ -381,8 +381,8 @@ class MonetizationController extends Controller
                         });
                 });
         });
-        $issues = $this->selectPaymentRows($issuesQuery)->paginate(20, ['*'], 'issues_page')->withQueryString();
-        $issues->through(fn (object $payment): array => $this->paymentRow($payment));
+        $issues = $this->monitoringQueries->selectPaymentRows($issuesQuery)->paginate(20, ['*'], 'issues_page')->withQueryString();
+        $issues->through(fn (object $payment): array => $this->monitoringPresenter->paymentRow($payment));
 
         $scheduledQuery = clone $base;
         $scheduledQuery->whereNotNull('payments.verified_at')
@@ -390,8 +390,8 @@ class MonetizationController extends Controller
             ->where('payments.status', SubscriptionPaymentStatus::SUCCESSFUL->value)
             ->where('payments.application_status', SubscriptionPaymentApplicationStatus::PENDING->value)
             ->where('invoices.period_starts_at', '>', $now);
-        $scheduled = $this->selectPaymentRows($scheduledQuery)->paginate(10, ['*'], 'scheduled_page')->withQueryString();
-        $scheduled->through(fn (object $payment): array => $this->paymentRow($payment));
+        $scheduled = $this->monitoringQueries->selectPaymentRows($scheduledQuery)->paginate(10, ['*'], 'scheduled_page')->withQueryString();
+        $scheduled->through(fn (object $payment): array => $this->monitoringPresenter->paymentRow($payment));
 
         $webhookQuery = DB::table('subscription_webhook_events as events')
             ->where('events.verification_status', 'verified')
@@ -420,15 +420,7 @@ class MonetizationController extends Controller
                 'events.id', 'events.subscription_payment_id', 'events.verification_status',
                 'events.processing_status', 'events.received_at', 'events.processed_at', 'events.failure_code',
             ], 'webhooks_page')->withQueryString();
-        $webhookEvents->through(fn (object $event): array => [
-            'id' => (int) $event->id,
-            'paymentId' => $event->subscription_payment_id === null ? null : (int) $event->subscription_payment_id,
-            'verificationStatus' => (string) $event->verification_status,
-            'processingStatus' => (string) $event->processing_status,
-            'receivedAt' => $this->jakarta($event->received_at),
-            'processedAt' => $this->jakarta($event->processed_at),
-            'reason' => $this->safeReason($event->failure_code),
-        ]);
+        $webhookEvents->through(fn (object $event): array => $this->monitoringPresenter->webhookEvent($event));
 
         return $this->privatePage(Inertia::render('Admin/Monetization/Reconciliation/Index', [
             'issues' => $issues,
@@ -453,10 +445,10 @@ class MonetizationController extends Controller
         ]);
         $range = $this->filterRange($filters, $period);
         [$query, $columns, $orderColumn] = match ($filters['type']) {
-            'subscriptions' => $this->subscriptionExportQuery($filters, $lifecycle),
-            'invoices' => $this->invoiceExportQuery($filters, $range),
-            'payments' => $this->paymentExportQuery($filters, $range, false),
-            'receipts' => $this->paymentExportQuery($filters, $range, true),
+            'subscriptions' => $this->monitoringQueries->subscriptionExportQuery($filters, $lifecycle),
+            'invoices' => $this->monitoringQueries->invoiceExportQuery($filters, $range),
+            'payments' => $this->monitoringQueries->paymentExportQuery($filters, $range, false),
+            'receipts' => $this->monitoringQueries->paymentExportQuery($filters, $range, true),
         };
         $count = (int) (clone $query)->count();
         abort_if($count > 10000, 422, 'Export dibatasi maksimal 10.000 baris; persempit filter.');
@@ -545,75 +537,6 @@ class MonetizationController extends Controller
         return $httpResponse;
     }
 
-    private function invoiceQuery(): Builder
-    {
-        return DB::table('subscription_invoices as invoices')
-            ->join('cafes', 'cafes.id', '=', 'invoices.cafe_id')
-            ->leftJoinSub($this->invoicePaymentSummary(), 'payment_summary', 'payment_summary.subscription_invoice_id', '=', 'invoices.id');
-    }
-
-    private function invoicePaymentSummary(): Builder
-    {
-        return DB::table('subscription_payments')
-            ->select('subscription_invoice_id')
-            ->selectRaw("SUM(CASE WHEN application_status = 'applied' THEN 1 ELSE 0 END) as applied_count")
-            ->selectRaw("SUM(CASE WHEN application_status = 'pending' AND status = 'successful' AND verified_at IS NOT NULL AND provider_transaction_id IS NOT NULL THEN 1 ELSE 0 END) as pending_count")
-            ->selectRaw("SUM(CASE WHEN application_status = 'reconciliation_required' OR status = 'reconciliation_required' THEN 1 ELSE 0 END) as reconciliation_count")
-            ->groupBy('subscription_invoice_id');
-    }
-
-    private function paymentQuery(): Builder
-    {
-        return DB::table('subscription_payments as payments')
-            ->join('subscription_invoices as invoices', 'invoices.id', '=', 'payments.subscription_invoice_id')
-            ->join('cafes', 'cafes.id', '=', 'invoices.cafe_id');
-    }
-
-    private function applyInvoiceFilters(Builder $query, array $filters, array $range): void
-    {
-        $query->whereBetween('invoices.issued_at', [$range['startUtc'], $range['endUtc']]);
-        if (filled($filters['status'] ?? null)) {
-            $query->where('invoices.status', $filters['status']);
-        }
-        if (filled($filters['plan'] ?? null)) {
-            $query->where('invoices.plan_slug_snapshot', $filters['plan']);
-        }
-        if (filled($filters['cafe_id'] ?? null)) {
-            $query->where('invoices.cafe_id', (int) $filters['cafe_id']);
-        }
-    }
-
-    private function applyPaymentFilters(Builder $query, array $filters, array $range): void
-    {
-        $query->whereBetween(DB::raw('COALESCE(payments.verified_at, payments.created_at)'), [$range['startUtc'], $range['endUtc']]);
-        foreach ([
-            'status' => 'payments.status',
-            'application_status' => 'payments.application_status',
-            'method' => 'payments.payment_method',
-        ] as $filter => $column) {
-            if (filled($filters[$filter] ?? null)) {
-                $query->where($column, $filters[$filter]);
-            }
-        }
-        if (filled($filters['cafe_id'] ?? null)) {
-            $query->where('invoices.cafe_id', (int) $filters['cafe_id']);
-        }
-    }
-
-    private function applySearch(Builder $query, string $search, string ...$columns): void
-    {
-        $search = trim($search);
-        if ($search === '') {
-            return;
-        }
-
-        $query->where(function (Builder $builder) use ($search, $columns): void {
-            foreach ($columns as $column) {
-                $builder->orWhere($column, 'like', '%'.$search.'%');
-            }
-        });
-    }
-
     private function csvCell(mixed $value): string
     {
         $cell = $value === null ? '' : (string) $value;
@@ -622,291 +545,5 @@ class MonetizationController extends Controller
         }
 
         return $cell;
-    }
-
-    /** @return array<string, mixed> */
-    private function subscriptionRow(Subscription $subscription, SubscriptionLifecycle $lifecycle, CarbonImmutable $now): array
-    {
-        $price = $subscription->price;
-        $plan = $price?->plan;
-        $owner = $subscription->cafe?->owner;
-
-        return [
-            'id' => (int) $subscription->id,
-            'cafe' => ['id' => (int) $subscription->cafe_id, 'name' => $subscription->cafe?->name],
-            'owner' => $owner === null ? null : [
-                'name' => $owner->name,
-                'active' => $owner->deactivated_at === null,
-                'verified' => $owner->email_verified_at !== null,
-            ],
-            'status' => $lifecycle->effectiveStatus($subscription, $now)->value,
-            'storedStatus' => $subscription->status->value,
-            'plan' => $plan === null ? null : ['slug' => $plan->slug, 'name' => $plan->name],
-            'priceSnapshot' => $price === null ? null : [
-                'version' => (int) $price->version,
-                'interval' => $price->billing_interval->value,
-                'currency' => $price->currency,
-                'amount' => (string) $price->amount,
-            ],
-            'currentPeriodStartsAt' => $this->jakarta($subscription->current_period_starts_at),
-            'currentPeriodEndsAt' => $this->jakarta($subscription->current_period_ends_at),
-            'trialStartsAt' => $this->jakarta($subscription->trial_starts_at),
-            'trialEndsAt' => $this->jakarta($subscription->trial_ends_at),
-            'gracePeriodEndsAt' => $this->jakarta($subscription->grace_period_ends_at),
-            'cancelAtPeriodEnd' => (bool) $subscription->cancel_at_period_end,
-            'cancellationScheduledAt' => $this->jakarta($subscription->cancellation_scheduled_at),
-            'scheduledChange' => $subscription->scheduledPrice === null ? null : [
-                'plan' => $subscription->scheduledPrice->plan?->name,
-                'interval' => $subscription->scheduledPrice->billing_interval->value,
-                'amount' => (string) $subscription->scheduledPrice->amount,
-                'effectiveAt' => $this->jakarta($subscription->scheduled_plan_change_at),
-                'key' => $subscription->scheduled_plan_change_key,
-            ],
-            'billingAnchorDay' => $subscription->billing_anchor_day,
-            'createdAt' => $this->jakarta($subscription->created_at),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function invoiceRow(object $invoice, ?string $cafeName = null, ?object $paymentSummary = null): array
-    {
-        $status = $invoice->status instanceof SubscriptionInvoiceStatus ? $invoice->status->value : (string) $invoice->status;
-        $interval = $invoice->billing_interval instanceof BillingInterval ? $invoice->billing_interval->value : (string) $invoice->billing_interval;
-
-        return [
-            'id' => (int) $invoice->id,
-            'number' => (string) $invoice->invoice_number,
-            'cafe' => $cafeName ?? ($invoice->cafe_name ?? null),
-            'plan' => ['slug' => (string) $invoice->plan_slug_snapshot, 'name' => (string) $invoice->plan_name_snapshot, 'version' => (int) $invoice->price_version_snapshot],
-            'interval' => $interval,
-            'currency' => (string) $invoice->currency,
-            'subtotal' => (string) $invoice->subtotal_amount,
-            'taxRateBasisPoints' => (int) $invoice->tax_rate_basis_points,
-            'taxAmount' => (string) $invoice->tax_amount,
-            'total' => (string) $invoice->total_amount,
-            'status' => $status,
-            'periodStartsAt' => $this->jakarta($invoice->period_starts_at),
-            'periodEndsAt' => $this->jakarta($invoice->period_ends_at),
-            'issuedAt' => $this->jakarta($invoice->issued_at),
-            'dueAt' => $this->jakarta($invoice->due_at),
-            'expiresAt' => $this->jakarta($invoice->expires_at),
-            'paidAt' => $this->jakarta($invoice->paid_at),
-            'applicationStatus' => $invoice->application_status ?? $this->summarizeInvoiceApplication($invoice, $paymentSummary),
-            'applicationCounts' => isset($invoice->applied_count) || $paymentSummary !== null ? [
-                'applied' => (int) ($invoice->applied_count ?? $paymentSummary->applied_count ?? 0),
-                'pending' => (int) ($invoice->pending_count ?? $paymentSummary->pending_count ?? 0),
-                'reconciliationRequired' => (int) ($invoice->reconciliation_count ?? $paymentSummary->reconciliation_count ?? 0),
-            ] : null,
-            'detailUrl' => route('admin.monetization.invoices.show', (int) $invoice->id),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function paymentRow(object $payment, ?string $cafeName = null): array
-    {
-        $status = $payment->status instanceof SubscriptionPaymentStatus ? $payment->status->value : (string) $payment->status;
-        $applicationStatus = $payment->application_status instanceof SubscriptionPaymentApplicationStatus
-            ? $payment->application_status->value
-            : (string) $payment->application_status;
-        $method = $payment->payment_method instanceof SubscriptionPaymentMethod ? $payment->payment_method->value : (string) $payment->payment_method;
-
-        return [
-            'id' => (int) $payment->id,
-            'reference' => (string) $payment->reference,
-            'invoiceNumber' => (string) ($payment->invoice_number ?? $payment->invoice?->invoice_number ?? ''),
-            'invoiceUrl' => isset($payment->subscription_invoice_id) ? route('admin.monetization.invoices.show', (int) $payment->subscription_invoice_id) : null,
-            'cafe' => $cafeName ?? ($payment->cafe_name ?? $payment->invoice?->cafe?->name ?? null),
-            'plan' => $payment->plan_name_snapshot ?? null,
-            'interval' => $payment->billing_interval instanceof BillingInterval ? $payment->billing_interval->value : ($payment->billing_interval ?? null),
-            'currency' => (string) $payment->currency,
-            'amount' => (string) $payment->amount,
-            'verifiedAmount' => $payment->provider_amount === null ? null : (string) $payment->provider_amount,
-            'verifiedCurrency' => $payment->provider_currency,
-            'status' => $status,
-            'applicationStatus' => $applicationStatus,
-            'verified' => $payment->verified_at !== null && $payment->provider_transaction_id !== null,
-            'reconciliationRequired' => $status === SubscriptionPaymentStatus::RECONCILIATION_REQUIRED->value
-                || $applicationStatus === SubscriptionPaymentApplicationStatus::RECONCILIATION_REQUIRED->value,
-            'method' => $method,
-            'createdAt' => $this->jakarta($payment->created_at),
-            'verifiedAt' => $this->jakarta($payment->verified_at),
-            'expiresAt' => $this->jakarta($payment->expires_at ?? null),
-            'appliedAt' => $this->jakarta($payment->subscription_applied_at),
-            'failureReason' => $this->safeReason($payment->failure_code ?? null),
-            'detailUrl' => route('admin.monetization.payments.show', (int) $payment->id),
-        ];
-    }
-
-    private function jakarta(mixed $value): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        return CarbonImmutable::parse($value, 'UTC')->setTimezone('Asia/Jakarta')->toIso8601String();
-    }
-
-    private function safeReason(?string $code): string
-    {
-        return match ($code) {
-            'provider_data_mismatch', 'settlement_amount_or_method_mismatch' => 'Data settlement tidak cocok dan perlu ditinjau',
-            'settlement_requires_review', 'settlement_processing_failed' => 'Settlement menunggu peninjauan',
-            'schedule_identity_mismatch', 'old_schedule_invoice' => 'Jadwal invoice berbeda dari jadwal aktif',
-            'subscription_conflict' => 'Status subscription memerlukan rekonsiliasi',
-            'provider_transaction_reference_conflict' => 'Referensi transaksi provider bentrok',
-            'invoice_schedule_identity_missing' => 'Identitas jadwal invoice tidak tersedia',
-            'provider_order_mismatch' => 'Referensi order provider tidak cocok',
-            'provider_status_requires_review', 'status_unavailable' => 'Status provider belum dapat dipastikan',
-            'unknown_order_reference' => 'Referensi pembayaran tidak dikenal',
-            'malformed_notification' => 'Notifikasi provider tidak valid',
-            'payment_context_unavailable' => 'Konteks pembayaran belum tersedia',
-            default => $code === null ? 'Tidak ada keterangan' : 'Perlu peninjauan operator',
-        };
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function subscriptionAuditHistory(int $subscriptionId): array
-    {
-        return $this->auditHistory(Subscription::class, $subscriptionId);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function targetAuditHistory(string $targetType, int $targetId): array
-    {
-        return $this->auditHistory($targetType, $targetId);
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function auditHistory(string $targetType, int $targetId): array
-    {
-        return PlatformAuditLog::query()->where('target_type', $targetType)->where('target_id', $targetId)
-            ->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get(['actor_id', 'action', 'target_type', 'target_id', 'metadata', 'created_at'])
-            ->map(function (PlatformAuditLog $log): array {
-                $source = is_array($log->metadata) ? $log->metadata : [];
-                $metadata = array_intersect_key($source, array_flip([
-                    'reason_code', 'status_before', 'status_after', 'plan_before', 'plan_after', 'effective_at',
-                    'target_slot_limit', 'promotion_ids', 'schedule_key', 'period_starts_at', 'period_ends_at',
-                ]));
-                foreach (['before', 'after'] as $state) {
-                    if (isset($source[$state]) && is_array($source[$state])) {
-                        $metadata[$state] = array_intersect_key($source[$state], array_flip([
-                            'status', 'cancel_at_period_end', 'cancellation_scheduled_at', 'grace_period_ends_at',
-                            'scheduled_subscription_plan_price_id', 'scheduled_plan_change_at',
-                            'scheduled_plan_change_key', 'trial_ends_at', 'current_period_ends_at',
-                        ]));
-                    }
-                }
-
-                return [
-                    'actorId' => $log->actor_id === null ? null : (int) $log->actor_id,
-                    'action' => (string) $log->action,
-                    'metadata' => $metadata,
-                    'createdAt' => $this->jakarta($log->created_at),
-                ];
-            })->all();
-    }
-
-    /** @return array{0: Builder, 1: list<string>, 2: string} */
-    private function subscriptionExportQuery(array $filters, SubscriptionLifecycle $lifecycle): array
-    {
-        $now = CarbonImmutable::instance(now())->utc();
-        $statusExpression = $lifecycle->effectiveStatusSqlExpression('s', $now);
-        $query = DB::table('subscriptions as s')
-            ->join('cafes', 'cafes.id', '=', 's.cafe_id')
-            ->join('subscription_plan_prices as prices', 'prices.id', '=', 's.subscription_plan_price_id')
-            ->join('subscription_plans as plans', 'plans.id', '=', 'prices.subscription_plan_id')
-            ->leftJoin('users as owners', 'owners.id', '=', 'cafes.owner_id')
-            ->selectRaw("s.id, cafes.name as cafe, owners.name as owner, plans.name as plan, prices.billing_interval as billing_interval, ({$statusExpression}) as effective_status, s.current_period_starts_at, s.current_period_ends_at, s.created_at");
-
-        if (filled($filters['plan'] ?? null)) {
-            $query->where('plans.slug', $filters['plan']);
-        }
-        if (filled($filters['status'] ?? null)) {
-            $query->whereRaw("({$statusExpression}) = ?", [$filters['status']]);
-        }
-        if (filled($filters['interval'] ?? null)) {
-            $query->where('prices.billing_interval', $filters['interval']);
-        }
-        if (filled($filters['cafe_id'] ?? null)) {
-            $query->where('s.cafe_id', (int) $filters['cafe_id']);
-        }
-        $this->applySearch($query, $filters['search'] ?? '', 'cafes.name', 'owners.name');
-
-        return [$query, ['id', 'cafe', 'owner', 'plan', 'billing_interval', 'effective_status', 'current_period_starts_at', 'current_period_ends_at', 'created_at'], 's.created_at'];
-    }
-
-    /** @return array{0: Builder, 1: list<string>, 2: string} */
-    private function invoiceExportQuery(array $filters, array $range): array
-    {
-        $query = $this->invoiceQuery();
-        $this->applyInvoiceFilters($query, $filters, $range);
-        $this->applySearch($query, $filters['search'] ?? '', 'invoices.invoice_number', 'cafes.name');
-        $query->select([
-            'invoices.invoice_number', 'cafes.name as cafe', 'invoices.plan_name_snapshot as plan',
-            'invoices.billing_interval as interval', 'invoices.period_starts_at', 'invoices.period_ends_at',
-            'invoices.issued_at', 'invoices.expires_at', 'invoices.subtotal_amount', 'invoices.tax_amount',
-            'invoices.total_amount', 'invoices.currency', 'invoices.status',
-        ]);
-
-        return [$query, ['invoice_number', 'cafe', 'plan', 'interval', 'period_starts_at', 'period_ends_at', 'issued_at', 'expires_at', 'subtotal_amount', 'tax_amount', 'total_amount', 'currency', 'status'], 'invoices.issued_at'];
-    }
-
-    /** @return array{0: Builder, 1: list<string>, 2: string} */
-    private function paymentExportQuery(array $filters, array $range, bool $receiptsOnly): array
-    {
-        $query = $this->paymentQuery();
-        $this->applyPaymentFilters($query, $filters, $range);
-        if ($receiptsOnly) {
-            $query->whereNotNull('payments.verified_at')->whereNotNull('payments.provider_transaction_id');
-        }
-        $this->applySearch($query, $filters['search'] ?? '', 'payments.reference', 'invoices.invoice_number', 'cafes.name');
-        $query->select([
-            'payments.reference', 'invoices.invoice_number', 'cafes.name as cafe',
-            'invoices.plan_name_snapshot as plan', 'payments.payment_method', 'payments.amount',
-            'payments.provider_amount', 'payments.provider_currency', 'payments.status',
-            'payments.application_status', 'payments.verified_at', 'payments.created_at',
-        ]);
-
-        return [$query, ['reference', 'invoice_number', 'cafe', 'plan', 'payment_method', 'amount', 'provider_amount', 'provider_currency', 'status', 'application_status', 'verified_at', 'created_at'], $receiptsOnly ? 'payments.verified_at' : 'payments.created_at'];
-    }
-
-    private function selectPaymentRows(Builder $query): Builder
-    {
-        return $query->select([
-            'payments.id', 'payments.reference', 'payments.subscription_invoice_id',
-            'payments.payment_method', 'payments.currency', 'payments.amount',
-            'payments.provider_amount', 'payments.provider_currency', 'payments.provider_transaction_id',
-            'payments.status', 'payments.application_status', 'payments.verified_at', 'payments.created_at',
-            'payments.subscription_applied_at', 'payments.expires_at', 'payments.failure_code',
-            'invoices.invoice_number', 'invoices.plan_name_snapshot', 'invoices.billing_interval',
-            'invoices.period_starts_at', 'cafes.name as cafe_name',
-        ]);
-    }
-
-    private function invoiceApplicationSummary(SubscriptionInvoice $invoice): ?object
-    {
-        return DB::table('subscription_payments')->where('subscription_invoice_id', $invoice->id)
-            ->selectRaw("SUM(CASE WHEN application_status = 'applied' THEN 1 ELSE 0 END) as applied_count")
-            ->selectRaw("SUM(CASE WHEN application_status = 'pending' AND status = 'successful' AND verified_at IS NOT NULL AND provider_transaction_id IS NOT NULL THEN 1 ELSE 0 END) as pending_count")
-            ->selectRaw("SUM(CASE WHEN application_status = 'reconciliation_required' OR status = 'reconciliation_required' THEN 1 ELSE 0 END) as reconciliation_count")
-            ->first();
-    }
-
-    private function summarizeInvoiceApplication(object $invoice, ?object $summary): string
-    {
-        if ($summary === null) {
-            return 'not_applied';
-        }
-        if ((int) $summary->reconciliation_count > 0) {
-            return 'reconciliation_required';
-        }
-        if ((int) $summary->pending_count > 0) {
-            return isset($invoice->period_starts_at)
-                && CarbonImmutable::parse($invoice->period_starts_at, 'UTC')->greaterThan(now()->utc())
-                ? 'scheduled_application'
-                : 'pending_application';
-        }
-
-        return (int) $summary->applied_count > 0 ? 'applied' : 'not_applied';
     }
 }

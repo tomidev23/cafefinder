@@ -272,8 +272,14 @@ class DashboardRoleAccessTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('visitorCafes.0.name', 'Kopi Owner Baru')
-                ->where('visitorCafes.0.menuItems.0.name', 'V60 Gayo')
-                ->where('visitorCafes.0.tables.0.id', '7'));
+                ->where('selectedCafe.name', 'Kopi Owner Baru')
+                ->missing('visitorCafes.0.menuItems')
+                ->missing('selectedCafe.tables'));
+
+        $this->getJson(route('visitor.cafes.order-catalog', $cafe->id))
+            ->assertOk()
+            ->assertJsonPath('menuItems.0.name', 'V60 Gayo')
+            ->assertJsonPath('tables.0.id', '7');
     }
 
     public function test_owner_receives_shift_options_privileges_and_can_update_cashier_shift(): void

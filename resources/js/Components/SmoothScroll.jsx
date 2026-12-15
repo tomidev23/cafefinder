@@ -1,44 +1,72 @@
-import { useEffect, useRef } from 'react';
-import Lenis from 'lenis';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-gsap.registerPlugin(ScrollTrigger);
+import { useEffect } from 'react';
+import { loadGsapScrollTrigger } from '@/utils/gsapScrollTrigger';
 
 export default function SmoothScroll({ children }) {
-    const lenisRef = useRef(null);
-
     useEffect(() => {
-        // Respect prefers-reduced-motion
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (prefersReducedMotion) {
-            return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return undefined;
         }
 
-        const lenis = new Lenis({
-            duration: 1.2,
-            easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // smooth exponential out
-            orientation: 'vertical',
-            gestureOrientation: 'vertical',
-            smoothWheel: true,
-            touchMultiplier: 1.5,
-        });
+        let cancelled = false;
+        let lenis = null;
+        let gsap = null;
+        let tickerCallback = null;
+        let idleCallback = null;
+        let fallbackTimeout = null;
 
-        lenisRef.current = lenis;
+        const initialize = async () => {
+            try {
+                const [lenisModule, scrollRuntime] = await Promise.all([
+                    import('lenis'),
+                    loadGsapScrollTrigger(),
+                ]);
 
-        // Synchronize Lenis scroll with GSAP ScrollTrigger
-        lenis.on('scroll', ScrollTrigger.update);
+                if (cancelled) {
+                    return;
+                }
 
-        const updateTicker = (time) => {
-            lenis.raf(time * 1000);
+                const Lenis = lenisModule.default;
+                gsap = scrollRuntime.gsap;
+                lenis = new Lenis({
+                    duration: 1.2,
+                    easing: (time) => Math.min(1, 1.001 - Math.pow(2, -10 * time)),
+                    orientation: 'vertical',
+                    gestureOrientation: 'vertical',
+                    smoothWheel: true,
+                    touchMultiplier: 1.5,
+                });
+
+                lenis.on('scroll', scrollRuntime.ScrollTrigger.update);
+                tickerCallback = (time) => lenis?.raf(time * 1000);
+                gsap.ticker.add(tickerCallback);
+                gsap.ticker.lagSmoothing(0);
+            } catch {
+                // Native scrolling remains available if a noncritical animation chunk fails.
+            }
         };
 
-        gsap.ticker.add(updateTicker);
-        gsap.ticker.lagSmoothing(0);
+        if (typeof window.requestIdleCallback === 'function') {
+            idleCallback = window.requestIdleCallback(initialize, { timeout: 1500 });
+        } else {
+            fallbackTimeout = window.setTimeout(initialize, 250);
+        }
 
         return () => {
-            gsap.ticker.remove(updateTicker);
-            lenis.destroy();
+            cancelled = true;
+
+            if (idleCallback !== null && typeof window.cancelIdleCallback === 'function') {
+                window.cancelIdleCallback(idleCallback);
+            }
+
+            if (fallbackTimeout !== null) {
+                window.clearTimeout(fallbackTimeout);
+            }
+
+            if (tickerCallback && gsap) {
+                gsap.ticker.remove(tickerCallback);
+            }
+
+            lenis?.destroy();
         };
     }, []);
 

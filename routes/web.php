@@ -148,6 +148,10 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
 
         if ($role === UserRole::VISITOR->value) {
             $pageDataProps = $pageData->visitor($user);
+            $selectedCafe = request()->query('cafe');
+            $pageDataProps['selectedCafe'] = is_string($selectedCafe) && strlen($selectedCafe) <= 150
+                ? $pageData->visitorCafeByIdentifier($selectedCafe)
+                : null;
         } elseif ($role === UserRole::OWNER_CAFFE->value) {
             $pageDataProps = $pageData->owner($user);
         }
@@ -348,6 +352,12 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
 
     Route::post('/visitor/reviews', [ReviewController::class, 'store'])
         ->name('visitor.reviews.store');
+    Route::get('/visitor/reviews/eligible-cafes', [ReviewController::class, 'eligibleCafes'])
+        ->middleware('throttle:public-cafes')->name('visitor.reviews.eligible-cafes');
+    Route::get('/visitor/reviews/eligible-orders', [ReviewController::class, 'eligibleOrders'])
+        ->middleware('throttle:public-cafes')->name('visitor.reviews.eligible-orders');
+    Route::get('/visitor/cafes/{cafe}/order-catalog', [OrderController::class, 'catalog'])
+        ->whereNumber('cafe')->middleware('throttle:public-cafes')->name('visitor.cafes.order-catalog');
     Route::get('/visitor/orders', [OrderController::class, 'index'])->name('visitor.orders.index');
     Route::post('/visitor/orders', [OrderController::class, 'store'])->name('visitor.orders.store');
     Route::get('/visitor/orders/recover/{reference}', [OrderController::class, 'recover'])->name('visitor.orders.recover');
@@ -374,6 +384,8 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('/visitor/favorites/status', [FavoriteController::class, 'status'])
+        ->middleware('throttle:public-cafes')->name('visitor.favorites.status');
     Route::post('/visitor/favorites/{cafe}', [FavoriteController::class, 'toggle'])
         ->name('visitor.favorites.toggle');
 

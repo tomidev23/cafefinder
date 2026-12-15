@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\User;
 use App\Services\ReviewVisibility;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,54 @@ use Illuminate\Validation\ValidationException;
 
 class ReviewController extends Controller
 {
+    public function eligibleCafes(Request $request): JsonResponse
+    {
+        $this->verifiedVisitor($request);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['sometimes', 'integer', 'between:1,100000'],
+        ]);
+
+        $cafes = DB::table('cafes')->whereNull('archived_at')->whereNull('suspended_at')
+            ->where('verification_status', 'approved')
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('area', 'like', '%'.$search.'%');
+                });
+            })
+            ->orderBy('name')->orderBy('id')
+            ->paginate(15, ['id', 'name', 'area']);
+
+        return response()->json($cafes)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function eligibleOrders(Request $request): JsonResponse
+    {
+        $visitor = $this->verifiedVisitor($request);
+        $filters = $request->validate([
+            'cafe_id' => ['required', 'integer', 'min:1'],
+            'page' => ['sometimes', 'integer', 'between:1,100000'],
+        ]);
+
+        abort_unless(DB::table('cafes')->where('id', $filters['cafe_id'])
+            ->whereNull('archived_at')->whereNull('suspended_at')
+            ->where('verification_status', 'approved')->exists(), 404);
+
+        $orders = DB::table('orders')->useWritePdo()
+            ->where('orders.user_id', $visitor->id)
+            ->where('orders.cafe_id', $filters['cafe_id'])
+            ->where('orders.status', 'completed')
+            ->whereNotExists(function (Builder $query): void {
+                $query->selectRaw('1')->from('reviews')
+                    ->whereColumn('reviews.order_id', 'orders.id');
+            })
+            ->orderByDesc('orders.ordered_at')->orderByDesc('orders.id')
+            ->paginate(15, ['orders.id', 'orders.order_code', 'orders.ordered_at']);
+
+        return response()->json($orders)->header('Cache-Control', 'no-store, private');
+    }
+
     /**
      * Store a new review from a visitor.
      */
@@ -231,5 +281,14 @@ class ReviewController extends Controller
     {
         $account = User::query()->lockForUpdate()->findOrFail($visitor->id);
         abort_unless($account->role === UserRole::VISITOR->value && $account->deactivated_at === null, 403);
+    }
+
+    private function verifiedVisitor(Request $request): User
+    {
+        $visitor = $request->user();
+        abort_unless($visitor instanceof User && $visitor->role === UserRole::VISITOR->value
+            && $visitor->deactivated_at === null && $visitor->hasVerifiedEmail(), 403);
+
+        return $visitor;
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Coffee, Minus, Plus, X } from 'lucide-react';
 import { jsonRequest } from '@/utils/jsonRequest';
 
@@ -7,9 +7,10 @@ const money = (value) => new Intl.NumberFormat('id-ID', {
 }).format(Number(value) || 0);
 
 export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isAuthenticated = false, selectedMenuItemId = null }) {
-    const menu = useMemo(() => (cafe?.menuItems ?? []).map((item) => ({ ...item, qty: 0 })), [cafe?.id, cafe?.menuItems]);
-    const tables = cafe?.tables ?? [];
-    const [items, setItems] = useState(menu);
+    const [catalog, setCatalog] = useState({ cafeId: null, menuItems: [], tables: [], loading: false });
+    const [catalogAttempt, setCatalogAttempt] = useState(0);
+    const items = catalog.cafeId === cafe?.id ? catalog.menuItems : [];
+    const tables = catalog.cafeId === cafe?.id ? catalog.tables : [];
     const [tableId, setTableId] = useState('');
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState(false);
@@ -20,10 +21,6 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
 
     useEffect(() => {
         if (!isOpen) return;
-        setItems(menu.map((item) => ({
-            ...item,
-            qty: selectedMenuItemId && String(item.id) === String(selectedMenuItemId) ? 1 : 0,
-        })));
         setTableId('');
         setNote('');
         setError('');
@@ -48,7 +45,41 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
         } catch {
             window.sessionStorage.removeItem(storageKey);
         }
-    }, [isOpen, cafe?.id, selectedMenuItemId]);
+    }, [isOpen, cafe?.id]);
+
+    useEffect(() => {
+        if (!isOpen || !isAuthenticated || !cafe?.id) {
+            setCatalog({ cafeId: null, menuItems: [], tables: [], loading: false });
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        setCatalog({ cafeId: cafe.id, menuItems: [], tables: [], loading: true });
+        setError('');
+
+        jsonRequest('visitor.cafes.order-catalog', {
+            params: { cafe: cafe.id },
+            signal: controller.signal,
+        }).then((result) => {
+            if (controller.signal.aborted) return;
+            const menuItems = Array.isArray(result.menuItems) ? result.menuItems.map((item) => ({
+                ...item,
+                qty: selectedMenuItemId && String(item.id) === String(selectedMenuItemId) ? 1 : 0,
+            })) : [];
+            setCatalog({
+                cafeId: cafe.id,
+                menuItems,
+                tables: Array.isArray(result.tables) ? result.tables : [],
+                loading: false,
+            });
+        }).catch((failure) => {
+            if (controller.signal.aborted) return;
+            setCatalog({ cafeId: cafe.id, menuItems: [], tables: [], loading: false });
+            setError(failure.message || 'Menu gerai belum dapat dimuat. Coba lagi.');
+        });
+
+        return () => controller.abort();
+    }, [isOpen, isAuthenticated, cafe?.id, selectedMenuItemId, catalogAttempt]);
 
     if (!isOpen) return null;
 
@@ -120,6 +151,10 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                     ) : (
                         <>
                             {!isAuthenticated && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Masuk dan verifikasi email sebelum mengirim pesanan.</p>}
+                            {catalog.loading && <p role="status" className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Memuat menu dan meja gerai…</p>}
+                            {!catalog.loading && error && catalog.cafeId === cafe?.id && (
+                                <button type="button" onClick={() => setCatalogAttempt((attempt) => attempt + 1)} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50">Coba muat menu lagi</button>
+                            )}
                             {tables.length > 0 && (
                                 <label className="block text-sm font-semibold text-stone-800">Meja (opsional)
                                     <select value={tableId} onChange={(event) => setTableId(event.target.value)} className="mt-2 block w-full rounded-xl border-stone-200 text-sm">
@@ -129,7 +164,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                                 </label>
                             )}
                             <div className="space-y-3">
-                                {items.length ? items.map((item) => (
+                                {catalog.loading ? null : items.length ? items.map((item) => (
                                     <article key={item.id} className="flex items-center justify-between gap-4 rounded-2xl border border-stone-200 p-4">
                                         <div><h3 className="text-sm font-semibold text-stone-900">{item.name}</h3><p className="mt-1 text-xs text-stone-500">{money(item.price)}</p></div>
                                         <div className="flex items-center gap-3">
@@ -138,7 +173,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                                             <button type="button" aria-label={`Tambah ${item.name}`} onClick={() => update(item.id, 1)} className="rounded-lg border p-2"><Plus className="h-4 w-4" /></button>
                                         </div>
                                     </article>
-                                )) : <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-stone-500"><Coffee className="mx-auto mb-2 h-6 w-6" />Menu belum tersedia.</div>}
+                                )) : !error && catalog.cafeId === cafe?.id ? <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-stone-500"><Coffee className="mx-auto mb-2 h-6 w-6" />Menu belum tersedia.</div> : null}
                             </div>
                             <label className="block text-sm font-semibold text-stone-800">Catatan untuk gerai (opsional)
                                 <textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} className="mt-2 block w-full rounded-xl border-stone-200 text-sm" rows={2} />
@@ -155,7 +190,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
 
                 <footer className="flex items-center justify-between gap-3 border-t border-stone-200 px-6 py-4">
                     {!savedOrder && <span className="text-sm font-bold text-stone-800">{money(subtotal)}</span>}
-                    <button type="button" disabled={busy || Boolean(savedOrder) || selected.length === 0} onClick={() => void submit()} className="ml-auto rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    <button type="button" disabled={busy || catalog.loading || Boolean(savedOrder) || selected.length === 0} onClick={() => void submit()} className="ml-auto rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
                         {busy ? 'Memproses...' : savedOrder ? 'Pesanan tersimpan' : 'Kirim pesanan'}
                     </button>
                 </footer>

@@ -12,7 +12,9 @@ use App\Models\SubscriptionPlanPrice;
 use App\Models\User;
 use Database\Seeders\SubscriptionPlanCatalogSeeder;
 use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -22,9 +24,66 @@ class SubscriptionDowngradePromotionMigrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?string $sourceDatabaseName = null;
+
+    private ?string $isolatedDatabaseName = null;
+
+    private ?string $sourceConnectionName = null;
+
+    private string $isolatedConnectionName = 'subscription_downgrade_migration';
+
+    public function createApplication(): Application
+    {
+        $application = parent::createApplication();
+        $this->sourceConnectionName = (string) config('database.default');
+        $sourceConnection = (array) config('database.connections.'.$this->sourceConnectionName);
+
+        if (($sourceConnection['driver'] ?? null) !== 'mariadb') {
+            return $application;
+        }
+
+        $this->sourceDatabaseName = (string) ($sourceConnection['database'] ?? '');
+
+        if (! $application->environment('testing')
+            || ! preg_match('/(?:^|_)test(?:_|$)/i', $this->sourceDatabaseName)) {
+            throw new RuntimeException('MariaDB migration tests require a disposable database with a test name.');
+        }
+
+        $this->isolatedDatabaseName = 'cafe_migration_'.bin2hex(random_bytes(8));
+        DB::connection($this->sourceConnectionName)->statement(
+            "CREATE DATABASE {$this->isolatedDatabaseName} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+        );
+
+        config([
+            'database.connections.'.$this->isolatedConnectionName => [
+                ...$sourceConnection,
+                'database' => $this->isolatedDatabaseName,
+            ],
+            'database.default' => $this->isolatedConnectionName,
+        ]);
+        DB::purge($this->isolatedConnectionName);
+        RefreshDatabaseState::$migrated = false;
+
+        return $application;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        if ($this->isolatedDatabaseName !== null && $this->sourceConnectionName !== null) {
+            $this->assertNotSame($this->sourceDatabaseName, $this->isolatedDatabaseName);
+            $isolatedDatabaseName = $this->isolatedDatabaseName;
+            $isolatedConnectionName = $this->isolatedConnectionName;
+            $sourceConnectionName = $this->sourceConnectionName;
+
+            $this->beforeApplicationDestroyed(function () use ($isolatedDatabaseName, $isolatedConnectionName, $sourceConnectionName): void {
+                DB::purge($isolatedConnectionName);
+                DB::connection($sourceConnectionName)->statement("DROP DATABASE IF EXISTS {$isolatedDatabaseName}");
+                RefreshDatabaseState::$migrated = false;
+            });
+        }
+
         $this->seed(SubscriptionPlanCatalogSeeder::class);
     }
 

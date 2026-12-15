@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { MapContainer, TileLayer, CircleMarker, AttributionControl, useMap, Tooltip } from 'react-leaflet';
-import { motion } from 'framer-motion';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { button as motionButton, div as motionDiv } from 'framer-motion/m';
+import LazyComponent from '@/Components/LazyComponent';
+import { jsonRequest } from '@/utils/jsonRequest';
 import ScrollWordReveal from './ScrollWordReveal';
+
+const loadHeroMapPreview = () => import('./HeroMapPreview');
 import {
     Search,
     Crosshair,
@@ -85,48 +86,23 @@ const intents = [
     },
 ];
 
-/* ── Leaflet Helper: Resize Map ── */
-function ResizeMap() {
-    const map = useMap();
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            map.invalidateSize();
-        }, 200);
-        return () => clearTimeout(timer);
-    }, [map]);
-    return null;
-}
-
-/* ── Leaflet Helper: Reactive Camera Controller ── */
-function MapCameraController({ center, zoom }) {
-    const map = useMap();
-    useEffect(() => {
-        if (center && center[0] != null && center[1] != null) {
-            map.flyTo(center, zoom || 14, { duration: 0.8 });
-        }
-    }, [center, zoom, map]);
-    return null;
-}
-
 export default function Hero({
+    externalSearch = '',
     selectedIntent,
     onIntentChange,
-    cafes = [],
     stats = {},
     onSearch,
     onSelectCafe,
     onLocationFound,
     onFilterChange,
+    externalFilters = ['wifi', 'coworking'],
 }) {
-    // Basic cafe sets
-    const namedCafes = useMemo(() => cafes.filter((c) => c.name), [cafes]);
-    const mapCafes = useMemo(() => namedCafes.filter((c) => c.lat != null && c.lng != null), [namedCafes]);
-    const defaultBounds = useMemo(() => {
-        return mapCafes.length > 0 ? L.latLngBounds(mapCafes.map((c) => [c.lat, c.lng])) : null;
-    }, [mapCafes]);
-
     // Search and Autocomplete state
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [searchLoading, setSearchLoading] = useState(false);
+    const [searchError, setSearchError] = useState('');
+    const [searchRetryVersion, setSearchRetryVersion] = useState(0);
     const [showDropdown, setShowDropdown] = useState(false);
     const searchContainerRef = useRef(null);
 
@@ -138,27 +114,48 @@ export default function Hero({
     // Map preview camera state
     const [heroCenter, setHeroCenter] = useState(null);
     const [heroZoom, setHeroZoom] = useState(13);
+    const [heroMapRetryVersion, setHeroMapRetryVersion] = useState(0);
+    const [selectedHeroCafe, setSelectedHeroCafe] = useState(null);
+    const [heroMapRequested, setHeroMapRequested] = useState(false);
+    const [heroMapStatus, setHeroMapStatus] = useState({ count: 0, limited: false, error: '' });
+    const nearestCafeController = useRef(null);
 
     // Active feature chips
-    const [activeChips, setActiveChips] = useState(['wifi', 'coworking']);
+    const [activeChips, setActiveChips] = useState(externalFilters);
 
-    // Quick stats
-    const quickFacts = useMemo(() => [
-        { label: 'Coworking', value: `${namedCafes.filter((c) => c.coworking).length} kafe` },
-        { label: 'Long table', value: `${namedCafes.filter((c) => c.long_table).length} kafe` },
-        { label: 'Ada mushola', value: `${namedCafes.filter((c) => c.mushola).length} kafe` },
-    ], [namedCafes]);
+    useEffect(() => {
+        setSearchQuery(externalSearch || '');
+    }, [externalSearch]);
 
-    const cheapest = useMemo(() => {
-        const prices = namedCafes.map((c) => c.price_min).filter((n) => n != null && !Number.isNaN(n));
-        return prices.length > 0 ? Math.min(...prices) : null;
-    }, [namedCafes]);
+    useEffect(() => {
+        if (Array.isArray(externalFilters)) {
+            setActiveChips(externalFilters);
+        }
+    }, [externalFilters]);
 
-    const mapFacts = useMemo(() => [
-        { label: 'Kafe terdata', value: stats?.cafeCount ?? namedCafes.length },
+    const quickFacts = [
+        { label: 'Coworking', value: `${stats?.coworkingCount ?? 0} kafe` },
+        { label: 'Long table', value: `${stats?.longTableCount ?? 0} kafe` },
+        { label: 'Ada mushola', value: `${stats?.musholaCount ?? 0} kafe` },
+    ];
+    const cheapest = stats?.minimumPrice ?? null;
+    const mapFacts = [
+        { label: 'Kafe terdata', value: stats?.cafeCount ?? 0 },
         { label: 'Ulasan', value: `${stats?.reviewCount ?? 0}` },
         { label: 'Harga mulai', value: Number.isFinite(cheapest) && cheapest > 0 ? `Rp ${Math.round(cheapest / 1000)}k` : '-' },
-    ], [stats, namedCafes, cheapest]);
+    ];
+    const heroViewportFilters = useMemo(
+        () => Object.fromEntries(activeChips.map((filter) => [filter, true])),
+        [activeChips],
+    );
+
+    const loadHeroMap = useCallback(() => {
+        setHeroMapRequested(true);
+    }, []);
+
+    const handleHeroMapStatus = useCallback((status) => {
+        setHeroMapStatus((current) => ({ ...current, ...status }));
+    }, []);
 
     // Close search dropdown on click outside
     useEffect(() => {
@@ -171,32 +168,52 @@ export default function Hero({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    // Autocomplete filtered results
-    const searchResults = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) return [];
-
-        const filtered = cafes.filter((c) => {
-            const nameMatch = c.name?.toLowerCase().includes(q);
-            const areaMatch = c.area?.toLowerCase().includes(q);
-            const addrMatch = c.address?.toLowerCase().includes(q);
-            const noteMatch = c.note?.toLowerCase().includes(q);
-            return nameMatch || areaMatch || addrMatch || noteMatch;
-        });
-
-        // If user location is known, sort results by distance!
-        if (userLocation && userLocation.lat != null) {
-            return filtered
-                .map((c) => ({
-                    ...c,
-                    distKm: haversineDistance(userLocation.lat, userLocation.lng, c.lat, c.lng),
-                }))
-                .sort((a, b) => (a.distKm ?? Infinity) - (b.distKm ?? Infinity))
-                .slice(0, 6);
+    useEffect(() => {
+        const query = searchQuery.trim();
+        if (query.length < 1) {
+            setSearchResults([]);
+            setSearchError('');
+            setSearchLoading(false);
+            return undefined;
         }
 
-        return filtered.slice(0, 6);
-    }, [cafes, searchQuery, userLocation]);
+        const controller = new AbortController();
+        setSearchLoading(true);
+        setSearchError('');
+        const timeoutId = window.setTimeout(() => {
+            const params = {
+                q: query,
+                per_page: 6,
+                search_context: 'hero',
+                sort: userLocation?.lat != null ? 'distance' : 'rating',
+                ...Object.fromEntries(activeChips.map((filter) => [filter, true])),
+                ...(userLocation?.lat != null ? {
+                    from_lat: userLocation.lat,
+                    from_lng: userLocation.lng,
+                } : {}),
+            };
+            jsonRequest('api.v2.cafes.index', { params, signal: controller.signal })
+                .then((response) => {
+                    if (!controller.signal.aborted) {
+                        setSearchResults(response.data || []);
+                    }
+                })
+                .catch((error) => {
+                    if (!controller.signal.aborted) {
+                        setSearchResults([]);
+                        setSearchError(error.message || 'Pencarian kafe belum dapat dimuat.');
+                    }
+                })
+                .finally(() => {
+                    if (!controller.signal.aborted) setSearchLoading(false);
+                });
+        }, 350);
+
+        return () => {
+            window.clearTimeout(timeoutId);
+            controller.abort();
+        };
+    }, [activeChips, searchQuery, searchRetryVersion, userLocation]);
 
     // Toggle filter chips & propagate
     const toggleChip = (id) => {
@@ -210,6 +227,7 @@ export default function Hero({
     };
 
     const handleSelectPreset = (preset) => {
+        loadHeroMap();
         const loc = {
             lat: preset.lat,
             lng: preset.lng,
@@ -253,7 +271,9 @@ export default function Hero({
 
     // Handle Click on Cafe Suggestion
     const handleSelectSuggestion = (cafe) => {
+        loadHeroMap();
         setSearchQuery(cafe.name);
+        setSelectedHeroCafe(cafe);
         setShowDropdown(false);
 
         // Center preview map
@@ -271,6 +291,7 @@ export default function Hero({
 
     // Handle "Dekat Saya" (Near Me Geolocation)
     const handleNearMe = () => {
+        loadHeroMap();
         if (typeof window === 'undefined' || !navigator.geolocation) {
             setLocationStatus({
                 type: 'warning',
@@ -307,24 +328,27 @@ export default function Hero({
                     setUserLocation(userLoc);
                     setLocationLoading(false);
 
-                    // Cari kafe terdekat
-                    const cafesWithDist = cafes
-                        .filter((c) => c.lat != null && c.lng != null)
-                        .map((c) => ({
-                            ...c,
-                            distKm: haversineDistance(lat, lng, c.lat, c.lng),
-                        }))
-                        .sort((a, b) => (a.distKm ?? Infinity) - (b.distKm ?? Infinity));
-
-                    const nearest = cafesWithDist[0];
-                    const distLabel = nearest ? formatKm(nearest.distKm) : '';
                     const accLabel = accuracy > 100 ? ` (Akurasi jaringan ±${accuracy > 1000 ? `${(accuracy / 1000).toFixed(1)}km` : `${accuracy}m`})` : '';
-
-                    setLocationStatus({
-                        type: 'success',
-                        message: nearest
-                            ? `GPS aktif! Kafe terdekat: ${nearest.name} (${distLabel})${accLabel}. Menyesuaikan peta...`
-                            : `Lokasi Anda berhasil dideteksi!${accLabel}`,
+                    nearestCafeController.current?.abort();
+                    const controller = new AbortController();
+                    nearestCafeController.current = controller;
+                    jsonRequest('api.v2.cafes.index', {
+                        params: { from_lat: lat, from_lng: lng, sort: 'distance', per_page: 1 },
+                        signal: controller.signal,
+                    }).then((response) => {
+                        if (controller.signal.aborted) return;
+                        const nearest = response.data?.[0];
+                        const distLabel = nearest ? formatKm((nearest.distance || 0) / 1000) : '';
+                        setLocationStatus({
+                            type: 'success',
+                            message: nearest
+                                ? `GPS aktif! Kafe terdekat: ${nearest.name} (${distLabel})${accLabel}. Menyesuaikan peta...`
+                                : `Lokasi Anda berhasil dideteksi!${accLabel}`,
+                        });
+                    }).catch((error) => {
+                        if (!controller.signal.aborted) {
+                            setLocationStatus({ type: 'warning', message: error.message || 'Kafe terdekat belum dapat dimuat.' });
+                        }
                     });
 
                     // Pusatkan peta hero
@@ -401,7 +425,7 @@ export default function Hero({
                 <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
 
                     {/* ── KOLOM KIRI: Headings, Omnibox Search, Filter Chips, Intent Cards ── */}
-                    <motion.div
+                    <motionDiv
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -498,14 +522,13 @@ export default function Hero({
                                         {chips.map((chip) => {
                                             const on = activeChips.includes(chip.id);
                                             // count matching
-                                            const count = namedCafes.filter((c) => {
-                                                if (chip.id === 'coworking') return c.coworking;
-                                                if (chip.id === 'wifi') return (c.wifi ?? 0) >= 4;
-                                                if (chip.id === 'long_table') return c.long_table;
-                                                if (chip.id === 'mushola') return c.mushola;
-                                                if (chip.id === 'smoking') return c.smoking;
-                                                return false;
-                                            }).length;
+                                            const count = chip.id === 'coworking'
+                                                ? stats?.coworkingCount ?? 0
+                                                : chip.id === 'long_table'
+                                                    ? stats?.longTableCount ?? 0
+                                                    : chip.id === 'mushola'
+                                                        ? stats?.musholaCount ?? 0
+                                                        : null;
 
                                             return (
                                                 <button
@@ -521,7 +544,7 @@ export default function Hero({
                                                 >
                                                     <span>{chip.label}</span>
                                                     <span className={`text-[10px] ${on ? 'text-amber-200' : 'text-stone-400 dark:text-stone-500'}`}>
-                                                        ({count})
+                                                        ({count === null ? '—' : count})
                                                     </span>
                                                 </button>
                                             );
@@ -536,11 +559,18 @@ export default function Hero({
                                             Hasil Pencarian Kafe ({searchResults.length})
                                         </div>
 
-                                        {searchResults.length > 0 ? (
+                                                {searchLoading ? (
+                                                    <p role="status" className="p-4 text-center text-xs text-stone-500">Mencari kafe…</p>
+                                                ) : searchError ? (
+                                                    <div className="p-4 text-center">
+                                                        <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{searchError}</p>
+                                                        <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="mt-2 text-xs font-bold text-amber-900 underline dark:text-amber-300">Coba lagi</button>
+                                                    </div>
+                                                ) : searchResults.length > 0 ? (
                                             <div className="max-h-72 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
                                                 {searchResults.map((cafe) => {
-                                                    const distStr = userLocation && cafe.lat != null
-                                                        ? formatKm(haversineDistance(userLocation.lat, userLocation.lng, cafe.lat, cafe.lng))
+                                                    const distStr = userLocation && cafe.distance != null
+                                                        ? formatKm(cafe.distance / 1000)
                                                         : null;
 
                                                     return (
@@ -687,7 +717,7 @@ export default function Hero({
                                         const isSelected = selectedIntent === intent.id;
 
                                         return (
-                                            <motion.button
+                                            <motionButton
                                                 key={intent.id}
                                                 type="button"
                                                 onClick={() => onIntentChange(intent.id)}
@@ -723,7 +753,7 @@ export default function Hero({
                                                         {intent.description}
                                                     </span>
                                                 </span>
-                                            </motion.button>
+                                            </motionButton>
                                         );
                                     })}
                                 </div>
@@ -734,7 +764,7 @@ export default function Hero({
                         <div className="mt-8">
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 {quickFacts.map((item) => (
-                                    <motion.div
+                                    <motionDiv
                                         key={item.label}
                                         whileHover={{ y: -2 }}
                                         transition={{ duration: 0.2 }}
@@ -742,14 +772,14 @@ export default function Hero({
                                     >
                                         <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">{item.label}</p>
                                         <p className="mt-1 text-base font-semibold text-stone-950 dark:text-stone-100">{item.value}</p>
-                                    </motion.div>
+                                    </motionDiv>
                                 ))}
                             </div>
                         </div>
-                    </motion.div>
+                    </motionDiv>
 
                     {/* ── KOLOM KANAN: PETA INTERAKTIF PREVIEW HERO ── */}
-                    <motion.div
+                    <motionDiv
                         id="peta"
                         initial={{ opacity: 0, scale: 0.98 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -757,67 +787,37 @@ export default function Hero({
                         className="relative flex min-h-125 w-full flex-1 overflow-hidden rounded-3xl border border-stone-200 bg-stone-900 shadow-lg shadow-stone-900/10 lg:col-span-5 lg:min-h-full"
                     >
                         <div className="relative h-full w-full flex-1 overflow-hidden">
-                            {defaultBounds && (
-                                <MapContainer
-                                    bounds={defaultBounds}
-                                    boundsOptions={{ padding: [40, 40] }}
-                                    zoomControl={false}
-                                    attributionControl={false}
-                                    scrollWheelZoom={false}
-                                    dragging={true}
-                                    doubleClickZoom={false}
-                                    touchZoom={true}
-                                    keyboard={false}
-                                    className="h-full w-full min-h-full"
-                                    aria-label="Peta sebaran kafe di Batam"
-                                >
-                                    <ResizeMap />
-                                    {heroCenter && <MapCameraController center={heroCenter} zoom={heroZoom} />}
-
-                                    <TileLayer
-                                        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                                        maxZoom={19}
-                                    />
-                                    <AttributionControl position="topright" />
-
-                                    {/* Cafe markers on map */}
-                                    {mapCafes.map((c) => (
-                                        <CircleMarker
-                                            key={c.id || `${c.lat}-${c.lng}`}
-                                            center={[c.lat, c.lng]}
-                                            radius={7}
-                                            eventHandlers={{
-                                                click: () => handleSelectSuggestion(c),
-                                            }}
-                                            pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#78350f', fillOpacity: 1 }}
-                                        >
-                                            <Tooltip direction="top" offset={[0, -6]}>
-                                                <span className="text-xs font-bold">{c.name}</span>
-                                            </Tooltip>
-                                        </CircleMarker>
-                                    ))}
-
-                                    {/* Distinct User GPS Location marker when detected */}
-                                    {userLocation && userLocation.lat != null && (
-                                        <>
-                                            <CircleMarker
-                                                center={[userLocation.lat, userLocation.lng]}
-                                                radius={18}
-                                                pathOptions={{ color: '#3b82f6', weight: 1.5, fillColor: '#60a5fa', fillOpacity: 0.25 }}
-                                            />
-                                            <CircleMarker
-                                                center={[userLocation.lat, userLocation.lng]}
-                                                radius={8}
-                                                pathOptions={{ color: '#ffffff', weight: 2.5, fillColor: '#2563eb', fillOpacity: 1 }}
-                                            >
-                                                <Tooltip permanent direction="top" offset={[0, -8]}>
-                                                    <span className="text-[11px] font-bold text-blue-900">📍 Lokasi Anda</span>
-                                                </Tooltip>
-                                            </CircleMarker>
-                                        </>
-                                    )}
-                                </MapContainer>
+                            {heroMapRequested ? (
+                                <LazyComponent
+                                    load={loadHeroMapPreview}
+                                    componentProps={{
+                                        mapBounds: stats?.mapBounds,
+                                        center: heroCenter,
+                                        zoom: heroZoom,
+                                        selectedCafe: selectedHeroCafe,
+                                        filters: heroViewportFilters,
+                                        userLocation,
+                                        retryVersion: heroMapRetryVersion,
+                                        onSelectCafe: handleSelectSuggestion,
+                                        onStatusChange: handleHeroMapStatus,
+                                    }}
+                                    loadingFallback={<div role="status" aria-live="polite" className="absolute inset-0 flex items-center justify-center bg-stone-900 text-sm text-white">Memuat peta interaktif…</div>}
+                                    errorMessage="Peta interaktif belum dapat dimuat. Periksa koneksi lalu coba lagi."
+                                />
+                            ) : (
+                                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_center,rgba(120,53,15,0.45),transparent_60%),linear-gradient(135deg,#292524,#0c0a09)] px-6 text-center text-white">
+                                    <MapPin className="h-9 w-9 text-amber-300" aria-hidden="true" />
+                                    <p className="max-w-xs text-sm font-medium text-stone-200">
+                                        Peta interaktif dimuat saat Anda membukanya.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={loadHeroMap}
+                                        className="rounded-lg bg-amber-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+                                    >
+                                        Buka peta interaktif
+                                    </button>
+                                </div>
                             )}
                         </div>
 
@@ -827,7 +827,9 @@ export default function Hero({
                                 <MapPin className="h-4 w-4 text-amber-400" />
                                 {userLocation && !userLocation.isManual
                                     ? 'Posisi Anda Aktif di Peta'
-                                    : `${mapCafes.length} kafe di peta`}
+                                    : heroMapRequested
+                                      ? `${heroMapStatus.count}${heroMapStatus.limited ? '+' : ''} kafe di area peta`
+                                      : `${stats?.cafeCount ?? 0} kafe terdata`}
                             </p>
                             <p className="mt-0.5 text-xs text-stone-300">
                                 {userLocation && !userLocation.isManual
@@ -847,6 +849,17 @@ export default function Hero({
                                 <ArrowRight className="h-3.5 w-3.5 text-amber-400" />
                             </button>
                         </div>
+                        {heroMapStatus.error && heroMapRequested && (
+                            <div role="alert" className="absolute bottom-4 left-4 z-1000 flex items-center gap-2 rounded-xl bg-stone-950/90 px-3 py-2 text-[11px] text-white">
+                                {heroMapStatus.error}
+                                <button type="button" onClick={() => setHeroMapRetryVersion((version) => version + 1)} className="font-bold underline">Coba lagi</button>
+                            </div>
+                        )}
+                        {heroMapStatus.limited && (
+                            <div className="absolute bottom-4 right-4 z-1000 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-950 shadow">
+                                Banyak kafe di area ini. Perbesar peta untuk melihat titik lebih rinci.
+                            </div>
+                        )}
 
                         {/* Bottom Overlay Facts */}
                         <div className="pointer-events-none absolute bottom-4 left-4 right-4 z-1000 grid grid-cols-3 gap-2 backdrop-blur-md sm:bottom-6 sm:left-6 sm:right-6 sm:gap-3">
@@ -857,7 +870,7 @@ export default function Hero({
                                 </div>
                             ))}
                         </div>
-                    </motion.div>
+                    </motionDiv>
 
                 </div>
             </div>

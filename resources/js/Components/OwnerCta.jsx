@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { Store, QrCode, ChartColumnIncreasing, BadgeCheck } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { div as motionDiv } from 'framer-motion/m';
 import ScrollWordReveal from './ScrollWordReveal';
 
 export default function OwnerCta() {
@@ -25,7 +25,7 @@ export default function OwnerCta() {
                         ].map((item) => {
                             const Icon = item.icon;
                             return (
-                                <motion.div
+                                <motionDiv
                                     key={item.title}
                                     whileHover={{ y: -4, scale: 1.02 }}
                                     transition={{ duration: 0.2 }}
@@ -34,7 +34,7 @@ export default function OwnerCta() {
                                     <Icon className="h-5 w-5 text-amber-300" />
                                     <h3 className="mt-3 text-sm font-semibold text-white">{item.title}</h3>
                                     <p className="mt-1 text-xs leading-5 text-stone-300">{item.desc}</p>
-                                </motion.div>
+                                </motionDiv>
                             );
                         })}
                     </div>

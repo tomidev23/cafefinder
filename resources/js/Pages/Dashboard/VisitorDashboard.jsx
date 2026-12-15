@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import LazyComponent from '@/Components/LazyComponent';
 import {
     Coffee,
     Search,
@@ -17,65 +18,187 @@ import {
     Receipt
 } from 'lucide-react';
 
-import OrdersView from './Visitor/Views/OrdersView';
-import DiscoveryView from './Visitor/Views/DiscoveryView';
-import LeaderboardView from './Visitor/Views/LeaderboardView';
-import PromotedView from './Visitor/Views/PromotedView';
-import CommunityView from './Visitor/Views/CommunityView';
+import { jsonRequest } from '@/utils/jsonRequest';
 
-import OrderModal from './Visitor/OrderModal';
-import ReservationModal from './Visitor/ReservationModal';
-import VoucherModal from './Visitor/VoucherModal';
-import BeansModal from './Visitor/BeansModal';
-import SeatingModal from './Visitor/SeatingModal';
-import CuppingModal from './Visitor/CuppingModal';
+const loadOrdersView = () => import('./Visitor/Views/OrdersView');
+const loadDiscoveryView = () => import('./Visitor/Views/DiscoveryView');
+const loadLeaderboardView = () => import('./Visitor/Views/LeaderboardView');
+const loadPromotedView = () => import('./Visitor/Views/PromotedView');
+const loadCommunityView = () => import('./Visitor/Views/CommunityView');
+const loadOrderModal = () => import('./Visitor/OrderModal');
+const loadReservationModal = () => import('./Visitor/ReservationModal');
+const loadVoucherModal = () => import('./Visitor/VoucherModal');
+const loadBeansModal = () => import('./Visitor/BeansModal');
+const loadSeatingModal = () => import('./Visitor/SeatingModal');
+const loadCuppingModal = () => import('./Visitor/CuppingModal');
 
-import { useFrontendData } from '@/utils/frontendData';
+function ModalLoadingFallback() {
+    return (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/45 p-4">
+            <div className="rounded-xl bg-white px-5 py-3 text-sm font-medium text-stone-800 shadow-xl dark:bg-stone-900 dark:text-stone-100">
+                Memuat formulir…
+            </div>
+        </div>
+    );
+}
+
+function ModalErrorFallback({ onRetry, onClose, message }) {
+    return (
+        <div role="alert" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/50 p-4">
+            <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-stone-900">
+                <p className="text-sm text-stone-700 dark:text-stone-200">{message}</p>
+                <div className="mt-4 flex justify-center gap-3">
+                    <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 dark:border-stone-700 dark:text-stone-200">Tutup</button>
+                    <button type="button" onClick={onRetry} className="rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white">Coba lagi</button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+const readVisitorCafeSearchLocation = () => {
+    if (typeof window === 'undefined') return null;
+
+    const location = window.history.state?.visitorCafeSearchLocation;
+    if (!location || typeof location !== 'object') return null;
+
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+    const radius = Number(location.radius);
+
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+    if (![1000, 3000, 5000, 10000].includes(radius)) return null;
+
+    return { latitude, longitude, radius };
+};
+
+const updateVisitorHistory = (url, method = 'pushState', location = readVisitorCafeSearchLocation()) => {
+    if (typeof window === 'undefined' || !window.history) return;
+
+    const currentState = window.history.state;
+    const state = currentState && typeof currentState === 'object' && !Array.isArray(currentState)
+        ? currentState
+        : {};
+
+    window.history[method]({
+        ...state,
+        visitorCafeSearchLocation: location,
+    }, '', url);
+};
 
 export default function VisitorDashboard({
     initialTab = 'orders',
     selectedCafeSlug = null,
+    selectedCafe = null,
     selectedMenuItemId = null,
     visitorCafes = [],
-    orders = [],
-    visitorReservations = [],
     visitorFavoriteCafeIds = [],
     visitorStamps = [],
     visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
-    defaultLiveOrder = null,
     latestVerifiedReview = null,
 }) {
     const { auth } = usePage().props || {};
     const userName = auth?.user?.name || 'Pengunjung';
 
     const safeReview = latestVerifiedReview || null;
-    const safeDefaultOrder = defaultLiveOrder || null;
-
-    // Active Tab State: 'discovery' | 'leaderboard' | 'promoted' | 'orders' | 'community'
     const [activeTab, setActiveTab] = useState(initialTab);
+    const [cafeSearch, setCafeSearch] = useState(() => typeof window === 'undefined'
+        ? ''
+        : new URLSearchParams(window.location.search).get('q') || '');
+    const [submittedCafeSearch, setSubmittedCafeSearch] = useState(() => typeof window === 'undefined'
+        ? ''
+        : new URLSearchParams(window.location.search).get('q') || '');
+    const [searchedCafes, setSearchedCafes] = useState(null);
+    const [searchLoading, setSearchLoading] = useState(false);
+    const [searchError, setSearchError] = useState('');
+    const [searchRetryVersion, setSearchRetryVersion] = useState(0);
+    const [searchFilters, setSearchFilters] = useState(() => {
+        if (typeof window === 'undefined') return { open_now: true, available_table: false };
+        const params = new URLSearchParams(window.location.search);
+        return {
+            open_now: params.get('open_now') !== '0',
+            available_table: params.get('available_table') === '1',
+            ...(readVisitorCafeSearchLocation() ? {
+                from_lat: readVisitorCafeSearchLocation().latitude,
+                from_lng: readVisitorCafeSearchLocation().longitude,
+                radius: readVisitorCafeSearchLocation().radius,
+            } : {}),
+                ...(params.has('sort') ? { sort: params.get('sort') } : {}),
+        };
+    });
+    const [searchPage, setSearchPage] = useState(1);
+    const [requestedSearchPage, setRequestedSearchPage] = useState(() => typeof window === 'undefined'
+        ? 1
+        : Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || 1));
+    const [searchHasMore, setSearchHasMore] = useState(false);
+    const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+    const [searchLoadMoreError, setSearchLoadMoreError] = useState('');
+    const cafeSearchController = useRef(null);
+    const searchSequence = useRef(0);
+    const handledCafeParam = useRef(null);
 
-    // Cafe Cards Data for Orders Tab sourced from DB or fallback cafes.js
-    const cafes = (Array.isArray(visitorCafes) && visitorCafes.length > 0)
-        ? visitorCafes.map(c => ({
+    const normalizeCafe = (c) => ({
             ...c,
             image: c.image || c.image_url || '/images/cafe-placeholder.svg',
+            image_url: c.image_url || c.image || '/images/cafe-placeholder.svg',
+            price: c.price || c.price_range || null,
+            price_range: c.price_range || c.price || null,
+            reviewsCount: c.reviewsCount ?? c.reviews_count ?? 0,
+            lat: c.lat ?? c.latitude ?? null,
+            lng: c.lng ?? c.longitude ?? null,
             statusLabel: c.statusLabel || (c.is_open || c.isOpen ? 'Buka Sekarang' : 'Tutup'),
-            isOpen: c.isOpen ?? c.is_open ?? true,
-            canOrderNow: c.canOrderNow ?? c.isOpen ?? c.is_open ?? true,
-            canReserve: c.canReserve ?? true,
-            hasWfc: c.hasWfc ?? c.coworking ?? true,
-        }))
-        : [];
+            status: c.status || (c.is_open || c.isOpen ? 'Buka sekarang' : 'Tutup'),
+            isOpen: c.isOpen ?? c.is_open ?? false,
+            canOrderNow: c.canOrderNow ?? false,
+            canReserve: c.canReserve ?? false,
+            hasWfc: c.hasWfc ?? c.coworking ?? false,
+            avgPrice: c.avgPrice || c.price_range || c.price || 'Harga belum tersedia',
+            badge: c.badge || (c.is_open || c.isOpen ? 'Buka sekarang' : 'Kafe publik'),
+            tags: c.tags || [
+                c.coworking ? 'WFH Friendly' : null,
+                (Number(c.wifi_speed) >= 100 || Number(c.wifi ?? c.wifi_rating) >= 4) ? 'WiFi Cepat' : null,
+                c.long_table ? 'Long Table' : null,
+                c.mushola ? 'Ada Mushola' : null,
+                c.smoking ? 'Smoking Area' : null,
+            ].filter(Boolean),
+            distance: c.distance_formatted || (c.distance == null ? 'Jarak belum dihitung' : `${Math.round(c.distance)} m`),
+        });
+    const cafes = Array.isArray(visitorCafes) ? visitorCafes.map(normalizeCafe) : [];
+    const normalizedSelectedCafe = selectedCafe ? normalizeCafe(selectedCafe) : null;
+    const visibleCafes = Array.isArray(searchedCafes) ? searchedCafes : cafes;
+    const cafeSearchParams = (page, query) => {
+        const normalizedQuery = query.trim();
+        const { sort, ...filters } = searchFilters;
+        const validSelectedSort = sort === 'relevance' && !normalizedQuery ? 'rating' : sort;
+
+        return {
+            page,
+            per_page: 20,
+            ...(normalizedQuery ? { q: normalizedQuery } : {}),
+            ...filters,
+            ...(validSelectedSort ? { sort: validSelectedSort } : (normalizedQuery ? {} : { sort: 'rating' })),
+        };
+    };
 
     const findCafeByParam = (param) => {
         if (!param) return null;
         const normalized = String(param).toLowerCase();
-        return cafes.find(
+        return [normalizedSelectedCafe, ...cafes].filter(Boolean).find(
             (c) => String(c.slug || '').toLowerCase() === normalized || String(c.id) === String(param)
         ) || null;
     };
 
     const [focusedCafe, setFocusedCafe] = useState(() => findCafeByParam(selectedCafeSlug));
+    const [orderModalOpen, setOrderModalOpen] = useState(false);
+    const [selectedOrderCafe, setSelectedOrderCafe] = useState(null);
+    const [reservationModalOpen, setReservationModalOpen] = useState(false);
+    const [selectedReservationCafe, setSelectedReservationCafe] = useState(null);
+    const [loadedModals, setLoadedModals] = useState({});
+    const openLazyModal = (name, setOpen) => {
+        setLoadedModals((current) => ({ ...current, [name]: true }));
+        setOpen(true);
+    };
 
     // Sync tab and selected cafe from URL search parameter if present
     useEffect(() => {
@@ -88,26 +211,172 @@ export default function VisitorDashboard({
 
             const cafeParam = params.get('cafe') || selectedCafeSlug;
             const matched = findCafeByParam(cafeParam);
-            if (matched) {
+            if (matched && handledCafeParam.current !== String(cafeParam)) {
+                handledCafeParam.current = String(cafeParam);
                 setFocusedCafe(matched);
                 setActiveTab('orders');
                 if (matched.canOrderNow) {
                     setSelectedOrderCafe(matched);
-                    setOrderModalOpen(true);
+                    openLazyModal('order', setOrderModalOpen);
                 } else if (matched.canReserve) {
                     setSelectedReservationCafe(matched);
-                    setReservationModalOpen(true);
+                    openLazyModal('reservation', setReservationModalOpen);
                 }
             }
         }
-    }, [selectedCafeSlug]);
+    }, [selectedCafeSlug, selectedCafe]);
+
+    useEffect(() => {
+        cafeSearchController.current?.abort();
+        const sequence = ++searchSequence.current;
+        const query = submittedCafeSearch.trim();
+        if (!['discovery', 'leaderboard'].includes(activeTab)) {
+            setSearchedCafes(null);
+            setSearchError('');
+            setSearchLoading(false);
+            setSearchLoadingMore(false);
+            setSearchHasMore(false);
+
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        cafeSearchController.current = controller;
+        setSearchLoading(true);
+        setSearchHasMore(false);
+        setSearchedCafes(null);
+        setSearchError('');
+        setSearchLoadMoreError('');
+        setSearchLoadingMore(false);
+        const params = cafeSearchParams(requestedSearchPage, query);
+        jsonRequest('api.v2.cafes.index', { params, signal: controller.signal })
+            .then(async (result) => {
+                if (controller.signal.aborted || sequence !== searchSequence.current) return;
+                const cafes = (result.data ?? []).map(normalizeCafe);
+                let favoriteCafeIds = [];
+                if (cafes.length > 0 && auth?.user?.role === 'visitor') {
+                    const favoriteResponse = await jsonRequest('visitor.favorites.status', {
+                        params: { cafe_ids: cafes.map((cafe) => cafe.id) },
+                        signal: controller.signal,
+                    });
+                    favoriteCafeIds = favoriteResponse.favoriteCafeIds ?? [];
+                }
+
+                if (!controller.signal.aborted && sequence === searchSequence.current) {
+                    setSearchedCafes(cafes);
+                    setFavorites((current) => {
+                        const next = { ...current };
+                        cafes.forEach((cafe) => {
+                            next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                        });
+
+                        return next;
+                    });
+                    setSearchPage(result.pagination?.current_page ?? requestedSearchPage);
+                    setSearchHasMore(Boolean(result.pagination?.has_more));
+                }
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted && sequence === searchSequence.current) {
+                    setSearchError(error.message || 'Pencarian cafe belum dapat dimuat.');
+                    setSearchedCafes([]);
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted && sequence === searchSequence.current) setSearchLoading(false);
+            });
+
+        return () => controller.abort();
+    }, [activeTab, auth?.user?.role, requestedSearchPage, searchFilters, searchRetryVersion, submittedCafeSearch]);
+
+    const loadMoreSearchResults = async () => {
+        if (!searchHasMore || searchLoadingMore || !['discovery', 'leaderboard'].includes(activeTab)) return;
+        cafeSearchController.current?.abort();
+        const controller = new AbortController();
+        cafeSearchController.current = controller;
+        const sequence = searchSequence.current;
+        const nextPage = searchPage + 1;
+        setSearchLoadingMore(true);
+        setSearchLoadMoreError('');
+
+        try {
+            const result = await jsonRequest('api.v2.cafes.index', {
+                params: cafeSearchParams(nextPage, submittedCafeSearch),
+                signal: controller.signal,
+            });
+            if (controller.signal.aborted || sequence !== searchSequence.current) return;
+
+            const cafes = (result.data ?? []).map(normalizeCafe);
+            let favoriteCafeIds = [];
+            if (cafes.length > 0 && auth?.user?.role === 'visitor') {
+                const favoriteResponse = await jsonRequest('visitor.favorites.status', {
+                    params: { cafe_ids: cafes.map((cafe) => cafe.id) },
+                    signal: controller.signal,
+                });
+                favoriteCafeIds = favoriteResponse.favoriteCafeIds ?? [];
+            }
+            if (controller.signal.aborted || sequence !== searchSequence.current) return;
+
+            setSearchedCafes((current) => {
+                const existingIds = new Set((current || []).map((cafe) => Number(cafe.id)));
+                return [...(current || []), ...cafes.filter((cafe) => !existingIds.has(Number(cafe.id)))];
+            });
+            setFavorites((current) => {
+                const next = { ...current };
+                cafes.forEach((cafe) => {
+                    next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                });
+                return next;
+            });
+            setSearchPage(result.pagination?.current_page ?? nextPage);
+            setSearchHasMore(Boolean(result.pagination?.has_more));
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', String(result.pagination?.current_page ?? nextPage));
+            updateVisitorHistory(url);
+        } catch (error) {
+            if (!controller.signal.aborted && sequence === searchSequence.current) {
+                setSearchLoadMoreError(error.message || 'Halaman berikutnya belum dapat dimuat.');
+            }
+        } finally {
+            if (!controller.signal.aborted && sequence === searchSequence.current) setSearchLoadingMore(false);
+        }
+    };
+
+    useEffect(() => {
+        const syncFromHistory = () => {
+            const params = new URLSearchParams(window.location.search);
+            const tab = params.get('tab');
+            if (tab && ['discovery', 'leaderboard', 'promoted', 'orders', 'community'].includes(tab)) {
+                setActiveTab(tab);
+            }
+            const query = params.get('q') || '';
+            setCafeSearch(query);
+            setSubmittedCafeSearch(query);
+            setRequestedSearchPage(Math.max(1, Number(params.get('page')) || 1));
+            const urlSort = params.get('sort');
+            const location = readVisitorCafeSearchLocation();
+            setSearchFilters({
+                open_now: params.get('open_now') !== '0',
+                available_table: params.get('available_table') === '1',
+                ...(location ? {
+                    from_lat: location.latitude,
+                    from_lng: location.longitude,
+                    radius: location.radius,
+                } : {}),
+                ...(urlSort ? { sort: urlSort === 'relevance' && !query.trim() ? 'rating' : urlSort } : {}),
+            });
+        };
+
+        window.addEventListener('popstate', syncFromHistory);
+        return () => window.removeEventListener('popstate', syncFromHistory);
+    }, []);
 
     const handleClearFocusedCafe = () => {
         setFocusedCafe(null);
         if (typeof window !== 'undefined' && window.history) {
             const url = new URL(window.location);
             url.searchParams.delete('cafe');
-            window.history.replaceState({}, '', url);
+            updateVisitorHistory(url, 'replaceState');
         }
     };
 
@@ -116,16 +385,51 @@ export default function VisitorDashboard({
         if (typeof window !== 'undefined' && window.history) {
             const url = new URL(window.location);
             url.searchParams.set('tab', tab);
-            window.history.pushState({}, '', url);
+            updateVisitorHistory(url);
         }
     };
 
-    // Modals state
-    const [orderModalOpen, setOrderModalOpen] = useState(false);
-    const [selectedOrderCafe, setSelectedOrderCafe] = useState(null);
+    const submitCafeSearch = (event) => {
+        event.preventDefault();
+        const query = cafeSearch.trim();
+        const searchTab = ['discovery', 'leaderboard'].includes(activeTab) ? activeTab : 'discovery';
+        setSubmittedCafeSearch(query);
+        setRequestedSearchPage(1);
+        setSearchError('');
+        if (query) {
+            setActiveTab(searchTab);
+        } else {
+            setSearchedCafes(null);
+            setSearchFilters((current) => current.sort === 'relevance' ? { ...current, sort: 'rating' } : current);
+        }
 
-    const [reservationModalOpen, setReservationModalOpen] = useState(false);
-    const [selectedReservationCafe, setSelectedReservationCafe] = useState(null);
+        const url = new URL(window.location);
+        if (query) url.searchParams.set('q', query);
+        else url.searchParams.delete('q');
+        url.searchParams.delete('page');
+        if (!query && url.searchParams.get('sort') === 'relevance') url.searchParams.set('sort', 'rating');
+        if (query && !['discovery', 'leaderboard'].includes(activeTab)) url.searchParams.set('tab', searchTab);
+        updateVisitorHistory(url);
+    };
+
+    const handleDiscoveryFiltersChange = (nextFilters) => {
+        setSearchFilters(nextFilters);
+        setRequestedSearchPage(1);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('page');
+        url.searchParams.set('open_now', nextFilters.open_now ? '1' : '0');
+        url.searchParams.set('available_table', nextFilters.available_table ? '1' : '0');
+        if (nextFilters.sort) url.searchParams.set('sort', nextFilters.sort);
+        else url.searchParams.delete('sort');
+        const location = nextFilters.from_lat != null && nextFilters.from_lng != null && nextFilters.radius
+            ? {
+                latitude: Number(nextFilters.from_lat),
+                longitude: Number(nextFilters.from_lng),
+                radius: Number(nextFilters.radius),
+            }
+            : null;
+        updateVisitorHistory(url, 'pushState', location);
+    };
 
     const [voucherModalOpen, setVoucherModalOpen] = useState(false);
     const [beansModalOpen, setBeansModalOpen] = useState(false);
@@ -133,14 +437,8 @@ export default function VisitorDashboard({
     const [cuppingModalOpen, setCuppingModalOpen] = useState(false);
 
     // Active live order state
-    const [liveOrder, setLiveOrder] = useState(
-        safeDefaultOrder
-            ? {
-                ...safeDefaultOrder,
-                customerName: userName,
-            }
-            : null
-    );
+    const [liveOrder, setLiveOrder] = useState(null);
+    const [historyRefreshVersion, setHistoryRefreshVersion] = useState(0);
 
     // Passport stamps
     const [stamps, setStamps] = useState(
@@ -185,7 +483,7 @@ export default function VisitorDashboard({
     };
 
     // Toast notification state
-    const [showBaristaToast, setShowBaristaToast] = useState(Boolean(safeDefaultOrder));
+    const [showBaristaToast, setShowBaristaToast] = useState(false);
     const [baristaCallNotification, setBaristaCallNotification] = useState(null);
 
     // Profile dropdown
@@ -210,28 +508,28 @@ export default function VisitorDashboard({
     const handleOrderComplete = (newOrder) => {
         setLiveOrder(newOrder);
         setShowBaristaToast(false);
-        router.reload({ only: ['orders', 'visitorStats', 'visitorReservations'], preserveScroll: true });
+        setHistoryRefreshVersion((version) => version + 1);
     };
 
     const handleOpenOrderWithCafe = (cafe) => {
         setSelectedOrderCafe(cafe);
-        setOrderModalOpen(true);
+        openLazyModal('order', setOrderModalOpen);
     };
 
     const handleOpenReservationWithCafe = (cafe) => {
         setSelectedReservationCafe(cafe);
-        setReservationModalOpen(true);
+        openLazyModal('reservation', setReservationModalOpen);
     };
 
     const handleReservationComplete = (reservation) => {
         setBaristaCallNotification(`Permintaan reservasi ${reservation.code} tersimpan dan menunggu konfirmasi gerai.`);
-        router.reload({ only: ['visitorReservations'], preserveScroll: true });
+        setHistoryRefreshVersion((version) => version + 1);
         setTimeout(() => {
             setBaristaCallNotification(null);
         }, 6000);
     };
 
-    const filteredCafes = cafes.filter(cafe => {
+    const filteredCafes = visibleCafes.filter(cafe => {
         if (focusedCafe && cafe.id === focusedCafe.id) return true;
         if (activeOrderFilter === 'buka') return cafe.isOpen;
         if (activeOrderFilter === 'wfc') return cafe.hasWfc;
@@ -256,7 +554,7 @@ export default function VisitorDashboard({
 
     // Page titles
     const tabTitles = {
-        discovery: 'Discovery — Eksplorasi 48 Kafe Artisanal',
+        discovery: 'Discovery — Eksplorasi Kafe',
         leaderboard: 'Leaderboard — Peringkat Kedai Kopi Terbaik Pekan Ini',
         promoted: 'Promoted — Penawaran Eksklusif Mitra Roastery',
         orders: 'Orders — Live Order & Reservasi Meja',
@@ -286,11 +584,17 @@ export default function VisitorDashboard({
                             {/* Search bar adapting to active tab */}
                             <div className="relative hidden md:flex items-center w-64 lg:w-80">
                                 <Search className="absolute left-3.5 h-4 w-4 text-stone-400" />
-                                <input
-                                    type="text"
-                                    placeholder={searchPlaceholders[activeTab] || 'Cari di CafeFinder...'}
-                                    className="w-full rounded-full border border-stone-200 bg-stone-50/80 pl-10 pr-4 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#56311F] focus:bg-white focus:outline-none focus:ring-0 transition"
-                                />
+                                    <form onSubmit={submitCafeSearch} className="relative w-full">
+                                        <input
+                                            type="text"
+                                            placeholder={searchPlaceholders[activeTab] || 'Cari di CafeFinder...'}
+                                            value={cafeSearch}
+                                            onChange={(event) => setCafeSearch(event.target.value)}
+                                            aria-label="Cari cafe publik"
+                                            className="w-full rounded-full border border-stone-200 bg-stone-50/80 pl-10 pr-4 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#56311F] focus:bg-white focus:outline-none focus:ring-0 transition"
+                                        />
+                                        <button type="submit" className="sr-only">Cari cafe</button>
+                                    </form>
                             </div>
                         </div>
 
@@ -387,7 +691,7 @@ export default function VisitorDashboard({
                             {/* CafePoints Pill */}
                             <button
                                 type="button"
-                                onClick={() => setVoucherModalOpen(true)}
+                                onClick={() => openLazyModal('voucher', setVoucherModalOpen)}
                                 className="flex items-center gap-1.5 rounded-full bg-[#F6EFE6] px-3.5 py-1.5 text-xs font-bold text-[#56311F] border border-[#E9DCCF] hover:bg-[#EFE5D9] transition"
                             >
                                 <div className="h-4 w-4 rounded-full bg-amber-500 flex items-center justify-center text-[10px] font-black text-white">
@@ -503,66 +807,110 @@ export default function VisitorDashboard({
             <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 pt-6">
                 
                 {activeTab === 'discovery' && (
-                    <DiscoveryView
-                        onOrderCafe={handleOpenOrderWithCafe}
-                        onReserveCafe={handleOpenReservationWithCafe}
+                    <LazyComponent
+                        load={loadDiscoveryView}
+                        componentProps={{
+                            cafes: visibleCafes,
+                            query: submittedCafeSearch,
+                            favoriteCafeIds: favorites,
+                            filters: searchFilters,
+                            onFiltersChange: handleDiscoveryFiltersChange,
+                            onToggleFavorite: toggleFavorite,
+                            isLoading: searchLoading,
+                            loadError: searchError,
+                            loadMoreError: searchLoadMoreError,
+                            hasMore: searchHasMore,
+                            isLoadingMore: searchLoadingMore,
+                            onLoadMore: loadMoreSearchResults,
+                            onRetry: () => setSearchRetryVersion((version) => version + 1),
+                            onOrderCafe: handleOpenOrderWithCafe,
+                            onReserveCafe: handleOpenReservationWithCafe,
+                        }}
+                        loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                        errorMessage="Discovery belum dapat dimuat."
                     />
                 )}
 
                 {activeTab === 'leaderboard' && (
-                    <LeaderboardView
-                        onOrderCafe={handleOpenOrderWithCafe}
-                        onReserveCafe={handleOpenReservationWithCafe}
+                    <LazyComponent
+                        load={loadLeaderboardView}
+                        componentProps={{
+                            cafes: visibleCafes,
+                            query: submittedCafeSearch,
+                            filters: searchFilters,
+                            onFiltersChange: handleDiscoveryFiltersChange,
+                            isLoading: searchLoading,
+                            loadError: searchError,
+                            onRetry: () => setSearchRetryVersion((version) => version + 1),
+                            hasMore: searchHasMore,
+                            isLoadingMore: searchLoadingMore,
+                            loadMoreError: searchLoadMoreError,
+                            onLoadMore: loadMoreSearchResults,
+                            onOrderCafe: handleOpenOrderWithCafe,
+                            onReserveCafe: handleOpenReservationWithCafe,
+                        }}
+                        loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                        errorMessage="Peringkat cafe belum dapat dimuat."
                     />
                 )}
 
                 {activeTab === 'promoted' && (
-                    <PromotedView
-                        onOrderCafe={handleOpenOrderWithCafe}
-                        onReserveCafe={handleOpenReservationWithCafe}
+                    <LazyComponent
+                        load={loadPromotedView}
+                        componentProps={{ onOrderCafe: handleOpenOrderWithCafe, onReserveCafe: handleOpenReservationWithCafe }}
+                        loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                        errorMessage="Promosi belum dapat dimuat."
                     />
                 )}
 
                 {activeTab === 'orders' && (
-                    <OrdersView
-                        userName={userName}
-                        liveOrder={liveOrder}
-                        stamps={stamps}
-                        visitorStats={visitorStats}
-                        totalCafesCount={cafes.length}
-                        openCafesCount={cafes.filter(c => c.isOpen).length}
-                        wfcCafesCount={cafes.filter(c => c.hasWfc).length}
-                        selectedCafe={focusedCafe}
-                        onClearSelectedCafe={handleClearFocusedCafe}
-                        activeFilter={activeOrderFilter}
-                        setActiveFilter={setActiveOrderFilter}
-                        filteredCafes={orderedCafes}
-                        favorites={favorites}
-                        toggleFavorite={toggleFavorite}
-                        onOpenOrderModal={handleOpenOrderWithCafe}
-                        onOpenReservationModal={handleOpenReservationWithCafe}
-                        onOpenVoucherModal={() => setVoucherModalOpen(true)}
-                        onOpenBeansModal={() => setBeansModalOpen(true)}
-                        onOpenSeatingModal={() => setSeatingModalOpen(true)}
-                        onOpenCuppingModal={() => setCuppingModalOpen(true)}
-                        onCallBarista={handleCallBarista}
-                        helpfulCount={helpfulCount}
-                        hasVotedHelpful={hasVotedHelpful}
-                        isVotingHelpful={isVotingHelpful}
-                        onHelpfulClick={handleHelpfulClick}
-                        showComments={showComments}
-                        setShowComments={setShowComments}
-                        latestVerifiedReview={safeReview}
-                        reviewCafes={cafes}
-                        visitorOrders={orders}
-                        visitorReservations={visitorReservations}
-                        isAuthenticated={Boolean(auth?.user)}
+                    <LazyComponent
+                        load={loadOrdersView}
+                        componentProps={{
+                            userName,
+                            liveOrder,
+                            stamps,
+                            visitorStats,
+                            totalCafesCount: visitorStats.totalCafesCount ?? cafes.length,
+                            openCafesCount: visitorStats.openCafesCount ?? cafes.filter((c) => c.isOpen).length,
+                            wfcCafesCount: visitorStats.wfcCafesCount ?? cafes.filter((c) => c.hasWfc).length,
+                            selectedCafe: focusedCafe,
+                            onClearSelectedCafe: handleClearFocusedCafe,
+                            activeFilter: activeOrderFilter,
+                            setActiveFilter: setActiveOrderFilter,
+                            filteredCafes: orderedCafes,
+                            favorites,
+                            toggleFavorite,
+                            onOpenOrderModal: handleOpenOrderWithCafe,
+                            onOpenReservationModal: handleOpenReservationWithCafe,
+                            onOpenVoucherModal: () => openLazyModal('voucher', setVoucherModalOpen),
+                            onOpenBeansModal: () => openLazyModal('beans', setBeansModalOpen),
+                            onOpenSeatingModal: () => openLazyModal('seating', setSeatingModalOpen),
+                            onOpenCuppingModal: () => openLazyModal('cupping', setCuppingModalOpen),
+                            onCallBarista: handleCallBarista,
+                            helpfulCount,
+                            hasVotedHelpful,
+                            isVotingHelpful,
+                            onHelpfulClick: handleHelpfulClick,
+                            showComments,
+                            setShowComments,
+                            latestVerifiedReview: safeReview,
+                            reviewCafes: cafes,
+                            historyRefreshVersion,
+                            onLatestOrder: setLiveOrder,
+                            isAuthenticated: Boolean(auth?.user),
+                        }}
+                        loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                        errorMessage="Riwayat pengunjung belum dapat dimuat."
                     />
                 )}
 
                 {activeTab === 'community' && (
-                    <CommunityView
-                        onCuppingRSVP={() => setCuppingModalOpen(true)}
+                    <LazyComponent
+                        load={loadCommunityView}
+                        componentProps={{ onCuppingRSVP: () => openLazyModal('cupping', setCuppingModalOpen) }}
+                        loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                        errorMessage="Komunitas belum dapat dimuat."
                     />
                 )}
 
@@ -664,42 +1012,76 @@ export default function VisitorDashboard({
             </footer>
 
             {/* INTERACTIVE MODALS */}
-            <OrderModal
-                isOpen={orderModalOpen}
-                cafe={selectedOrderCafe}
-                selectedMenuItemId={selectedMenuItemId}
-                onClose={() => setOrderModalOpen(false)}
-                onOrderComplete={handleOrderComplete}
-                isAuthenticated={Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at)}
-            />
-
-            <ReservationModal
-                isOpen={reservationModalOpen}
-                cafe={selectedReservationCafe}
-                onClose={() => setReservationModalOpen(false)}
-                onReservationComplete={handleReservationComplete}
-            />
-
-            <VoucherModal
-                isOpen={voucherModalOpen}
-                stampsCount={stamps.filter(s => s.stamped).length}
-                onClose={() => setVoucherModalOpen(false)}
-            />
-
-            <BeansModal
-                isOpen={beansModalOpen}
-                onClose={() => setBeansModalOpen(false)}
-            />
-
-            <SeatingModal
-                isOpen={seatingModalOpen}
-                onClose={() => setSeatingModalOpen(false)}
-            />
-
-            <CuppingModal
-                isOpen={cuppingModalOpen}
-                onClose={() => setCuppingModalOpen(false)}
-            />
+            {loadedModals.order && (
+                <LazyComponent
+                    load={loadOrderModal}
+                    componentProps={{
+                        isOpen: orderModalOpen,
+                        cafe: selectedOrderCafe,
+                        selectedMenuItemId,
+                        onClose: () => setOrderModalOpen(false),
+                        onOrderComplete: handleOrderComplete,
+                        isAuthenticated: Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at),
+                    }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Form pemesanan belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setOrderModalOpen(false)} message="Form pemesanan belum dapat dimuat." />}
+                />
+            )}
+            {loadedModals.reservation && (
+                <LazyComponent
+                    load={loadReservationModal}
+                    componentProps={{
+                        isOpen: reservationModalOpen,
+                        cafe: selectedReservationCafe,
+                        onClose: () => setReservationModalOpen(false),
+                        onReservationComplete: handleReservationComplete,
+                    }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Form reservasi belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setReservationModalOpen(false)} message="Form reservasi belum dapat dimuat." />}
+                />
+            )}
+            {loadedModals.voucher && (
+                <LazyComponent
+                    load={loadVoucherModal}
+                    componentProps={{
+                        isOpen: voucherModalOpen,
+                        stampsCount: stamps.filter((stamp) => stamp.stamped).length,
+                        onClose: () => setVoucherModalOpen(false),
+                    }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Voucher belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setVoucherModalOpen(false)} message="Voucher belum dapat dimuat." />}
+                />
+            )}
+            {loadedModals.beans && (
+                <LazyComponent
+                    load={loadBeansModal}
+                    componentProps={{ isOpen: beansModalOpen, onClose: () => setBeansModalOpen(false) }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Informasi biji kopi belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setBeansModalOpen(false)} message="Informasi biji kopi belum dapat dimuat." />}
+                />
+            )}
+            {loadedModals.seating && (
+                <LazyComponent
+                    load={loadSeatingModal}
+                    componentProps={{ isOpen: seatingModalOpen, onClose: () => setSeatingModalOpen(false) }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Informasi tempat duduk belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setSeatingModalOpen(false)} message="Informasi tempat duduk belum dapat dimuat." />}
+                />
+            )}
+            {loadedModals.cupping && (
+                <LazyComponent
+                    load={loadCuppingModal}
+                    componentProps={{ isOpen: cuppingModalOpen, onClose: () => setCuppingModalOpen(false) }}
+                    loadingFallback={<ModalLoadingFallback />}
+                    errorMessage="Informasi cupping belum dapat dimuat."
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setCuppingModalOpen(false)} message="Informasi cupping belum dapat dimuat." />}
+                />
+            )}
 
         </div>
     );

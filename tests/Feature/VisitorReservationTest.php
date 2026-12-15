@@ -81,6 +81,35 @@ class VisitorReservationTest extends TestCase
         $this->assertDatabaseCount('reservations', 0);
     }
 
+    public function test_reservation_history_keeps_fifteen_item_pagination_and_private_user_scope(): void
+    {
+        [$visitor, $cafe] = $this->fixture();
+        for ($index = 0; $index < 16; $index++) {
+            DB::table('reservations')->insert([
+                'cafe_id' => $cafe->id,
+                'user_id' => $visitor->id,
+                'booking_code' => 'HISTORY-'.Str::uuid(),
+                'reservation_date' => today()->addDays(1 + $index)->toDateString(),
+                'time_slot' => '10:00-12:00',
+                'guests' => 2,
+                'status' => 'confirmed',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($visitor)->getJson(route('visitor.reservations.index', ['page' => 1]))
+            ->assertOk()->assertJsonCount(15, 'data')->assertJsonPath('per_page', 15)
+            ->assertJsonPath('total', 16)->assertJsonPath('data.0.cafe_name', $cafe->name);
+        $this->getJson(route('visitor.reservations.index', ['page' => 2]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('current_page', 2)
+            ->assertJsonMissingPath('data.0.user_id');
+
+        $anotherVisitor = User::factory()->create(['role' => 'visitor']);
+        $this->actingAs($anotherVisitor)->getJson(route('visitor.reservations.index'))
+            ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('total', 0);
+    }
+
     /** @return array{User, Cafe, int, string} */
     private function fixture(): array
     {
