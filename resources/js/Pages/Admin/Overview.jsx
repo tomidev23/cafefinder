@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Activity, Banknote, Building2, CalendarDays, CircleDollarSign, ShoppingBag, Store, Users } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { money } from '@/Components/Admin/MonitoringUI';
 
-const money = (amount) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(amount) || 0);
 const number = (value) => new Intl.NumberFormat('id-ID').format(Number(value) || 0);
 
 function Metric({ label, value, detail, icon: Icon, emphasis = false }) {
-    return <article className={`rounded-2xl border p-4 sm:p-5 ${emphasis ? 'border-amber-900/15 bg-amber-50/70 dark:border-amber-800/40 dark:bg-amber-950/20' : 'border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900'}`}>
-        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-stone-500 dark:text-stone-400">{label}</p><p className="mt-2 text-2xl font-extrabold tracking-tight sm:text-[28px]">{value}</p></div>{Icon && <span className="rounded-xl bg-white/80 p-2.5 text-amber-900 dark:bg-stone-800 dark:text-amber-400"><Icon aria-hidden="true" className="h-4 w-4" /></span>}</div>
-        {detail && <p className="mt-2 text-xs leading-5 text-stone-500 dark:text-stone-400">{detail}</p>}
+    return <article className={`min-w-0 rounded-2xl border p-4 sm:p-5 ${emphasis ? 'border-amber-900/15 bg-amber-50/70 dark:border-amber-800/40 dark:bg-amber-950/20' : 'border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900'}`}>
+        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold text-stone-500 dark:text-stone-400">{label}</p><p className="mt-2 break-words text-2xl font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-[28px]">{value}</p></div>{Icon && <span className="shrink-0 rounded-xl bg-white/80 p-2.5 text-amber-900 dark:bg-stone-800 dark:text-amber-400"><Icon aria-hidden="true" className="h-4 w-4" /></span>}</div>
+        {detail && <p className="mt-2 break-words text-xs leading-5 text-stone-500 dark:text-stone-400">{detail}</p>}
     </article>;
 }
 
@@ -33,7 +33,7 @@ function Trend({ title, rows, format = number }) {
 }
 
 function RoleBreakdown({ roles }) {
-    const labels = [['owner', 'Owner'], ['cashier', 'Cashier'], ['visitor', 'Visitor'], ['admin', 'Admin']];
+    const labels = [['owner', 'Pemilik gerai'], ['cashier', 'Kasir'], ['visitor', 'Pengunjung'], ['admin', 'Admin']];
     return <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{labels.map(([key, label]) => <div key={key} className="rounded-xl border border-stone-200/80 bg-white/70 px-3 py-2.5 dark:border-stone-700 dark:bg-stone-900/60"><p className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">{label}</p><p className="mt-1 text-lg font-bold">{number(roles[key])}</p></div>)}</div>;
 }
 
@@ -54,19 +54,19 @@ export default function Overview({ period, stats, growth, recentActivity }) {
         <div className="space-y-8" aria-busy={loading}>
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div><p className="text-sm text-stone-500 dark:text-stone-400">Ringkasan berdasarkan rekaman database</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Selamat datang di CafeFinder</h2><p className="mt-2 text-sm text-stone-500 dark:text-stone-400">Pantau skala dan aktivitas platform dalam satu tempat.</p></div>
-                <form onSubmit={submitPeriod} className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-                    <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Periode<select aria-label="Pilih periode laporan" value={periodKey} onChange={(event) => setPeriodKey(event.target.value)} className="mt-1 block min-w-36 rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800"><option value="today">Hari ini</option><option value="7d">7 hari terakhir</option><option value="30d">30 hari terakhir</option><option value="month">Bulan ini</option><option value="custom">Rentang khusus</option></select></label>
-                    {periodKey === 'custom' && <><label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Dari<input aria-label="Tanggal awal" type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 block rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800" /></label><label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Sampai<input aria-label="Tanggal akhir" type="date" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 block rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800" /></label></>}
-                    <button disabled={loading} className="rounded-lg bg-[#56311F] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#432516] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:opacity-60">{loading ? 'Memuat…' : 'Terapkan'}</button>
-                    <p className="w-full text-[10px] text-stone-500">{period.from} – {period.to} · {period.timezone}</p>
-                    {Object.values(errors).map((error) => <p key={error} role="alert" className="w-full text-xs text-rose-700">{error}</p>)}
+                <form onSubmit={submitPeriod} aria-busy={loading} className="grid w-full grid-cols-1 items-end gap-2.5 rounded-2xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2 xl:w-auto xl:min-w-[34rem] xl:grid-cols-4">
+                    <label className="min-w-0 text-[11px] font-semibold text-stone-600 dark:text-stone-300">Periode<select aria-label="Pilih periode laporan" value={periodKey} onChange={(event) => setPeriodKey(event.target.value)} className="mt-1 block min-h-10 w-full rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800"><option value="today">Hari ini</option><option value="7d">7 hari terakhir</option><option value="30d">30 hari terakhir</option><option value="month">Bulan ini</option><option value="custom">Rentang khusus</option></select></label>
+                    {periodKey === 'custom' && <><label className="min-w-0 text-[11px] font-semibold text-stone-600 dark:text-stone-300">Dari<input aria-label="Tanggal awal" type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 block min-h-10 w-full min-w-0 rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800" /></label><label className="min-w-0 text-[11px] font-semibold text-stone-600 dark:text-stone-300">Sampai<input aria-label="Tanggal akhir" type="date" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 block min-h-10 w-full min-w-0 rounded-lg border-stone-300 bg-white py-2 text-xs dark:border-stone-700 dark:bg-stone-800" /></label></>}
+                    <button type="submit" disabled={loading} className="cf-focus-visible min-h-10 rounded-lg bg-[var(--cf-brand-primary)] px-4 text-xs font-bold text-white transition hover:bg-[var(--cf-brand-primary-hover)] disabled:cursor-wait disabled:opacity-60">{loading ? 'Memuat…' : 'Terapkan'}</button>
+                    <p className="text-[10px] text-stone-500 sm:col-span-2 xl:col-span-4">Rentang data: {period.from} – {period.to} · {period.timezone}</p>
+                    {Object.values(errors).map((error) => <p key={error} role="alert" className="text-xs text-rose-700 sm:col-span-2 xl:col-span-4">{error}</p>)}
                 </form>
             </div>
 
             {loading && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-200">Memuat statistik periode…</p>}
 
             <section>
-                <SectionHeading eyebrow="Platform" title="Pengguna" description="Jumlah akun berdasarkan role dan status akun." />
+                <SectionHeading eyebrow="Platform" title="Pengguna" description="Jumlah akun berdasarkan peran dan status akun." />
                 <div className="grid gap-3 lg:grid-cols-[minmax(220px,0.7fr)_minmax(0,1.3fr)]">
                     <Metric label="Total pengguna" value={number(stats.users.total)} detail={`${number(stats.users.active)} aktif · ${number(stats.users.inactive)} nonaktif`} icon={Users} emphasis />
                     <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3 dark:border-stone-800 dark:bg-stone-900/60"><p className="px-1 text-xs font-semibold text-stone-500">Komposisi role</p><RoleBreakdown roles={stats.users.roles} /></div>
@@ -77,7 +77,7 @@ export default function Overview({ period, stats, growth, recentActivity }) {
                 <SectionHeading eyebrow="Platform" title="Gerai" description="Status arsip terpisah dari status buka atau tutup operasional." />
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Metric label="Total gerai" value={number(stats.cafes.total)} detail={`${number(stats.cafes.registered)} terdaftar dalam periode`} icon={Building2} emphasis />
-                    <Metric label="Aktif · Pending" value={`${number(stats.cafes.active)} · ${number(stats.cafes.pending)}`} detail={`${number(stats.cafes.archived)} arsip · ${number(stats.cafes.suspended)} suspended`} icon={Store} />
+                    <Metric label="Aktif · Menunggu" value={`${number(stats.cafes.active)} · ${number(stats.cafes.pending)}`} detail={`${number(stats.cafes.archived)} arsip · ${number(stats.cafes.suspended)} ditangguhkan`} icon={Store} />
                     <Metric label="Sedang buka" value={number(stats.cafes.open)} detail="Berdasarkan status operasional" icon={Store} />
                     <Metric label="Sedang tutup" value={number(stats.cafes.closed)} detail="Termasuk gerai yang diarsipkan" icon={Building2} />
                 </div>
@@ -86,10 +86,10 @@ export default function Overview({ period, stats, growth, recentActivity }) {
             <section>
                 <SectionHeading eyebrow="Aktivitas" title="Transaksi gerai" description="Nilai order dan pembayaran milik gerai. Ini bukan pendapatan platform CafeFinder." />
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <Metric label="Order visitor" value={number(stats.orders.total)} detail={`${number(stats.orders.pending)} pending · ${number(stats.orders.completed)} selesai · ${number(stats.orders.cancelled)} batal`} icon={ShoppingBag} />
-                    <Metric label="Order pending visitor" value={money(stats.orders.pendingAmount)} detail="Nilai order pending; pembayaran berhasil tetap dihitung dari payment" icon={CircleDollarSign} />
+                    <Metric label="Pesanan pengunjung" value={number(stats.orders.total)} detail={`${number(stats.orders.pending)} menunggu · ${number(stats.orders.completed)} selesai · ${number(stats.orders.cancelled)} batal`} icon={ShoppingBag} />
+                    <Metric label="Nilai pesanan tertunda" value={money(stats.orders.pendingAmount)} detail="Nilai pesanan tertunda; pembayaran berhasil tetap dihitung dari catatan pembayaran." icon={CircleDollarSign} />
                     <Metric label="Transaksi POS" value={number(stats.pos.transactions)} detail={`Nilai transaksi tercatat: ${money(stats.pos.transactionValue)}`} icon={Banknote} />
-                    <Metric label="Pembayaran berhasil" value={money(stats.payments.amount)} detail={`${number(stats.payments.successful)} payment dengan status paid`} icon={CircleDollarSign} emphasis />
+                    <Metric label="Pembayaran berhasil" value={money(stats.payments.amount)} detail={`${number(stats.payments.successful)} pembayaran berstatus berhasil`} icon={CircleDollarSign} emphasis />
                 </div>
             </section>
 

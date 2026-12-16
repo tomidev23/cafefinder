@@ -17,7 +17,7 @@ export default function AuditLogsIndex({ logs, filters }) {
         form.get(route('admin.audit.index'), { preserveScroll: true, preserveState: true, replace: true });
     };
 
-    return <AdminLayout title="Audit Logs">
+    return <AdminLayout title="Log audit">
         <div className="space-y-5">
             <header><p className="text-sm text-stone-500 dark:text-stone-400">Jejak tindakan administratif yang tersimpan</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight">Audit Logs</h2></header>
             <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2 xl:grid-cols-6">

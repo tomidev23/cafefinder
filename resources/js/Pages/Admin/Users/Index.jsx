@@ -52,7 +52,7 @@ function Pagination({ users }) {
 }
 
 export default function UsersIndex({ users, filters }) {
-    return <AdminLayout title="Users">
+    return <AdminLayout title="Pengguna">
         <div className="space-y-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm text-stone-500 dark:text-stone-400">Akun platform dan ringkasan aktivitas</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight">Users</h2></div><div className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300"><Users aria-hidden="true" className="h-4 w-4 text-amber-900 dark:text-amber-400" />{number(users.total)} akun</div></div>
             <Filters filters={filters} />

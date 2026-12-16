@@ -7,7 +7,7 @@ export default function Pricing({ plans = [] }) {
     return (
         <>
             <Head title="Paket Promosi Kafe" />
-            <div className="min-h-screen bg-stone-50 font-sans text-stone-800 dark:bg-stone-950 dark:text-stone-100">
+            <div className="cf-public-shell min-h-screen font-sans">
                 <Navbar />
                 <main>
                     <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 pt-6 text-xs text-stone-500 sm:px-6 lg:px-10">

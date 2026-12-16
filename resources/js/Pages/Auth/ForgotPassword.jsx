@@ -19,22 +19,22 @@ const roles = [
     {
         id: 'visitor',
         label: 'Penikmat Kopi',
-        description: 'Pemulihan Akun Pelanggan',
+        description: 'Pemulihan akun pengunjung',
         icon: Coffee,
     },
     {
         id: 'owner',
         label: 'Pemilik Kafe',
-        description: 'Merchant & Mitra Bisnis',
+        description: 'Akun pemilik gerai',
         icon: Store,
     },
 ];
 
 const securityTips = [
-    'Tautan reset kata sandi bersifat rahasia dan berlaku selama 60 menit.',
-    'Periksa folder Spam atau Promosi jika email belum masuk dalam 2 menit.',
-    'Kata sandi baru minimal terdiri dari 8 karakter kombinasi huruf dan angka.',
-    'Hubungi tim bantuan jika Anda tidak lagi memiliki akses ke alamat email terdaftar.',
+    'Tautan pengaturan ulang kata sandi bersifat rahasia dan berlaku selama 60 menit.',
+    'Jika email belum diterima, periksa folder Spam.',
+    'Gunakan kata sandi yang kuat dan tidak dipakai di akun lain.',
+    'Pastikan alamat email yang dimasukkan adalah alamat akun Anda.',
 ];
 
 export default function ForgotPassword({ status }) {
@@ -68,7 +68,7 @@ export default function ForgotPassword({ status }) {
 
     return (
         <div
-            className="auth-page flex min-h-screen flex-col bg-[#F8F9FC] text-[#231F2B] antialiased transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100"
+            className="auth-page cf-auth-shell flex min-h-screen flex-col antialiased transition-colors duration-200"
             style={{
                 fontFamily: "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
             }}
@@ -88,7 +88,7 @@ export default function ForgotPassword({ status }) {
                             className="h-9 w-9"
                         />
                         <div className="flex items-center gap-2">
-                            <span className="text-[20px] font-bold tracking-[-0.035em] text-[#56311F] dark:text-amber-300">
+                            <span className="cf-brand-text text-[20px] font-bold tracking-[-0.035em] dark:text-amber-300">
                                 CafeFinder
                             </span>
                             <span className="hidden rounded-full border border-amber-200/70 bg-amber-50/80 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-amber-400 sm:inline">
@@ -198,9 +198,7 @@ export default function ForgotPassword({ status }) {
 
                         <div className="p-6">
                             <p className="text-[12px] leading-6 text-stone-600 dark:text-stone-300">
-                                {isOwner
-                                    ? 'Sebagai pengelola gerai kafe, kami menjaga data merchant dan transaksi Anda tetap terlindungi dengan protokol autentikasi berlapis.'
-                                    : 'Sebagai penikmat kopi, saldo poin dan riwayat reservasi Anda akan tetap aman setelah kata sandi berhasil diperbarui.'}
+                                Gunakan alamat email akun Anda untuk menerima tautan pemulihan kata sandi.
                             </p>
 
                             <div className="mt-5 space-y-3">
@@ -227,7 +225,7 @@ export default function ForgotPassword({ status }) {
                     {/* Right Column: Reset Password Form */}
                     <section
                         role="tabpanel"
-                        className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs sm:p-8 dark:border-stone-800 dark:bg-stone-900"
+                        className="cf-card-surface p-6 sm:p-8"
                     >
                         <div className="flex items-start justify-between gap-4">
                             <div>
@@ -287,7 +285,7 @@ export default function ForgotPassword({ status }) {
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#8D4B00] px-6 text-[12px] font-semibold text-white shadow-xs transition hover:bg-[#733D00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-600 dark:hover:bg-amber-500"
+                                    className="cf-action-primary cf-focus-visible inline-flex min-h-11 items-center justify-center gap-2 px-6 text-[12px] font-semibold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {processing ? 'Mengirim...' : 'Kirim tautan reset'}
                                     <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -301,7 +299,7 @@ export default function ForgotPassword({ status }) {
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/80 pt-4 text-[10.5px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
                     <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                        Sesi pemulihan akun diamankan dengan enkripsi 256-bit TLS
+                        Jaga kerahasiaan tautan pemulihan akun.
                     </span>
                     <span>
                         © {new Date().getFullYear()} CafeFinder Inc. · Platform kafe artisanal Indonesia

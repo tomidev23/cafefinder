@@ -3,7 +3,7 @@ import { formatRupiah } from '@/utils/frontendData';
 
 const rankTones = {
     peach: 'bg-[#FFE8DB] text-[#8D4B00]',
-    blue: 'bg-[#E7EDFF] text-[#5D6B96]',
+    blue: 'bg-[#F7EDE4] text-[#56311F]',
 };
 
 const stockTones = {
@@ -23,7 +23,7 @@ export default function TopItemsCard({
         <section
             id="top-selling-items"
             aria-labelledby="top-items-title"
-            className="flex h-full min-w-0 scroll-mt-24 flex-col rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/[0.03]"
+            className="cf-card-surface flex h-full min-w-0 scroll-mt-24 flex-col p-5"
         >
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -43,7 +43,7 @@ export default function TopItemsCard({
                 <table className="w-full min-w-[560px] border-collapse text-left">
                     <caption className="sr-only">
                         Menu dengan nilai penjualan dan jumlah terjual. Menampilkan{' '}
-                        {visibleItems.length} of {items.length} items.
+                        {visibleItems.length} dari {items.length} menu.
                     </caption>
                     <thead>
                         <tr className="border-b border-[#F0EFF4]">
@@ -51,35 +51,35 @@ export default function TopItemsCard({
                                 scope="col"
                                 className="pb-2.5 pl-0 pr-2 text-[10px] font-medium text-[#6F6A78]"
                             >
-                                Item Name
+                                Nama Menu
                             </th>
                             <th
                                 scope="col"
                                 className="px-2 pb-2.5 text-[10px] font-medium text-[#6F6A78]"
                             >
-                                Category
+                                Kategori
                             </th>
                             <th
                                 scope="col"
                                 className="px-2 pb-2.5 text-[10px] font-medium text-[#6F6A78]"
                             >
-                                Gross
+                                Pendapatan Bruto
                                 <br />
-                                Revenue
+                                Pendapatan
                             </th>
                             <th
                                 scope="col"
                                 className="px-2 pb-2.5 text-[10px] font-medium text-[#6F6A78]"
                             >
-                                Units
+                                Jumlah
                                 <br />
-                                Dispatched
+                                Terjual
                             </th>
                             <th
                                 scope="col"
                                 className="pb-2.5 pl-2 pr-0 text-[10px] font-medium text-[#6F6A78]"
                             >
-                                Inventory
+                                Status
                                 <br />
                                 Status
                             </th>

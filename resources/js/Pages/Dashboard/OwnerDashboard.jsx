@@ -35,6 +35,15 @@ const ownerViewTitles = {
 
 const ownerViewIds = Object.keys(ownerViewTitles);
 
+const orderStatusLabels = {
+    pending: 'Menunggu diproses',
+    held: 'Ditahan',
+    completed: 'Selesai',
+    served: 'Disajikan',
+    canceled: 'Dibatalkan',
+    cancelled: 'Dibatalkan',
+};
+
 function getOwnerViewFromUrl() {
     if (typeof window === 'undefined') {
         return 'bi';
@@ -432,7 +441,7 @@ export default function OwnerDashboard({
                                                 {order.order_code || `#${order.id}`}
                                             </p>
                                             <p className="mt-1 text-[10.5px] text-[#77727F]">
-                                                {order.status} · {formatOrderDate(order.ordered_at)}
+                                                {orderStatusLabels[order.status] ?? order.status} · {formatOrderDate(order.ordered_at)}
                                             </p>
                                         </div>
                                         <p className="text-[12px] font-semibold text-[#3F3B47]">

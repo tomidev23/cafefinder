@@ -8,7 +8,7 @@ export default function Index({ invoices, filters, period, statuses }) {
         { name: 'status', label: 'Status', type: 'select', options: statuses.map((value) => ({ value, label: statusText(value) })) },
         { name: 'plan', label: 'Snapshot paket', type: 'select', options: [{ value: 'starter', label: 'Starter' }, { value: 'growth', label: 'Growth' }, { value: 'pro', label: 'Pro' }] },
     ];
-    return <AdminLayout title="Subscription Invoices"><div className="space-y-5">
+    return <AdminLayout title="Invoice langganan"><div className="space-y-5">
         <PageHeading eyebrow="Billing platform · read-only" title="Subscription invoices" description={`Snapshot harga dan pajak invoice; periode terbit ${period?.from ?? '—'}–${period?.to ?? '—'} (${period?.timezone ?? 'Asia/Jakarta'}). Ini bukan invoice order gerai.`} count={invoices.total} />
         <FilterPanel action="admin.monetization.invoices.index" filters={filters} fields={fields} exportType="invoices" />
         <TableFrame empty={invoices.data.length === 0} emptyTitle="Belum ada invoice" emptyDetail="Invoice subscription yang benar-benar diterbitkan akan muncul di sini.">

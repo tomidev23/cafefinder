@@ -7,9 +7,7 @@ import {
     Calendar,
     Heart,
     Star,
-    Share2,
     Gift,
-    ChevronRight,
     ThumbsUp,
     MessageSquare,
     Send,
@@ -24,9 +22,37 @@ const pageFromUrl = (key) => {
 
 const emptyPaginator = { data: [], current_page: 1, last_page: 1, total: 0 };
 
+const statusLabels = {
+    pending: 'Menunggu konfirmasi',
+    held: 'Ditahan',
+    confirmed: 'Dikonfirmasi',
+    completed: 'Selesai',
+    rejected: 'Ditolak',
+    cancelled: 'Dibatalkan',
+    canceled: 'Dibatalkan',
+    preparing: 'Sedang disiapkan',
+    ready: 'Siap diambil',
+};
+
+const paymentStatusLabels = {
+    pending: 'Menunggu konfirmasi pembayaran',
+    paid: 'Pembayaran terkonfirmasi',
+    failed: 'Pembayaran gagal',
+    expired: 'Pembayaran kedaluwarsa',
+    canceled: 'Pembayaran dibatalkan',
+    cancelled: 'Pembayaran dibatalkan',
+};
+
+const formatRupiah = (amount) => new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+}).format(Number(amount) || 0);
+
+const displayStatus = (status) => statusLabels[status] || `Status: ${status || 'belum tersedia'}`;
+
 export default function OrdersView({
     userName,
-    stamps,
     visitorStats = { stampsCount: 0, pointsBalance: 0, visitedCafesCount: 0, ordersCount: 0 },
     totalCafesCount = 0,
     openCafesCount = 0,
@@ -37,6 +63,8 @@ export default function OrdersView({
     setActiveFilter,
     filteredCafes,
     favorites,
+    favoritePendingIds = new Set(),
+    favoriteError = '',
     toggleFavorite,
     onOpenOrderModal,
     onOpenReservationModal,
@@ -44,7 +72,6 @@ export default function OrdersView({
     onOpenBeansModal,
     onOpenSeatingModal,
     onOpenCuppingModal,
-    onCallBarista,
     helpfulCount,
     hasVotedHelpful,
     isVotingHelpful = false,
@@ -81,6 +108,7 @@ export default function OrdersView({
     const [orderDetail, setOrderDetail] = useState(null);
     const [reservationDetail, setReservationDetail] = useState(null);
     const [detailError, setDetailError] = useState('');
+    const [detailRetryVersion, setDetailRetryVersion] = useState(0);
     const [reviewCafeLookupOpen, setReviewCafeLookupOpen] = useState(false);
     const [reviewCafeSearch, setReviewCafeSearch] = useState('');
     const [reviewCafeOptions, setReviewCafeOptions] = useState(reviewCafes);
@@ -192,7 +220,7 @@ export default function OrdersView({
                 if (!controller.signal.aborted) setDetailError(error.message || 'Detail pesanan belum dapat dimuat.');
             });
         return () => controller.abort();
-    }, [expandedOrderId]);
+    }, [expandedOrderId, detailRetryVersion]);
 
     useEffect(() => {
         if (!expandedReservationId) return undefined;
@@ -206,7 +234,7 @@ export default function OrdersView({
                 if (!controller.signal.aborted) setDetailError(error.message || 'Detail reservasi belum dapat dimuat.');
             });
         return () => controller.abort();
-    }, [expandedReservationId]);
+    }, [expandedReservationId, detailRetryVersion]);
 
     useEffect(() => {
         if (!reviewCafeLookupOpen) return undefined;
@@ -366,68 +394,32 @@ export default function OrdersView({
     return (
         <div className="space-y-6">
             
-            {/* 1. GREETING BANNER & STATS CARDS */}
+            {/* Visitor context and server-backed activity */}
             <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 lg:p-7 shadow-xs">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    
-                    {/* Left Greeting */}
                     <div className="space-y-2 max-w-xl">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900 border border-amber-200/60">
                             <Coffee className="h-3.5 w-3.5" />
-                            Selamat Pagi, Penikmat Seduhan
+                            Akun pengunjung
                         </span>
                         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-900 leading-tight">
-                            Selamat Pagi, {userName.split(' ')[0]}! Siap Menemukan Seduhan Kopi Terbaik Hari Ini?
+                            Halo, {userName.trim().split(/\s+/)[0] || 'Pengunjung'}
                         </h1>
-                        <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
+                        <p className="text-sm text-stone-600 leading-relaxed">
                             {selectedCafe
-                                ? `Kamu memilih ${selectedCafe.name} dari beranda. Pesan menu dan meja pilihanmu langsung di bawah ini.`
-                                : 'Jelajahi kafe yang tersedia dan kirim pesanan tunai di gerai.'}
+                                ? `${selectedCafe.name} dipilih dari beranda. Periksa menu atau jadwal reservasi dari informasi gerai.`
+                                : 'Kelola pesanan dan reservasi, atau jelajahi kafe yang tersedia.'}
                         </p>
                     </div>
 
-                    {/* Right 4 Metric Badges */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
-                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
-                            <span className="self-start px-2 py-0.5 rounded-md bg-amber-100 text-[10px] font-extrabold text-amber-900">
-                                VISITOR
-                            </span>
-                            <div className="mt-3">
-                                <span className="text-[10px] text-stone-400 block font-medium">Pangkat Explorer</span>
-                                <h4 className="text-xs font-bold text-stone-900 mt-0.5 leading-snug">Akun pengunjung</h4>
-                            </div>
+                    <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:min-w-80">
+                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-4">
+                            <span className="text-xs font-medium text-stone-600">Pesanan tercatat</span>
+                            <p className="mt-1 text-2xl font-bold text-stone-900">{visitorStats?.ordersCount ?? 0}</p>
                         </div>
-
-                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
-                            <span className="self-start px-2 py-0.5 rounded-md bg-emerald-100 text-[10px] font-extrabold text-emerald-800">
-                                Data tersimpan
-                            </span>
-                            <div className="mt-3">
-                                <span className="text-[10px] text-stone-400 block font-medium">Stempel Kartu</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.stampsCount ?? 0} cap</h4>
-                            </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
-                            <span className="self-start px-2 py-0.5 rounded-md bg-orange-100 text-[10px] font-extrabold text-orange-800">
-                                Belum tersedia
-                            </span>
-                            <div className="mt-3">
-                                <span className="text-[10px] text-stone-400 block font-medium">Saldo CafePoints</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">
-                                    Tidak ada saldo poin
-                                </h4>
-                            </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5 flex flex-col justify-between">
-                            <span className="self-start px-2 py-0.5 rounded-md bg-stone-200 text-[10px] font-extrabold text-stone-700">
-                                {visitorStats?.ordersCount ?? 0} Order
-                            </span>
-                            <div className="mt-3">
-                                <span className="text-[10px] text-stone-400 block font-medium">Kafe Dikunjungi</span>
-                                <h4 className="text-sm font-extrabold text-stone-900 mt-0.5">{visitorStats?.visitedCafesCount ?? 0} Kafe</h4>
-                            </div>
+                        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-4">
+                            <span className="text-xs font-medium text-stone-600">Kafe dikunjungi</span>
+                            <p className="mt-1 text-2xl font-bold text-stone-900">{visitorStats?.visitedCafesCount ?? 0}</p>
                         </div>
                     </div>
 
@@ -505,10 +497,10 @@ export default function OrdersView({
                 </section>
             )}
 
-            {/* 2. TWO-COLUMN: LIVE ORDER CARD (LEFT) & PASPOR KOPI DIGITAL (RIGHT) */}
+            {/* Reservation history */}
             <section className="rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs">
                 <h3 className="text-base font-bold text-stone-900">Reservasi saya</h3>
-                <p className="mt-1 text-xs text-stone-500">Reservasi menunggu konfirmasi gerai.</p>
+                <p className="mt-1 text-xs text-stone-500">Status ditampilkan dari riwayat reservasi tersimpan.</p>
                 {reservationsLoading ? (
                     <p role="status" className="mt-3 text-xs text-stone-500">Memuat riwayat reservasi…</p>
                 ) : reservationsError ? (
@@ -522,12 +514,12 @@ export default function OrdersView({
                             <li key={reservation.id} className="py-3 text-xs">
                                 <div className="flex flex-wrap justify-between gap-2">
                                     <span className="font-semibold text-stone-800">{reservation.cafe_name || ('Cafe #'+reservation.cafe_id)} · {reservation.booking_code}</span>
-                                    <span className="text-stone-600">{reservation.reservation_date} {reservation.time_slot} · {reservation.guests} tamu · {reservation.status}</span>
-                                    <button type="button" onClick={() => { setExpandedReservationId((id) => id === reservation.id ? null : reservation.id); setReservationDetail(null); }} className="font-semibold text-[#56311F] underline">{expandedReservationId === reservation.id ? 'Tutup detail' : 'Detail'}</button>
+                                    <span className="text-stone-600">{new Date(`${reservation.reservation_date}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {reservation.time_slot} · {reservation.guests} tamu · {displayStatus(reservation.status)}</span>
+                                    <button type="button" aria-expanded={expandedReservationId === reservation.id} aria-label={`${expandedReservationId === reservation.id ? 'Tutup' : 'Lihat'} detail reservasi ${reservation.booking_code}`} onClick={() => { setExpandedReservationId((id) => id === reservation.id ? null : reservation.id); setExpandedOrderId(null); setReservationDetail(null); setDetailError(''); }} className="min-h-11 rounded-lg px-3 font-semibold text-[#56311F] underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">{expandedReservationId === reservation.id ? 'Tutup detail' : 'Detail reservasi'}</button>
                                 </div>
                                 {expandedReservationId === reservation.id && (
                                     <div className="mt-2 rounded-lg bg-stone-50 p-3 text-stone-600">
-                                        {reservationDetail?.id === reservation.id ? 'Meja '+(reservationDetail.table_id ?? 'belum ditentukan')+' · '+(reservationDetail.notes || 'Tidak ada catatan tambahan.') : detailError || 'Memuat detail reservasi…'}
+                                        {reservationDetail?.id === reservation.id ? 'Meja '+(reservationDetail.table_id ?? 'belum ditentukan')+' · '+(reservationDetail.notes || 'Tidak ada catatan tambahan.') : detailError ? <><span role="alert">{detailError}</span><button type="button" onClick={() => setDetailRetryVersion((version) => version + 1)} className="ml-2 min-h-11 px-2 font-semibold text-[#56311F] underline">Coba lagi</button></> : <span role="status" aria-live="polite">Memuat detail reservasi…</span>}
                                     </div>
                                 )}
                             </li>
@@ -536,9 +528,9 @@ export default function OrdersView({
                 ) : <p className="mt-3 rounded-xl border border-dashed border-stone-200 p-5 text-center text-xs text-stone-500">Belum ada reservasi.</p>}
                 {!reservationsLoading && !reservationsError && reservationsHistory.last_page > 1 && (
                     <div className="mt-3 flex items-center justify-between text-xs text-stone-600">
-                        <button type="button" disabled={reservationsHistory.current_page <= 1} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page - 1, setReservationsPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
-                        <span>Halaman {reservationsHistory.current_page} dari {reservationsHistory.last_page}</span>
-                        <button type="button" disabled={reservationsHistory.current_page >= reservationsHistory.last_page} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page + 1, setReservationsPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
+                            <button type="button" aria-label="Halaman reservasi sebelumnya" disabled={reservationsHistory.current_page <= 1} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page - 1, setReservationsPage)} className="min-h-11 rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
+                        <span aria-live="polite">Halaman {reservationsHistory.current_page} dari {reservationsHistory.last_page}</span>
+                        <button type="button" aria-label="Halaman reservasi berikutnya" disabled={reservationsHistory.current_page >= reservationsHistory.last_page} onClick={() => updateHistoryPage('reservations_page', reservationsHistory.current_page + 1, setReservationsPage)} className="min-h-11 rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
                     </div>
                 )}
             </section>
@@ -564,18 +556,18 @@ export default function OrdersView({
                                 <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                                     <div>
                                         <p className="text-sm font-semibold text-stone-900">{order.cafe_name || ('Cafe #'+order.cafe_id)} · {order.order_code}</p>
-                                        <p className="mt-1 text-xs text-stone-500">{order.order_type} · {order.status} · {new Date(order.ordered_at).toLocaleString('id-ID')}</p>
-                                        <p className="mt-1 text-[11px] text-amber-900">{order.payment_status === 'paid' ? 'Pembayaran terkonfirmasi' : 'Tunai di gerai · pembayaran belum dikonfirmasi'}</p>
-                                        <button type="button" onClick={() => { setExpandedOrderId((id) => id === order.id ? null : order.id); setOrderDetail(null); }} className="mt-2 text-xs font-semibold text-[#56311F] underline">{expandedOrderId === order.id ? 'Tutup detail' : 'Detail pesanan'}</button>
+                                        <p className="mt-1 text-xs text-stone-600">{order.order_type === 'dine-in' ? 'Makan di tempat' : order.order_type === 'take-away' ? 'Bawa pulang' : order.order_type} · {displayStatus(order.status)} · {new Date(order.ordered_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })}</p>
+                                        <p className="mt-1 text-xs text-amber-900">Status pembayaran: {paymentStatusLabels[order.payment_status] || (order.payment_status ? `Status: ${order.payment_status}` : 'Belum tersedia')}</p>
+                                        <button type="button" aria-expanded={expandedOrderId === order.id} aria-label={`${expandedOrderId === order.id ? 'Tutup' : 'Lihat'} detail pesanan ${order.order_code}`} onClick={() => { setExpandedOrderId((id) => id === order.id ? null : order.id); setExpandedReservationId(null); setOrderDetail(null); setDetailError(''); }} className="mt-2 min-h-11 rounded-lg px-2 text-xs font-semibold text-[#56311F] underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">{expandedOrderId === order.id ? 'Tutup detail' : 'Detail pesanan'}</button>
                                         {expandedOrderId === order.id && (
                                             <div className="mt-2 rounded-lg bg-stone-50 p-3 text-xs text-stone-600">
                                                 {orderDetail?.order?.id === order.id
-                                                    ? <ul>{orderDetail.items.map((item) => <li key={item.menu_item_id}>Menu #{item.menu_item_id} × {item.quantity} · Rp {Number(item.total_price).toLocaleString('id-ID')}</li>)}</ul>
-                                                    : detailError || 'Memuat detail pesanan…'}
+                                                    ? <ul>{orderDetail.items.map((item) => <li key={item.menu_item_id}>Menu #{item.menu_item_id} × {item.quantity} · {formatRupiah(item.total_price)}</li>)}</ul>
+                                                    : detailError ? <><span role="alert">{detailError}</span><button type="button" onClick={() => setDetailRetryVersion((version) => version + 1)} className="ml-2 min-h-11 px-2 font-semibold text-[#56311F] underline">Coba lagi</button></> : <span role="status" aria-live="polite">Memuat detail pesanan…</span>}
                                             </div>
                                         )}
                                     </div>
-                                    <span className="text-sm font-bold text-[#56311F]">Rp {Number(order.total_amount).toLocaleString('id-ID')}</span>
+                                    <span className="text-sm font-bold text-[#56311F]">{formatRupiah(order.total_amount)}</span>
                                 </li>
                             ))}
                         </ul>
@@ -588,107 +580,39 @@ export default function OrdersView({
                     )}
                     {!ordersLoading && !ordersError && ordersHistory.last_page > 1 && (
                         <div className="flex items-center justify-between text-xs text-stone-600">
-                            <button type="button" disabled={ordersHistory.current_page <= 1} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page - 1, setOrdersPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
-                            <span>Halaman {ordersHistory.current_page} dari {ordersHistory.last_page}</span>
-                            <button type="button" disabled={ordersHistory.current_page >= ordersHistory.last_page} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page + 1, setOrdersPage)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
+                            <button type="button" aria-label="Halaman pesanan sebelumnya" disabled={ordersHistory.current_page <= 1} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page - 1, setOrdersPage)} className="min-h-11 rounded-lg border px-3 py-2 disabled:opacity-40">Sebelumnya</button>
+                            <span aria-live="polite">Halaman {ordersHistory.current_page} dari {ordersHistory.last_page}</span>
+                            <button type="button" aria-label="Halaman pesanan berikutnya" disabled={ordersHistory.current_page >= ordersHistory.last_page} onClick={() => updateHistoryPage('orders_page', ordersHistory.current_page + 1, setOrdersPage)} className="min-h-11 rounded-lg border px-3 py-2 disabled:opacity-40">Berikutnya</button>
                         </div>
                     )}
                 </div>
 
-                {/* RIGHT COLUMN: PASPOR KOPI DIGITAL */}
-                <div className="lg:col-span-5 rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs flex flex-col justify-between space-y-4">
+                <div className="lg:col-span-5 flex flex-col justify-between space-y-4 rounded-3xl border border-[#EFEAE3] bg-white p-6 shadow-xs">
                     <div>
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-md bg-[#56311F] text-white flex items-center justify-center">
-                                    <Coffee className="h-3.5 w-3.5" />
-                                </div>
-                                Paspor Kopi Digital
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={onOpenVoucherModal}
-                                className="text-xs font-bold text-[#56311F] hover:underline flex items-center gap-0.5"
-                            >
-                                Riwayat Stamp <ChevronRight className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                        <p className="text-xs text-stone-500 mt-2 leading-relaxed">
-                            Kumpulkan 8 cap di kafe partner untuk menikmati <span className="font-bold text-stone-800">1 Cup Manual Brew Gratis</span> pilihanmu.
+                        <h3 className="flex items-center gap-2 text-base font-bold text-stone-900">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#56311F] text-white"><Gift aria-hidden="true" className="h-4 w-4" /></span>
+                            Reward dan voucher
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                            Program reward dan penukaran voucher belum tersedia. Tidak ada cap, poin, atau hadiah yang dapat diklaim.
                         </p>
                     </div>
-
-                    <div className="grid grid-cols-4 gap-2.5 py-1">
-                        {stamps.map((s) => (
-                            <div
-                                key={s.id}
-                                className={`relative p-2.5 rounded-2xl flex flex-col items-center justify-center text-center transition ${
-                                    s.isReward
-                                        ? 'border-2 border-dashed border-amber-400 bg-amber-50/50 text-[#56311F]'
-                                        : s.stamped
-                                        ? 'border border-[#EFE9E2] bg-[#FAF8F5] text-stone-800'
-                                        : 'border border-stone-200 bg-stone-50 text-stone-400'
-                                }`}
-                            >
-                                {s.stamped ? (
-                                    <>
-                                        <div className="relative mb-1">
-                                            <div className="h-8 w-8 rounded-full bg-[#56311F] text-amber-100 flex items-center justify-center shadow-2xs">
-                                                <Coffee className="h-4 w-4" />
-                                            </div>
-                                            <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-bold">
-                                                ✓
-                                            </span>
-                                        </div>
-                                        <span className="text-[10px] font-bold tracking-tight truncate w-full">
-                                            {s.name}
-                                        </span>
-                                    </>
-                                ) : cafe.canReserve ? (
-                                    <>
-                                        <div className="relative mb-1">
-                                            <div className="h-8 w-8 rounded-full bg-amber-100/70 text-[#56311F] flex items-center justify-center">
-                                                <Gift className="h-4 w-4 text-[#56311F]" />
-                                            </div>
-                                            <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-[#56311F] text-white flex items-center justify-center text-[9px] font-bold">
-                                                8
-                                            </span>
-                                        </div>
-                                        <span className="text-[10px] font-bold tracking-tight text-[#56311F] truncate w-full">
-                                            {s.name}
-                                        </span>
-                                    </>
-                                ) : <span className="flex-1 rounded-xl border border-stone-200 bg-stone-100 py-2.5 text-center text-xs text-stone-500">Operasional ditangguhkan</span>}
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className="pt-2 border-t border-stone-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                        <span className="text-xs text-stone-500 font-medium">
-                            Cap dihitung dari catatan gerai. Penukaran reward belum tersedia.
-                        </span>
-                        <button
-                            type="button"
-                            onClick={onOpenVoucherModal}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
-                        >
-                            <Gift className="h-3.5 w-3.5" />
-                            Tukarkan Voucher
-                        </button>
-                    </div>
+                    <button type="button" onClick={onOpenVoucherModal} className="min-h-11 self-start rounded-xl border border-stone-300 px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">
+                        Lihat informasi
+                    </button>
                 </div>
 
             </div>
 
-            {/* 3. SECTION: KOLEKSI KEDAI PILIHAN SAYA */}
+            {/* Recommendations currently loaded in the initial dashboard context */}
             <section className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
                         <h2 className="text-xl font-bold text-stone-900 tracking-tight">
-                            Koleksi Kedai Pilihan Saya
+                            Kafe yang ditampilkan
                         </h2>
-                        <p className="text-xs text-stone-500 mt-0.5">
-                            Kafe favorit tersimpan dengan status operasional & ketersediaan fasilitas real-time.
+                        <p className="mt-1 max-w-2xl text-sm text-stone-600">
+                            Daftar ini berisi kafe dari rekomendasi yang sudah dimuat. Status gerai berasal dari data tersimpan dan bukan informasi ketersediaan meja langsung.
                         </p>
                     </div>
 
@@ -696,7 +620,8 @@ export default function OrdersView({
                         <button
                             type="button"
                             onClick={() => setActiveFilter('semua')}
-                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
+                            aria-pressed={activeFilter === 'semua'}
+                            className={`min-h-11 rounded-full px-3 py-1.5 text-xs font-bold transition whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${
                                 activeFilter === 'semua'
                                     ? 'bg-[#56311F] text-white shadow-xs'
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
@@ -707,7 +632,8 @@ export default function OrdersView({
                         <button
                             type="button"
                             onClick={() => setActiveFilter('buka')}
-                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
+                            aria-pressed={activeFilter === 'buka'}
+                            className={`min-h-11 rounded-full px-3 py-1.5 text-xs font-bold transition whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${
                                 activeFilter === 'buka'
                                     ? 'bg-[#56311F] text-white shadow-xs'
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
@@ -718,7 +644,8 @@ export default function OrdersView({
                         <button
                             type="button"
                             onClick={() => setActiveFilter('wfc')}
-                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap ${
+                            aria-pressed={activeFilter === 'wfc'}
+                            className={`min-h-11 rounded-full px-3 py-1.5 text-xs font-bold transition whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${
                                 activeFilter === 'wfc'
                                     ? 'bg-[#56311F] text-white shadow-xs'
                                     : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
@@ -726,15 +653,25 @@ export default function OrdersView({
                         >
                             Banyak Colokan / WFC ({wfcCafesCount})
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveFilter('favorit')}
+                            aria-pressed={activeFilter === 'favorit'}
+                            className={`min-h-11 rounded-full px-3 py-1.5 text-xs font-bold transition whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${activeFilter === 'favorit' ? 'bg-[#56311F] text-white shadow-xs' : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-50'}`}
+                        >
+                            Favorit di daftar ini ({filteredCafes.filter((cafe) => favorites?.[cafe.id]).length})
+                        </button>
                     </div>
                 </div>
+
+                {favoriteError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{favoriteError}</p>}
 
                 {filteredCafes.length === 0 ? (
                     <div className="rounded-3xl border border-dashed border-[#DFD6CB] bg-white p-10 text-center">
                         <Coffee className="mx-auto mb-3 h-8 w-8 text-stone-300" />
-                        <h3 className="text-sm font-bold text-stone-800">Belum ada kafe terdaftar</h3>
+                        <h3 className="text-sm font-bold text-stone-800">Tidak ada kafe pada daftar ini</h3>
                         <p className="mt-1 text-xs text-stone-500">
-                            Kafe yang didaftarkan oleh owner kafe akan langsung muncul di sini untuk dipesan.
+                            {activeFilter === 'favorit' ? 'Belum ada kafe favorit pada daftar yang sudah dimuat. Cari kafe di tab Jelajahi untuk melihat atau menyimpan favorit lainnya.' : 'Coba ubah filter atau jelajahi kafe lain.'}
                         </p>
                     </div>
                 ) : (
@@ -751,9 +688,15 @@ export default function OrdersView({
                             <div>
                                 <div className="relative h-48 w-full bg-stone-200 overflow-hidden">
                                     <img
-                                        src={cafe.image}
+                                        src={cafe.image || cafe.image_url || '/images/cafe-placeholder.svg'}
                                         alt={cafe.name}
+                                        loading="lazy"
                                         className="h-full w-full object-cover transition duration-300 hover:scale-105"
+                                        onError={(event) => {
+                                            if (event.currentTarget.dataset.fallbackApplied) return;
+                                            event.currentTarget.dataset.fallbackApplied = 'true';
+                                            event.currentTarget.src = '/images/cafe-placeholder.svg';
+                                        }}
                                     />
                                     <div className="absolute top-3 left-3">
                                         {cafe.isOpen ? (
@@ -771,28 +714,31 @@ export default function OrdersView({
                                     <button
                                         type="button"
                                         onClick={() => toggleFavorite(cafe.id)}
-                                        className="absolute top-3 right-3 h-8 w-8 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-rose-500 shadow-xs hover:bg-white transition"
-                                        title="Favorit"
+                                        disabled={favoritePendingIds?.has?.(cafe.id) || favoritePendingIds?.has?.(Number(cafe.id))}
+                                        aria-busy={favoritePendingIds?.has?.(cafe.id) || favoritePendingIds?.has?.(Number(cafe.id))}
+                                        aria-label={(favoritePendingIds?.has?.(cafe.id) || favoritePendingIds?.has?.(Number(cafe.id))) ? `Menyimpan perubahan favorit ${cafe.name}` : favorites?.[cafe.id] ? `Hapus ${cafe.name} dari favorit` : `Tambahkan ${cafe.name} ke favorit`}
+                                        aria-pressed={Boolean(favorites?.[cafe.id])}
+                                        className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white/95 text-rose-600 shadow-sm transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:cursor-wait disabled:opacity-60"
                                     >
-                                        <Heart className={`h-4 w-4 ${favorites[cafe.id] ? 'fill-rose-500 text-rose-500' : 'text-stone-400'}`} />
+                                        <Heart aria-hidden="true" className={`h-5 w-5 ${favorites?.[cafe.id] ? 'fill-rose-500 text-rose-500' : 'text-stone-500'}`} />
                                     </button>
                                 </div>
 
                                 <div className="p-5 space-y-3">
                                     <span className="text-[11px] font-semibold text-stone-500 block">
-                                        {cafe.area}
+                                        {cafe.area || 'Lokasi belum tersedia'}
                                     </span>
 
                                     <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-base font-bold text-stone-900">{cafe.name}</h3>
-                                        <div className="flex items-center gap-1 text-xs font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-md">
-                                            <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                                            <span>{cafe.rating}</span>
-                                        </div>
+                                        <h3 className="break-words text-base font-bold text-stone-900">{cafe.name}</h3>
+                                        {cafe.rating != null ? <div className="flex shrink-0 items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
+                                            <Star aria-hidden="true" className="h-3 w-3 fill-amber-500 text-amber-500" />
+                                            <span>{Number(cafe.rating).toFixed(1)}</span>
+                                        </div> : <span className="shrink-0 text-xs text-stone-500">Belum ada rating</span>}
                                     </div>
 
                                     <p className="text-xs text-stone-500 font-medium">
-                                        {cafe.style}
+                                        {cafe.avgPrice && cafe.avgPrice !== 'Harga belum tersedia' ? `Kisaran harga: ${cafe.avgPrice}` : 'Kisaran harga belum tersedia'}
                                     </p>
 
                                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -804,42 +750,30 @@ export default function OrdersView({
                                                 {tag}
                                             </span>
                                         ))}
-                                        {cafe.seatsAlert && (
-                                            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
-                                                {cafe.seatsAlert}
-                                            </span>
-                                        )}
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="p-5 pt-0 flex items-center gap-2">
+                            <div className="flex flex-wrap gap-2 p-5 pt-0">
                                 {cafe.canOrderNow ? (
                                     <button
                                         type="button"
                                         onClick={() => onOpenOrderModal(cafe)}
-                                        className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#432516] transition active:scale-[0.99]"
+                                        className="min-h-11 flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#56311F] px-3 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#432516] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
                                     >
                                         <Coffee className="h-3.5 w-3.5" />
                                         Pesan tunai di gerai
                                     </button>
-                                ) : (
+                                ) : cafe.canReserve ? (
                                     <button
                                         type="button"
                                         onClick={() => onOpenReservationModal(cafe)}
-                                        className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 hover:border-stone-400 transition"
+                                        className="min-h-11 flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm font-bold text-stone-700 hover:bg-stone-50 hover:border-stone-400 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
                                     >
                                         <Calendar className="h-3.5 w-3.5 text-stone-500" />
-                                        Reservasi Meja Nanti
+                                        Cek reservasi
                                     </button>
-                                )}
-
-                                <button
-                                    type="button"
-                                    className="h-9 w-9 rounded-xl border border-stone-200 bg-white flex items-center justify-center text-stone-500 hover:bg-stone-50 transition shrink-0"
-                                >
-                                    <Share2 className="h-4 w-4" />
-                                </button>
+                                ) : <span className="min-h-11 flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-3 text-center text-sm text-stone-600">Operasional belum tersedia</span>}
                             </div>
                         </div>
                     ))}

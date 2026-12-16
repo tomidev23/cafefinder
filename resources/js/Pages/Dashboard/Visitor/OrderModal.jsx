@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Coffee, Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Coffee, Minus, Plus } from 'lucide-react';
 import { jsonRequest } from '@/utils/jsonRequest';
+import VisitorDialog from './VisitorDialog';
 
 const money = (value) => new Intl.NumberFormat('id-ID', {
     style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
@@ -16,11 +17,14 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [savedOrder, setSavedOrder] = useState(null);
+    const submissionActive = useRef(false);
 
     const storageKey = `visitor-order:${cafe?.id}`;
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) return undefined;
+        const controller = new AbortController();
+        setBusy(false);
         setTableId('');
         setNote('');
         setError('');
@@ -30,21 +34,27 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
             const pending = JSON.parse(window.sessionStorage.getItem(storageKey) ?? 'null');
             if (pending?.reference) {
                 setBusy(true);
-                jsonRequest('visitor.orders.recover', { params: { reference: pending.reference, cafe_id: cafe.id } })
+                jsonRequest('visitor.orders.recover', { params: { reference: pending.reference, cafe_id: cafe.id }, signal: controller.signal })
                     .then(({ order }) => {
+                        if (controller.signal.aborted) return;
                         window.sessionStorage.removeItem(storageKey);
                         setSavedOrder(order);
                         onOrderComplete?.(order);
                     })
                     .catch((failure) => {
+                        if (controller.signal.aborted) return;
                         if (failure.status === 404) window.sessionStorage.removeItem(storageKey);
                         else setError(failure.message || 'Status pesanan belum dapat dipastikan. Muat ulang untuk memeriksa kembali.');
                     })
-                    .finally(() => setBusy(false));
+                    .finally(() => {
+                        if (!controller.signal.aborted) setBusy(false);
+                    });
             }
         } catch {
             window.sessionStorage.removeItem(storageKey);
         }
+
+        return () => controller.abort();
     }, [isOpen, cafe?.id]);
 
     useEffect(() => {
@@ -85,13 +95,17 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
 
     const selected = items.filter((item) => item.qty > 0);
     const subtotal = selected.reduce((sum, item) => sum + Number(item.price) * item.qty, 0);
-    const update = (id, delta) => setItems((current) => current.map((item) => (
+    const update = (id, delta) => setCatalog((current) => ({
+        ...current,
+        menuItems: current.menuItems.map((item) => (
         String(item.id) === String(id)
             ? { ...item, qty: Math.min(99, Math.max(0, item.qty + delta)) }
             : item
-    )));
+        )),
+    }));
 
     const submit = async () => {
+        if (submissionActive.current || busy) return;
         if (!isAuthenticated) {
             setError('Masuk dan verifikasi email terlebih dahulu untuk memesan.');
             return;
@@ -100,6 +114,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
             setError('Pilih setidaknya satu menu.');
             return;
         }
+        submissionActive.current = true;
         setBusy(true);
         setError('');
         try {
@@ -125,22 +140,22 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
             if (failure.status === 422) window.sessionStorage.removeItem(storageKey);
             setError(failure.message || 'Pesanan belum terkonfirmasi. Periksa histori sebelum mencoba kembali.');
         } finally {
+            submissionActive.current = false;
             setBusy(false);
         }
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4" role="presentation">
-            <section role="dialog" aria-modal="true" aria-labelledby="visitor-order-title" className="my-6 w-full max-w-2xl overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
-                <header className="flex items-center justify-between border-b border-stone-200 bg-[#FAF8F5] px-6 py-4">
-                    <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-amber-900">Pesanan ke gerai</p>
-                        <h2 id="visitor-order-title" className="mt-1 text-xl font-bold text-stone-900">{cafe?.name}</h2>
-                    </div>
-                    <button type="button" onClick={onClose} aria-label="Tutup dialog pesanan" className="rounded-full p-2 text-stone-500 hover:bg-stone-200"><X className="h-5 w-5" /></button>
-                </header>
-
-                <div className="max-h-[70vh] space-y-5 overflow-y-auto p-6">
+        <VisitorDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title={cafe?.name || 'Pesanan kafe'}
+            eyebrow="Pesanan ke gerai"
+            maxWidth="2xl"
+            closeDisabled={busy}
+            closeLabel="Tutup dialog pesanan"
+        >
+                <div className="min-h-0 space-y-5 overflow-y-auto p-4 sm:p-6">
                     {savedOrder ? (
                         <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
                             <div className="flex items-center gap-2 font-bold text-emerald-900"><CheckCircle2 className="h-5 w-5" />Pesanan tercatat, menunggu konfirmasi gerai</div>
@@ -151,7 +166,7 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                     ) : (
                         <>
                             {!isAuthenticated && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Masuk dan verifikasi email sebelum mengirim pesanan.</p>}
-                            {catalog.loading && <p role="status" className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Memuat menu dan meja gerai…</p>}
+                            {catalog.loading && <p role="status" aria-live="polite" className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Memuat menu dan meja gerai…</p>}
                             {!catalog.loading && error && catalog.cafeId === cafe?.id && (
                                 <button type="button" onClick={() => setCatalogAttempt((attempt) => attempt + 1)} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50">Coba muat menu lagi</button>
                             )}
@@ -188,13 +203,12 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                     {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
                 </div>
 
-                <footer className="flex items-center justify-between gap-3 border-t border-stone-200 px-6 py-4">
+                <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-200 px-4 py-4 sm:px-6">
                     {!savedOrder && <span className="text-sm font-bold text-stone-800">{money(subtotal)}</span>}
-                    <button type="button" disabled={busy || catalog.loading || Boolean(savedOrder) || selected.length === 0} onClick={() => void submit()} className="ml-auto rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    <button type="button" disabled={busy || catalog.loading || Boolean(savedOrder) || selected.length === 0} onClick={() => void submit()} className="ml-auto min-h-11 rounded-xl bg-[#56311F] px-5 py-3 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:opacity-50">
                         {busy ? 'Memproses...' : savedOrder ? 'Pesanan tersimpan' : 'Kirim pesanan'}
                     </button>
                 </footer>
-            </section>
-        </div>
+        </VisitorDialog>
     );
 }

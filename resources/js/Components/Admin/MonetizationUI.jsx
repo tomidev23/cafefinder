@@ -17,9 +17,9 @@ export function FilterPanel({ action, filters = {}, fields = [], exportType }) {
         form.get(route(action), { preserveScroll: true, preserveState: true, replace: true });
     };
     const exportTypes = Array.isArray(exportType) ? exportType : (exportType ? [exportType] : []);
-    const fieldClass = 'block w-full rounded-lg border-stone-300 bg-white py-2.5 text-xs text-stone-800 focus:border-amber-800 focus:ring-amber-800 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100';
+    const fieldClass = 'block min-h-10 w-full rounded-lg border-stone-300 bg-white py-2.5 text-xs text-stone-800 focus:border-amber-800 focus:ring-amber-800 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100';
 
-    return <form onSubmit={submit} className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+    return <form onSubmit={submit} aria-busy={form.processing} className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {fields.map((field) => <label key={field.name} className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">{field.label}
                 {field.type === 'select' ? <select value={form.data[field.name] ?? ''} onChange={(event) => form.setData(field.name, event.target.value)} className={`mt-1 ${fieldClass}`}><option value="">{field.placeholder ?? 'Semua'}</option>{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
@@ -30,17 +30,18 @@ export function FilterPanel({ action, filters = {}, fields = [], exportType }) {
                 <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Sampai<input type="date" value={form.data.to ?? ''} onChange={(event) => form.setData('to', event.target.value)} className={`mt-1 ${fieldClass}`} /></label>
             </>}
         </div>
-        {form.errors && Object.keys(form.errors).length > 0 && <p role="alert" className="mt-3 text-xs text-rose-700">{Object.values(form.errors).join(' ')}</p>}
+        {form.errors && Object.keys(form.errors).length > 0 && <p role="alert" className="mt-3 text-xs text-rose-700 dark:text-rose-300">{Object.values(form.errors).join(' ')}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={form.processing} className="rounded-lg bg-[#56311F] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#70422B] disabled:opacity-60">{form.processing ? 'Memuat…' : 'Terapkan filter'}</button>
-            {exportTypes.map((type) => <a key={type} href={route('admin.monetization.export', { ...form.data, type })} className="rounded-lg border border-stone-200 px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800">{type === 'receipts' ? 'Ekspor gross receipts CSV' : 'Ekspor CSV'}</a>)}
+            <button type="submit" disabled={form.processing} className="cf-focus-visible min-h-10 rounded-lg bg-[var(--cf-brand-primary)] px-4 text-xs font-bold text-white transition hover:bg-[var(--cf-brand-primary-hover)] disabled:cursor-wait disabled:opacity-60">{form.processing ? 'Memuat…' : 'Terapkan filter'}</button>
+            {exportTypes.map((type) => <a key={type} href={route('admin.monetization.export', { ...form.data, type })} className="cf-focus-visible inline-flex min-h-10 items-center rounded-lg border border-stone-200 px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800">{type === 'receipts' ? 'Ekspor penerimaan terverifikasi (CSV)' : `Ekspor ${type === 'invoices' ? 'invoice' : type === 'payments' ? 'pembayaran' : type === 'subscriptions' ? 'langganan' : 'data'} (CSV)`}</a>)}
+            {form.processing && <p role="status" className="text-xs text-stone-500 dark:text-stone-400">Memuat hasil filter…</p>}
         </div>
     </form>;
 }
 
 export function TableFrame({ children, empty, emptyTitle = 'Belum ada data', emptyDetail = 'Data akan muncul setelah catatan subscription tersedia.' }) {
     return <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-        {empty ? <EmptyState title={emptyTitle} detail={emptyDetail} /> : <div className="overflow-x-auto">{children}</div>}
+        {empty ? <EmptyState title={emptyTitle} detail={emptyDetail} /> : <div role="region" aria-label="Tabel pemantauan, gulir horizontal jika diperlukan" tabIndex={0} className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-800">{children}</div>}
     </div>;
 }
 

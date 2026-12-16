@@ -14,7 +14,7 @@ export default function PosSessionsIndex({ sessions, cafes, filters, summary }) 
         form.get(route('admin.pos-sessions.index'), { preserveScroll: true, preserveState: true, replace: true });
     };
 
-    return <AdminLayout title="POS Sessions">
+    return <AdminLayout title="Sesi POS">
         <div className="space-y-5">
             <PageHeading eyebrow="Operasional kasir" title="POS Sessions" description="Riwayat shift dan ringkasan kas berdasarkan order serta payment yang tercatat." count={sessions.total} />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Shift" value={number(summary.shifts)} detail={`${number(summary.open)} berlangsung · ${number(summary.closed)} ditutup`} /><SummaryCard label="Transaksi dibayar" value={number(summary.transactions)} /><SummaryCard label="Nilai penjualan" value={money(summary.salesAmount)} detail="Payment paid pada transaksi POS selesai." /><SummaryCard label="Tunai · expected cash shift aktif" value={money(summary.cashAmount)} detail={`Expected pada shift aktif: ${money(summary.expectedOpenCash)}`} /></div>

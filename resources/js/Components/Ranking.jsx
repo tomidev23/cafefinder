@@ -92,7 +92,7 @@ function SideCard({ cafe, rank, intent = null }) {
             viewport={{ once: true, margin: '-50px' }}
             whileHover={{ y: -6, transition: { duration: 0.25 } }}
             transition={{ duration: 0.5, ease: 'easeOut' }}
-            className="flex flex-col justify-between rounded-3xl border border-stone-200 bg-white p-4 shadow-sm shadow-stone-200/60 transition hover:shadow-md dark:border-stone-800 dark:bg-stone-900 dark:shadow-stone-950/60"
+            className="cf-card-surface flex flex-col justify-between p-4 transition hover:shadow-md"
         >
             {/* Rank Badge + Info Row */}
             <div>
@@ -426,7 +426,7 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                                 return (
                                     <article
                                         key={cafe.id || cafe.name}
-                                        className="rounded-2xl border border-stone-200 bg-white p-3 shadow-sm dark:border-stone-800 dark:bg-stone-900"
+                                        className="cf-card-surface rounded-2xl p-3"
                                     >
                                         <div className="flex items-start gap-3">
                                             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
@@ -493,7 +493,7 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                         </div>
                     </>
                 ) : (
-                    <div className="mt-10 flex flex-col items-center gap-3 rounded-3xl border border-stone-200 bg-white p-12 text-center dark:border-stone-800 dark:bg-stone-900">
+                    <div className="cf-card-surface mt-10 flex flex-col items-center gap-3 p-12 text-center">
                         <SearchX className="h-10 w-10 text-stone-300" />
                         <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
                             Belum ada data kafe untuk wilayah ini.

@@ -14,9 +14,9 @@ export default function ReservationsIndex({ reservations, cafes, filters, summar
         form.get(route('admin.reservations.index'), { preserveScroll: true, preserveState: true, replace: true });
     };
 
-    return <AdminLayout title="Reservations">
+    return <AdminLayout title="Reservasi">
         <div className="space-y-5">
-            <PageHeading eyebrow="Layanan gerai" title="Reservations" description="Monitoring read-only reservasi lintas gerai, termasuk gerai archived dan suspended." count={reservations.total} />
+            <PageHeading eyebrow="Layanan gerai" title="Reservasi" description="Pemantauan hanya-baca lintas gerai, termasuk gerai arsip dan ditangguhkan." count={reservations.total} />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Reservasi" value={number(summary.total)} detail="Jumlah record pada periode dan gerai terpilih." /><SummaryCard label="Jumlah tamu" value={number(summary.guests)} /><SummaryCard label="Pending · confirmed" value={`${number(summary.pending)} · ${number(summary.confirmed)}`} /><SummaryCard label="Selesai · batal · ditolak" value={`${number(summary.completed)} · ${number(summary.cancelled)} · ${number(summary.rejected)}`} /></div>
             <form onSubmit={submit} aria-busy={form.processing} className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2 xl:grid-cols-4">
                 <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Kode reservasi<input value={form.data.search} onChange={(event) => form.setData('search', event.target.value)} maxLength={100} placeholder="Cari kode booking" className={inputClass} /></label>

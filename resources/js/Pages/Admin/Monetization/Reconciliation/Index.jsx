@@ -13,7 +13,7 @@ export default function Index({ issues, scheduledApplications, webhookEvents, fi
         { name: 'period', label: 'Periode', type: 'select', options: [{ value: 'today', label: 'Hari ini' }, { value: '7d', label: '7 hari terakhir' }, { value: '30d', label: '30 hari terakhir' }, { value: 'month', label: 'Bulan ini' }, { value: 'custom', label: 'Rentang khusus' }] },
         { name: 'reason', label: 'Reason code', type: 'select', options: reasons.map((value) => ({ value, label: value.replaceAll('_', ' ') })) },
     ];
-    return <AdminLayout title="Reconciliation Monitoring"><div className="space-y-5">
+    return <AdminLayout title="Pemantauan rekonsiliasi"><div className="space-y-5">
         <PageHeading eyebrow="Kontrol operasional pembayaran · read-only" title="Reconciliation monitoring" description={`Periode ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta. Pending application pada periode mendatang adalah status normal.`} />
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">{readOnlyNotice}</p>
         <FilterPanel action="admin.monetization.reconciliation.index" filters={filters} fields={fields} />

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Store, QrCode, ChartColumnIncreasing, BadgeCheck } from 'lucide-react';
+import { Store, Coffee, Clock3, BadgeCheck } from 'lucide-react';
 import { div as motionDiv } from 'framer-motion/m';
 import ScrollWordReveal from './ScrollWordReveal';
 
@@ -19,9 +19,9 @@ export default function OwnerCta() {
 
                     <div className="mt-6 grid gap-3 sm:grid-cols-3">
                         {[
-                            { icon: Store, title: 'Listing kafe', desc: 'Area, jam buka, dan menu unggulan.' },
-                            { icon: QrCode, title: 'Pesan & bayar', desc: 'Order kasir via app dan QRIS.' },
-                            { icon: ChartColumnIncreasing, title: 'Data kunjungan', desc: 'Lihat spot favorit dan jam sibuk.' },
+                            { icon: Store, title: 'Profil gerai', desc: 'Area, alamat, dan informasi kafe.' },
+                            { icon: Coffee, title: 'Menu & pesanan', desc: 'Kelola menu dan pesanan dari pelanggan.' },
+                            { icon: Clock3, title: 'Jam operasional', desc: 'Atur informasi waktu layanan gerai.' },
                         ].map((item) => {
                             const Icon = item.icon;
                             return (
@@ -29,7 +29,7 @@ export default function OwnerCta() {
                                     key={item.title}
                                     whileHover={{ y: -4, scale: 1.02 }}
                                     transition={{ duration: 0.2 }}
-                                    className="rounded-2xl border border-white/10 bg-white/5 p-4"
+                                    className="cf-motion-hover rounded-2xl border border-white/10 bg-white/5 p-4"
                                 >
                                     <Icon className="h-5 w-5 text-amber-300" />
                                     <h3 className="mt-3 text-sm font-semibold text-white">{item.title}</h3>
@@ -42,13 +42,13 @@ export default function OwnerCta() {
                     <div className="mt-6 flex flex-wrap gap-3">
                         <Link
                             href={route('pricing')}
-                            className="rounded-full bg-amber-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-amber-950 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-950"
+                            className="cf-action-primary cf-action-pill cf-focus-visible px-5 py-3 text-sm font-semibold focus-visible:ring-offset-2 focus-visible:ring-offset-stone-950"
                         >
                             Lihat paket promosi
                         </Link>
                         <Link
                             href={route('login', { role: 'owner' })}
-                            className="rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-950"
+                            className="cf-focus-visible rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-950"
                         >
                             Lihat portal pemilik
                         </Link>
@@ -60,12 +60,12 @@ export default function OwnerCta() {
                         <div className="flex items-center gap-3">
                             <img src="/img/logo/logocfwhite.svg" alt="logo CafeFinder" className="h-10 w-10 " />
                             <figcaption className="text-xs text-stone-300">
-                                <p className="font-semibold text-white">Testimoni Mitra Kafe</p>
-                                <p>Pengalaman mitra komunitas CafeFinder</p>
+                                <p className="font-semibold text-white">Informasi gerai yang jelas</p>
+                                <p>Data profil ditampilkan untuk membantu discovery.</p>
                             </figcaption>
                         </div>
                         <blockquote className="mt-4 text-sm leading-6 text-stone-200">
-                            “Listing yang terstruktur membantu pengunjung baru cepat tahu info WiFi, kapasitas colokan, dan menu andalan sebelum datang ke lokasi.”
+                            Tampilkan area, alamat, jam operasional, fasilitas, dan menu berdasarkan informasi gerai yang Anda kelola.
                         </blockquote>
                     </div>
 

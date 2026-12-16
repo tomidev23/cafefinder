@@ -4,18 +4,9 @@ import LazyComponent from '@/Components/LazyComponent';
 import {
     Coffee,
     Search,
-    MapPin,
-    Bell,
-    Plus,
-    X,
     User,
     LogOut,
-    UserCheck,
-    Compass,
     Trophy,
-    Tag,
-    Users,
-    Receipt
 } from 'lucide-react';
 
 import { jsonRequest } from '@/utils/jsonRequest';
@@ -32,6 +23,21 @@ const loadBeansModal = () => import('./Visitor/BeansModal');
 const loadSeatingModal = () => import('./Visitor/SeatingModal');
 const loadCuppingModal = () => import('./Visitor/CuppingModal');
 
+const snapshotFavoriteMutationVersions = (cafes, mutationVersions) => new Map(
+    cafes.map((cafe) => {
+        const id = String(cafe.id);
+
+        return [id, mutationVersions.current.get(id) ?? 0];
+    }),
+);
+
+const canApplyFavoriteResponse = (cafeId, versionSnapshot, pendingIds, mutationVersions) => {
+    const id = String(cafeId);
+
+    return !pendingIds.current.has(id)
+        && (mutationVersions.current.get(id) ?? 0) === versionSnapshot.get(id);
+};
+
 function ModalLoadingFallback() {
     return (
         <div role="status" aria-live="polite" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/45 p-4">
@@ -44,12 +50,13 @@ function ModalLoadingFallback() {
 
 function ModalErrorFallback({ onRetry, onClose, message }) {
     return (
-        <div role="alert" className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/50 p-4">
+        <div role="alertdialog" aria-modal="true" aria-labelledby="visitor-modal-load-error-title" tabIndex={-1} className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/50 p-4">
             <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-stone-900">
-                <p className="text-sm text-stone-700 dark:text-stone-200">{message}</p>
+                <h2 id="visitor-modal-load-error-title" className="font-bold text-stone-900 dark:text-stone-100">Formulir belum dapat dibuka</h2>
+                <p className="mt-2 text-sm text-stone-700 dark:text-stone-200">{message}</p>
                 <div className="mt-4 flex justify-center gap-3">
-                    <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 dark:border-stone-700 dark:text-stone-200">Tutup</button>
-                    <button type="button" onClick={onRetry} className="rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white">Coba lagi</button>
+                    <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 dark:border-stone-700 dark:text-stone-200">Tutup</button>
+                    <button type="button" onClick={onRetry} className="min-h-11 rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">Coba lagi</button>
                 </div>
             </div>
         </div>
@@ -100,6 +107,7 @@ export default function VisitorDashboard({
 }) {
     const { auth } = usePage().props || {};
     const userName = auth?.user?.name || 'Pengunjung';
+    const userInitials = userName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
     const safeReview = latestVerifiedReview || null;
     const [activeTab, setActiveTab] = useState(initialTab);
@@ -253,6 +261,7 @@ export default function VisitorDashboard({
             .then(async (result) => {
                 if (controller.signal.aborted || sequence !== searchSequence.current) return;
                 const cafes = (result.data ?? []).map(normalizeCafe);
+                const favoriteVersionSnapshot = snapshotFavoriteMutationVersions(cafes, favoriteMutationVersions);
                 let favoriteCafeIds = [];
                 if (cafes.length > 0 && auth?.user?.role === 'visitor') {
                     const favoriteResponse = await jsonRequest('visitor.favorites.status', {
@@ -267,7 +276,9 @@ export default function VisitorDashboard({
                     setFavorites((current) => {
                         const next = { ...current };
                         cafes.forEach((cafe) => {
-                            next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                            if (canApplyFavoriteResponse(cafe.id, favoriteVersionSnapshot, favoritePendingRef, favoriteMutationVersions)) {
+                                next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                            }
                         });
 
                         return next;
@@ -307,6 +318,7 @@ export default function VisitorDashboard({
             if (controller.signal.aborted || sequence !== searchSequence.current) return;
 
             const cafes = (result.data ?? []).map(normalizeCafe);
+            const favoriteVersionSnapshot = snapshotFavoriteMutationVersions(cafes, favoriteMutationVersions);
             let favoriteCafeIds = [];
             if (cafes.length > 0 && auth?.user?.role === 'visitor') {
                 const favoriteResponse = await jsonRequest('visitor.favorites.status', {
@@ -324,7 +336,9 @@ export default function VisitorDashboard({
             setFavorites((current) => {
                 const next = { ...current };
                 cafes.forEach((cafe) => {
-                    next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                    if (canApplyFavoriteResponse(cafe.id, favoriteVersionSnapshot, favoritePendingRef, favoriteMutationVersions)) {
+                        next[cafe.id] = favoriteCafeIds.includes(Number(cafe.id));
+                    }
                 });
                 return next;
             });
@@ -437,25 +451,38 @@ export default function VisitorDashboard({
     const [cuppingModalOpen, setCuppingModalOpen] = useState(false);
 
     // Active live order state
-    const [liveOrder, setLiveOrder] = useState(null);
     const [historyRefreshVersion, setHistoryRefreshVersion] = useState(0);
-
-    // Passport stamps
-    const [stamps, setStamps] = useState(
-        Array.isArray(visitorStamps) ? visitorStamps : []
-    );
 
     // Cafe Filter in Orders Tab
     const [activeOrderFilter, setActiveOrderFilter] = useState('buka');
 
     // Favorites state
     const [favorites, setFavorites] = useState(() => Object.fromEntries(visitorFavoriteCafeIds.map((id) => [id, true])));
+    const [favoritePendingIds, setFavoritePendingIds] = useState(() => new Set());
+    const favoritePendingRef = useRef(new Set());
+    const favoriteMutationVersions = useRef(new Map());
+    const [favoriteError, setFavoriteError] = useState('');
 
     const toggleFavorite = (id) => {
-        if (!auth?.user || auth.user.role !== 'visitor') return;
+        const normalizedId = String(id);
+        if (!auth?.user || auth.user.role !== 'visitor' || favoritePendingRef.current.has(normalizedId)) return;
+        favoritePendingRef.current.add(normalizedId);
+        favoriteMutationVersions.current.set(normalizedId, (favoriteMutationVersions.current.get(normalizedId) ?? 0) + 1);
+        setFavoritePendingIds((current) => new Set(current).add(id));
+        setFavoriteError('');
         router.post(route('visitor.favorites.toggle', id), {}, {
             preserveScroll: true,
             onSuccess: () => setFavorites((current) => ({ ...current, [id]: !current[id] })),
+            onError: () => setFavoriteError('Perubahan favorit belum tersimpan. Coba lagi.'),
+            onFinish: () => {
+                favoritePendingRef.current.delete(normalizedId);
+                favoriteMutationVersions.current.set(normalizedId, (favoriteMutationVersions.current.get(normalizedId) ?? 0) + 1);
+                setFavoritePendingIds((current) => {
+                    const next = new Set(current);
+                    next.delete(id);
+                    return next;
+                });
+            },
         });
     };
 
@@ -482,32 +509,24 @@ export default function VisitorDashboard({
         });
     };
 
-    // Toast notification state
-    const [showBaristaToast, setShowBaristaToast] = useState(false);
-    const [baristaCallNotification, setBaristaCallNotification] = useState(null);
-
     // Profile dropdown
     const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+    const profileTriggerRef = useRef(null);
 
-    // Call Barista Action
-    const handleCallBarista = () => {
-        if (!liveOrder) {
-            setBaristaCallNotification('Belum ada pesanan aktif saat ini.');
-            setTimeout(() => {
-                setBaristaCallNotification(null);
-            }, 4000);
-            return;
-        }
-        setBaristaCallNotification(`Barista ${liveOrder.barista || 'bertugas'} telah menerima notifikasi dan sedang menuju Meja #${liveOrder.tableNumber} (Est. 1-2 menit)`);
-        setTimeout(() => {
-            setBaristaCallNotification(null);
-        }, 5000);
-    };
+    useEffect(() => {
+        if (!profileDropdownOpen) return undefined;
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') {
+                setProfileDropdownOpen(false);
+                profileTriggerRef.current?.focus();
+            }
+        };
 
-    // Handler when order is submitted from OrderModal
-    const handleOrderComplete = (newOrder) => {
-        setLiveOrder(newOrder);
-        setShowBaristaToast(false);
+        window.addEventListener('keydown', closeOnEscape);
+        return () => window.removeEventListener('keydown', closeOnEscape);
+    }, [profileDropdownOpen]);
+
+    const handleOrderComplete = () => {
         setHistoryRefreshVersion((version) => version + 1);
     };
 
@@ -521,15 +540,12 @@ export default function VisitorDashboard({
         openLazyModal('reservation', setReservationModalOpen);
     };
 
-    const handleReservationComplete = (reservation) => {
-        setBaristaCallNotification(`Permintaan reservasi ${reservation.code} tersimpan dan menunggu konfirmasi gerai.`);
+    const handleReservationComplete = () => {
         setHistoryRefreshVersion((version) => version + 1);
-        setTimeout(() => {
-            setBaristaCallNotification(null);
-        }, 6000);
     };
 
     const filteredCafes = visibleCafes.filter(cafe => {
+        if (activeOrderFilter === 'favorit') return Boolean(favorites[cafe.id]);
         if (focusedCafe && cafe.id === focusedCafe.id) return true;
         if (activeOrderFilter === 'buka') return cafe.isOpen;
         if (activeOrderFilter === 'wfc') return cafe.hasWfc;
@@ -545,20 +561,20 @@ export default function VisitorDashboard({
 
     // Dynamic Search Placeholder
     const searchPlaceholders = {
-        discovery: 'Batam Center, WFC Hening, Single Origin...',
-        leaderboard: 'Cari roastery, beans, lokasi di Batam...',
-        promoted: 'Cari promo, diskon mitra, free brew...',
-        orders: 'Cari kafe, single-origin beans, spot kerja...',
-        community: 'Cari seduhan, roastery, atau resep...',
+        discovery: 'Cari nama kafe atau area…',
+        leaderboard: 'Cari nama kafe atau area…',
+        promoted: 'Cari nama kafe atau area…',
+        orders: 'Cari nama kafe atau area…',
+        community: 'Cari nama kafe atau area…',
     };
 
     // Page titles
     const tabTitles = {
-        discovery: 'Discovery — Eksplorasi Kafe',
-        leaderboard: 'Leaderboard — Peringkat Kedai Kopi Terbaik Pekan Ini',
-        promoted: 'Promoted — Penawaran Eksklusif Mitra Roastery',
-        orders: 'Orders — Live Order & Reservasi Meja',
-        community: 'Community — Komunitas Penikmat & Penggiat Kopi',
+        discovery: 'Jelajahi kafe',
+        leaderboard: 'Peringkat kafe berdasarkan rating',
+        promoted: 'Promosi kafe',
+        orders: 'Pesanan, reservasi, dan ulasan',
+        community: 'Komunitas',
     };
 
     return (
@@ -591,7 +607,7 @@ export default function VisitorDashboard({
                                             value={cafeSearch}
                                             onChange={(event) => setCafeSearch(event.target.value)}
                                             aria-label="Cari cafe publik"
-                                            className="w-full rounded-full border border-stone-200 bg-stone-50/80 pl-10 pr-4 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#56311F] focus:bg-white focus:outline-none focus:ring-0 transition"
+                                            className="min-h-11 w-full rounded-full border border-stone-200 bg-stone-50/80 pl-10 pr-4 py-2 text-sm text-stone-900 placeholder:text-stone-500 transition focus:border-[#56311F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-800/30"
                                         />
                                         <button type="submit" className="sr-only">Cari cafe</button>
                                     </form>
@@ -599,17 +615,18 @@ export default function VisitorDashboard({
                         </div>
 
                         {/* Navigation Links with Active Tab Underline */}
-                        <nav className="hidden lg:flex items-center gap-7 text-sm">
+                        <nav aria-label="Navigasi pengunjung" className="hidden lg:flex items-center gap-7 text-sm">
                             <button
                                 type="button"
                                 onClick={() => changeTab('discovery')}
+                                aria-current={activeTab === 'discovery' ? 'page' : undefined}
                                 className={`relative py-2 font-medium transition ${
                                     activeTab === 'discovery'
                                         ? 'font-bold text-[#56311F]'
                                         : 'text-stone-600 hover:text-stone-950'
                                 }`}
                             >
-                                Discovery
+                                Jelajahi
                                 {activeTab === 'discovery' && (
                                     <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#56311F] rounded-full" />
                                 )}
@@ -618,6 +635,7 @@ export default function VisitorDashboard({
                             <button
                                 type="button"
                                 onClick={() => changeTab('leaderboard')}
+                                aria-current={activeTab === 'leaderboard' ? 'page' : undefined}
                                 className={`relative py-2 font-medium transition flex items-center gap-1.5 ${
                                     activeTab === 'leaderboard'
                                         ? 'font-bold text-[#56311F]'
@@ -625,7 +643,7 @@ export default function VisitorDashboard({
                                 }`}
                             >
                                 <Trophy className={`h-4 w-4 ${activeTab === 'leaderboard' ? 'text-amber-700' : 'text-stone-400'}`} />
-                                Leaderboard
+                                Peringkat
                                 {activeTab === 'leaderboard' && (
                                     <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#56311F] rounded-full" />
                                 )}
@@ -634,13 +652,14 @@ export default function VisitorDashboard({
                             <button
                                 type="button"
                                 onClick={() => changeTab('promoted')}
+                                aria-current={activeTab === 'promoted' ? 'page' : undefined}
                                 className={`relative py-2 font-medium transition ${
                                     activeTab === 'promoted'
                                         ? 'font-bold text-[#56311F]'
                                         : 'text-stone-600 hover:text-stone-950'
                                 }`}
                             >
-                                Promoted
+                                Promosi
                                 {activeTab === 'promoted' && (
                                     <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#56311F] rounded-full" />
                                 )}
@@ -649,13 +668,14 @@ export default function VisitorDashboard({
                             <button
                                 type="button"
                                 onClick={() => changeTab('orders')}
+                                aria-current={activeTab === 'orders' ? 'page' : undefined}
                                 className={`relative py-2 font-medium transition ${
                                     activeTab === 'orders'
                                         ? 'font-bold text-[#56311F]'
                                         : 'text-stone-600 hover:text-stone-950'
                                 }`}
                             >
-                                Orders
+                                Aktivitas
                                 {activeTab === 'orders' && (
                                     <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#56311F] rounded-full" />
                                 )}
@@ -664,74 +684,49 @@ export default function VisitorDashboard({
                             <button
                                 type="button"
                                 onClick={() => changeTab('community')}
+                                aria-current={activeTab === 'community' ? 'page' : undefined}
                                 className={`relative py-2 font-medium transition ${
                                     activeTab === 'community'
                                         ? 'font-bold text-[#56311F]'
                                         : 'text-stone-600 hover:text-stone-950'
                                 }`}
                             >
-                                Community
+                                Komunitas
                                 {activeTab === 'community' && (
                                     <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#56311F] rounded-full" />
                                 )}
                             </button>
 
-                            <button
-                                type="button"
-                                title="Lokasi Saat Ini: Batam Center"
-                                className="p-1 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition"
-                            >
-                                <MapPin className="h-4 w-4" />
-                            </button>
                         </nav>
 
                         {/* Right Actions & Profile */}
                         <div className="flex items-center gap-3">
                             
-                            {/* CafePoints Pill */}
+                            {/* Honest reward availability state */}
                             <button
                                 type="button"
                                 onClick={() => openLazyModal('voucher', setVoucherModalOpen)}
-                                className="flex items-center gap-1.5 rounded-full bg-[#F6EFE6] px-3.5 py-1.5 text-xs font-bold text-[#56311F] border border-[#E9DCCF] hover:bg-[#EFE5D9] transition"
+                                aria-label="Program reward belum tersedia"
+                                className="hidden sm:flex min-h-10 items-center gap-1.5 rounded-full border border-[#E9DCCF] bg-[#F6EFE6] px-3.5 py-1.5 text-xs font-bold text-[#56311F] transition hover:bg-[#EFE5D9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
                             >
                                 <div className="h-4 w-4 rounded-full bg-amber-500 flex items-center justify-center text-[10px] font-black text-white">
-                                    CP
+                                    <span aria-hidden="true">i</span>
                                 </div>
-                                <span>42,500 CP</span>
-                            </button>
-
-                            {/* Notification Bell */}
-                            <div className="relative">
-                                <button
-                                    type="button"
-                                    onClick={handleCallBarista}
-                                    className="p-2 rounded-full text-stone-500 hover:text-stone-800 hover:bg-stone-100 transition relative"
-                                    title="Notifikasi"
-                                >
-                                    <Bell className="h-4 w-4" />
-                                    <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-600 ring-2 ring-white" />
-                                </button>
-                            </div>
-
-                            {/* + Add Cafe */}
-                            <button
-                                type="button"
-                                onClick={() => alert('Pendaftaran listing kafe baru')}
-                                className="hidden sm:inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                <span>Add Cafe</span>
+                                <span>Reward belum tersedia</span>
                             </button>
 
                             {/* User Profile */}
                             <div className="relative">
                                 <button
                                     type="button"
+                                    ref={profileTriggerRef}
                                     onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                                    aria-expanded={profileDropdownOpen}
+                                    aria-label={`Menu akun ${userName}`}
                                     className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-stone-100/70 transition"
                                 >
                                     <div className="h-8 w-8 rounded-full bg-linear-to-tr from-[#56311F] to-amber-700 flex items-center justify-center text-white text-xs font-bold shadow-xs">
-                                        DP
+                                        {userInitials}
                                     </div>
                                     <div className="text-left hidden sm:block">
                                         <div className="text-xs font-bold leading-none text-stone-900">
@@ -740,7 +735,7 @@ export default function VisitorDashboard({
                                         <div className="flex items-center gap-1 mt-0.5">
                                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                                             <span className="text-[10px] font-medium text-stone-500">
-                                                Roastery Connoisseur
+                                                Pengunjung
                                             </span>
                                         </div>
                                     </div>
@@ -777,31 +772,42 @@ export default function VisitorDashboard({
                     </div>
 
                     {/* Mobile Tab Bar */}
-                    <div className="flex lg:hidden items-center justify-around border-t border-stone-100 py-2 overflow-x-auto text-xs">
-                        {['discovery', 'leaderboard', 'promoted', 'orders', 'community'].map(tab => (
+                    <nav aria-label="Navigasi pengunjung" className="flex lg:hidden items-center gap-1 border-t border-stone-100 px-2 py-2 overflow-x-auto text-xs">
+                        {[
+                            ['discovery', 'Jelajahi'],
+                            ['leaderboard', 'Peringkat'],
+                            ['promoted', 'Promosi'],
+                            ['orders', 'Aktivitas'],
+                            ['community', 'Komunitas'],
+                        ].map(([tab, label]) => (
                             <button
                                 key={tab}
                                 type="button"
                                 onClick={() => changeTab(tab)}
-                                className={`px-2.5 py-1 rounded-full capitalize font-semibold ${
-                                    activeTab === tab ? 'bg-[#56311F] text-white' : 'text-stone-600'
+                                aria-current={activeTab === tab ? 'page' : undefined}
+                                className={`min-h-11 shrink-0 rounded-full px-3 py-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${
+                                    activeTab === tab ? 'bg-[#56311F] text-white' : 'text-stone-600 hover:bg-stone-100'
                                 }`}
                             >
-                                {tab}
+                                {label}
                             </button>
                         ))}
-                    </div>
+                    </nav>
+                    <form onSubmit={submitCafeSearch} className="relative px-4 pb-3 md:hidden">
+                        <Search aria-hidden="true" className="absolute left-7 top-3 h-4 w-4 text-stone-400" />
+                        <label className="sr-only" htmlFor="visitor-mobile-search">Cari cafe</label>
+                        <input
+                            id="visitor-mobile-search"
+                            type="search"
+                            placeholder={searchPlaceholders[activeTab] || 'Cari nama kafe atau area…'}
+                            value={cafeSearch}
+                            onChange={(event) => setCafeSearch(event.target.value)}
+                            className="min-h-11 w-full rounded-full border border-stone-200 bg-stone-50 pl-10 pr-4 text-sm text-stone-900 placeholder:text-stone-500 focus:border-[#56311F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-800/30"
+                        />
+                    </form>
 
                 </div>
             </header>
-
-            {/* Notification Banner when Barista is called */}
-            {baristaCallNotification && (
-                <div className="bg-amber-500 text-white text-xs font-bold py-2.5 px-4 text-center sticky top-16 z-30 shadow-sm flex items-center justify-center gap-2">
-                    <UserCheck className="h-4 w-4 shrink-0" />
-                    <span>{baristaCallNotification}</span>
-                </div>
-            )}
 
             {/* MAIN DASHBOARD CONTENT (VIEWS SWITCHER) */}
             <main className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 pt-6">
@@ -813,6 +819,8 @@ export default function VisitorDashboard({
                             cafes: visibleCafes,
                             query: submittedCafeSearch,
                             favoriteCafeIds: favorites,
+                            favoritePendingIds,
+                            favoriteError,
                             filters: searchFilters,
                             onFiltersChange: handleDiscoveryFiltersChange,
                             onToggleFavorite: toggleFavorite,
@@ -868,8 +876,6 @@ export default function VisitorDashboard({
                         load={loadOrdersView}
                         componentProps={{
                             userName,
-                            liveOrder,
-                            stamps,
                             visitorStats,
                             totalCafesCount: visitorStats.totalCafesCount ?? cafes.length,
                             openCafesCount: visitorStats.openCafesCount ?? cafes.filter((c) => c.isOpen).length,
@@ -880,6 +886,8 @@ export default function VisitorDashboard({
                             setActiveFilter: setActiveOrderFilter,
                             filteredCafes: orderedCafes,
                             favorites,
+                            favoritePendingIds,
+                            favoriteError,
                             toggleFavorite,
                             onOpenOrderModal: handleOpenOrderWithCafe,
                             onOpenReservationModal: handleOpenReservationWithCafe,
@@ -887,7 +895,6 @@ export default function VisitorDashboard({
                             onOpenBeansModal: () => openLazyModal('beans', setBeansModalOpen),
                             onOpenSeatingModal: () => openLazyModal('seating', setSeatingModalOpen),
                             onOpenCuppingModal: () => openLazyModal('cupping', setCuppingModalOpen),
-                            onCallBarista: handleCallBarista,
                             helpfulCount,
                             hasVotedHelpful,
                             isVotingHelpful,
@@ -897,7 +904,6 @@ export default function VisitorDashboard({
                             latestVerifiedReview: safeReview,
                             reviewCafes: cafes,
                             historyRefreshVersion,
-                            onLatestOrder: setLiveOrder,
                             isAuthenticated: Boolean(auth?.user),
                         }}
                         loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
@@ -908,37 +914,13 @@ export default function VisitorDashboard({
                 {activeTab === 'community' && (
                     <LazyComponent
                         load={loadCommunityView}
-                        componentProps={{ onCuppingRSVP: () => openLazyModal('cupping', setCuppingModalOpen) }}
+                        componentProps={{}}
                         loadingFallback={<div role="status" className="min-h-64 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
                         errorMessage="Komunitas belum dapat dimuat."
                     />
                 )}
 
             </main>
-
-            {/* FLOATING REAL-TIME TOAST (BOTTOM-RIGHT) */}
-            {showBaristaToast && liveOrder && (
-                <div className="fixed bottom-6 right-6 z-40 max-w-sm rounded-2xl border border-stone-200 bg-white p-4 shadow-xl transition-all duration-300 flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-[#F6EFE6] text-[#56311F] flex items-center justify-center shrink-0">
-                        <Coffee className="h-5 w-5 animate-spin" style={{ animationDuration: '6s' }} />
-                    </div>
-                    <div className="space-y-0.5 flex-1 pr-2">
-                        <h4 className="text-xs font-bold text-stone-900 leading-snug">
-                            Barista Meja {liveOrder.tableNumber} Sedang Menggiling Biji
-                        </h4>
-                        <p className="text-[11px] text-stone-500">
-                            {liveOrder.primaryItem} di {liveOrder.cafeName} siap dihidangkan sebentar lagi.
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setShowBaristaToast(false)}
-                        className="rounded-full p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 transition"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
-                </div>
-            )}
 
             {/* FOOTER */}
             <footer className="mt-16 border-t border-[#EFEAE3] bg-white pt-12 pb-8">
@@ -966,10 +948,9 @@ export default function VisitorDashboard({
                                 Eksplorasi
                             </h4>
                             <ul className="space-y-2 text-xs text-stone-600">
-                                <li><a href="#explore" onClick={() => changeTab('discovery')} className="hover:text-stone-950 transition">Explore Cafes</a></li>
-                                <li><a href="#leaderboard" onClick={() => changeTab('leaderboard')} className="hover:text-stone-950 transition">Neighborhood Directory & Leaderboard</a></li>
-                                <li><a href="#pourover" onClick={() => changeTab('community')} className="hover:text-stone-950 transition">Top Rated Pour Overs</a></li>
-                                <li><a href="#quiet" onClick={() => changeTab('discovery')} className="hover:text-stone-950 transition">Quiet Workspaces</a></li>
+                                <li><button type="button" onClick={() => changeTab('discovery')} className="text-left hover:text-stone-950 transition">Jelajahi kafe</button></li>
+                                <li><button type="button" onClick={() => changeTab('leaderboard')} className="text-left hover:text-stone-950 transition">Peringkat kafe</button></li>
+                                <li><button type="button" onClick={() => changeTab('community')} className="text-left hover:text-stone-950 transition">Komunitas</button></li>
                             </ul>
                         </div>
 
@@ -979,10 +960,8 @@ export default function VisitorDashboard({
                                 Mitra & Barista
                             </h4>
                             <ul className="space-y-2 text-xs text-stone-600">
-                                <li><a href="#owners" className="hover:text-stone-950 transition">For Cafe Owners</a></li>
-                                <li><a href="#claim" className="hover:text-stone-950 transition">Claim Your Listing</a></li>
-                                <li><a href="#merchant" className="hover:text-stone-950 transition">Merchant Portal</a></li>
-                                <li><a href="#community" onClick={() => changeTab('community')} className="hover:text-stone-950 transition">Barista Community</a></li>
+                                <li><Link href={route('register')} className="hover:text-stone-950 transition">Daftar sebagai pemilik kafe</Link></li>
+                                <li><button type="button" onClick={() => changeTab('community')} className="text-left hover:text-stone-950 transition">Komunitas</button></li>
                             </ul>
                         </div>
 
@@ -992,21 +971,15 @@ export default function VisitorDashboard({
                                 Aplikasi & Ketentuan
                             </h4>
                             <ul className="space-y-2 text-xs text-stone-600">
-                                <li className="flex items-center gap-1.5"><Compass className="h-3.5 w-3.5 text-stone-400" /><a href="#ios" className="hover:text-stone-950 transition">Download iOS App</a></li>
-                                <li className="flex items-center gap-1.5"><Compass className="h-3.5 w-3.5 text-stone-400" /><a href="#android" className="hover:text-stone-950 transition">Download Android App</a></li>
-                                <li><a href="#privacy" className="hover:text-stone-950 transition">Privacy Policy</a></li>
-                                <li><a href="#terms" className="hover:text-stone-950 transition">Terms of Service</a></li>
+                                <li><span className="text-stone-500">Pencarian kafe publik</span></li>
+                                <li><span className="text-stone-500">Pesanan tunai di gerai</span></li>
                             </ul>
                         </div>
 
                     </div>
 
                     <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-400">
-                        <span>© 2026 CafeFinder Inc. Cozy cafe discovery and artisanal spaces. All rights reserved.</span>
-                        <span className="flex items-center gap-1.5 text-emerald-700 font-medium">
-                            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                            Server Aktif (Jakarta Cloud) v2.4.0
-                        </span>
+                        <span>© {new Date().getFullYear()} CafeFinder. Temukan kafe dan kelola aktivitas kunjungan Anda.</span>
                     </div>
                 </div>
             </footer>
@@ -1036,6 +1009,7 @@ export default function VisitorDashboard({
                         cafe: selectedReservationCafe,
                         onClose: () => setReservationModalOpen(false),
                         onReservationComplete: handleReservationComplete,
+                        isAuthenticated: Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at),
                     }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Form reservasi belum dapat dimuat."
@@ -1047,7 +1021,6 @@ export default function VisitorDashboard({
                     load={loadVoucherModal}
                     componentProps={{
                         isOpen: voucherModalOpen,
-                        stampsCount: stamps.filter((stamp) => stamp.stamped).length,
                         onClose: () => setVoucherModalOpen(false),
                     }}
                     loadingFallback={<ModalLoadingFallback />}

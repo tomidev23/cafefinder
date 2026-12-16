@@ -7,7 +7,6 @@ import {
     CheckCircle2,
     Clock3,
     Coffee,
-    CreditCard,
     ListRestart,
     LogOut,
     MapPin,
@@ -15,7 +14,6 @@ import {
     Pause,
     Plus,
     Printer,
-    QrCode,
     ReceiptText,
     RotateCcw,
     Search,
@@ -70,16 +68,10 @@ const badgeTones = {
 };
 
 const orderTypes = [
-    { id: 'dine-in', label: 'Dine In', note: 'Makan di Tempat', icon: Utensils },
-    { id: 'take-away', label: 'Take Away', note: 'Dibungkus', icon: Wallet },
-    { id: 'delivery', label: 'Delivery', note: 'Diantar', icon: Bike },
+    { id: 'dine-in', label: 'Makan di tempat', note: 'Di gerai', icon: Utensils },
+    { id: 'take-away', label: 'Bawa pulang', note: 'Take away', icon: Wallet },
+    { id: 'delivery', label: 'Diantar', note: 'Pengiriman', icon: Bike },
 ];
-
-const paymentIcons = {
-    qris: QrCode,
-    cash: Banknote,
-    card: CreditCard,
-};
 
 const paymentLabel = { cash: 'Tunai', qris: 'QRIS', card: 'Kartu' };
 const paymentStatusLabel = { paid: 'Lunas', pending: 'Menunggu', failed: 'Gagal', refunded: 'Dikembalikan', cancelled: 'Dibatalkan' };
@@ -119,13 +111,13 @@ function readCheckoutReference(key) {
     }
 }
 
-const controlClass = 'rounded-lg border border-[#E2E5EF] bg-white px-3 py-2 text-[10.5px] font-semibold text-[#55515E] disabled:opacity-50';
-const actionClass = 'rounded-lg bg-[#8D4B00] px-3 py-2 text-[10.5px] font-semibold text-white hover:bg-[#733D00] disabled:opacity-50';
+const controlClass = 'min-h-11 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--cf-text-primary)] transition hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50';
+const actionClass = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--cf-brand-secondary)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--cf-brand-secondary-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50';
 
 function PosPageControls({ page, loading, onPage }) {
     if (!page || page.last_page <= 1) return null;
     return (
-        <nav aria-label="Halaman hasil" className="flex items-center justify-between gap-2 px-5 py-3 text-[10.5px]">
+        <nav aria-label="Halaman hasil" className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
             <button type="button" className={controlClass} disabled={loading || page.current_page <= 1} onClick={() => onPage(page.current_page - 1)}>Sebelumnya</button>
             <span>{page.current_page} / {page.last_page}</span>
             <button type="button" className={controlClass} disabled={loading || page.current_page >= page.last_page} onClick={() => onPage(page.current_page + 1)}>Berikutnya</button>
@@ -135,9 +127,9 @@ function PosPageControls({ page, loading, onPage }) {
 
 function ReceiptDocument({ receipt }) {
     return (
-        <div className="mx-auto max-w-75 rounded-xl border border-[#E2E5EF] bg-white p-4 font-mono text-[9px] leading-4 text-[#3F3B47] shadow-sm">
+        <div className="mx-auto max-w-75 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-4 font-mono text-xs leading-5 text-[var(--cf-text-primary)] shadow-sm">
             <div className="text-center">
-                <p className="text-[12px] font-bold tracking-[0.14em]">{receipt.store.name.toUpperCase()}</p>
+                <p className="text-base font-bold tracking-[0.08em]">{receipt.store.name.toUpperCase()}</p>
                 <p>{receipt.store.branch}</p>
                 <p>{receipt.orderId} · {receipt.table}</p>
                 <p>{receipt.paidAt} · {receipt.cashier.name ?? 'Kasir tidak tersedia'}</p>
@@ -153,14 +145,14 @@ function ReceiptDocument({ receipt }) {
             <div className="flex justify-between"><span>Subtotal</span><span>{formatPosAmount(receipt.totals.subtotalMinor)}</span></div>
             {receipt.totals.discountMinor > 0 && <div className="flex justify-between"><span>Diskon</span><span>{formatPosAmount(receipt.totals.discountMinor)}</span></div>}
             <div className="flex justify-between"><span>Pajak</span><span>{formatPosAmount(receipt.totals.taxMinor)}</span></div>
-            <div className="mt-2 flex justify-between text-[11px] font-bold">
+            <div className="mt-2 flex justify-between text-sm font-bold">
                 <span>TOTAL</span><span>{formatPosAmount(receipt.totals.totalMinor)}</span>
             </div>
             {receipt.cashReceivedMinor !== null && <>
                 <div className="flex justify-between"><span>Uang diterima</span><span>{formatPosAmount(receipt.cashReceivedMinor)}</span></div>
                 <div className="flex justify-between"><span>Kembalian</span><span>{formatPosAmount(receipt.cashChangeMinor)}</span></div>
             </>}
-            <p className="mt-1 text-[8px] text-[#0D7A5F]">{paymentLabel[receipt.paymentMethod] ?? receipt.paymentMethod} · {paymentStatusLabel[receipt.paymentStatus]}</p>
+            <p className="mt-1 text-xs font-semibold text-[#0D7A5F]">{paymentLabel[receipt.paymentMethod] ?? receipt.paymentMethod} · {paymentStatusLabel[receipt.paymentStatus]}</p>
         </div>
     );
 }
@@ -176,16 +168,10 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
         posTables: rawPosTables = [],
         paymentMethods: rawPaymentMethods = [],
     } = posData;
-    const paymentMethods = Array.isArray(rawPaymentMethods)
-        ? rawPaymentMethods.map((method) =>
-              typeof method === 'string'
-                  ? {
-                        id: method,
-                        label: method.toUpperCase(),
-                        icon: method,
-                    }
-                  : method,
-          )
+    const supportsCash = Array.isArray(rawPaymentMethods)
+        && rawPaymentMethods.some((method) => (typeof method === 'string' ? method : method.id) === 'cash');
+    const paymentMethods = supportsCash
+        ? [{ id: 'cash', label: paymentLabel.cash, icon: Banknote }]
         : [];
     const posCategories = Array.isArray(rawPosCategories)
         ? rawPosCategories
@@ -193,6 +179,10 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
               id,
               label,
           }));
+    const categoryLabels = useMemo(
+        () => new Map(posCategories.map((item) => [String(item.id), item.label])),
+        [posCategories],
+    );
     const posTables = rawPosTables.map((item) => ({
         id: String(item.id),
         label: 'Meja #' + item.table_number + (item.zone_name ? ' (' + item.zone_name + ')' : ''),
@@ -232,7 +222,6 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
     const [showFilters, setShowFilters] = useState(false);
     const [orderNote, setOrderNote] = useState('');
     const [noteDraft, setNoteDraft] = useState('');
-    const [paymentMethod, setPaymentMethod] = useState('cash');
     const [cashPaid, setCashPaid] = useState('');
     const [splitCount, setSplitCount] = useState(2);
     const [lastReceipt, setLastReceipt] = useState(null);
@@ -623,7 +612,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
     const openCheckout = () => {
         if (checkoutInFlight.current || recoveryInFlight.current || operationInFlight.current
-            || !cart.length || !canCheckout || checkoutTaxBasisPoints === null) return;
+            || !cart.length || !canCheckout || !supportsCash || checkoutTaxBasisPoints === null) return;
 
         if (checkoutAttempt.current) {
             setModal('checkout', true);
@@ -632,11 +621,6 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
         if (shift?.status !== 'open') {
             showShift();
-            return;
-        }
-
-        if (paymentMethod !== 'cash') {
-            notify('Konfirmasi QRIS dan kartu belum tersedia.');
             return;
         }
 
@@ -734,13 +718,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
     if (!hasTenantContext) {
         return (
-            <div className="min-h-screen bg-[#F3F5FB] text-[#231F2B] antialiased">
+            <div className="min-h-screen bg-[var(--cf-background)] text-[var(--cf-text-primary)] antialiased">
                 <Head title="POS tidak tersedia" />
                 <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 px-4 py-10">
                     <h1 className="text-xl font-bold tracking-[-0.03em]">
                         Terminal POS belum tersedia
                     </h1>
-                    <p className="text-sm leading-6 text-[#6F6A78]">
+                    <p className="text-sm leading-6 text-[var(--cf-text-secondary)]">
                         Akun ini belum terhubung ke gerai yang valid. Hubungi
                         pemilik gerai atau administrator.
                     </p>
@@ -757,7 +741,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
     return (
         <div
-            className="min-h-screen bg-[#F3F5FB] text-[#231F2B] antialiased"
+            className="min-h-screen bg-[var(--cf-background)] text-[var(--cf-text-primary)] antialiased"
             style={{
                 fontFamily:
                     "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
@@ -765,14 +749,14 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
         >
             <Head title="Terminal Kasir POS" />
 
-            <header className="border-b border-[#E7E8F0] bg-white">
+            <header className="border-b border-[var(--cf-border)] bg-[var(--cf-surface)]">
                 <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3 sm:px-4 lg:px-6">
                     <Link href="/" className="flex shrink-0 items-center gap-2">
                         <img src="/img/logo/logoamber.svg" alt="" className="h-8 w-8" />
                         <span className="text-[18px] font-bold tracking-[-0.035em] text-[#56311F]">
                             CafeFinder
                         </span>
-                        <span className="rounded-md bg-[#F4F3F8] px-1.5 py-0.5 text-[8px] font-semibold text-[#6F6A78]">
+                        <span className="rounded-md bg-[var(--cf-surface-muted)] px-2 py-1 text-[10px] font-semibold text-[var(--cf-text-secondary)]">
                             POS v3.4
                         </span>
                     </Link>
@@ -780,12 +764,12 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                     <div className="hidden h-8 w-px bg-[#ECECF3] sm:block" />
 
                     <div className="min-w-0">
-                        <p className="text-[11px] font-semibold text-[#292632]">
+                        <p className="text-sm font-semibold text-[var(--cf-text-primary)]">
                             {activeStore.name} · {activeStore.branch}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[8.5px] text-[#6F6A78]">
-                            <span className="h-1 w-1 rounded-full bg-[#0D7A5F]" />
-                            {shiftLoading ? 'Memeriksa shift' : shift ? 'Shift aktif' : preview ? 'Pratinjau' : 'Terminal POS'}
+                        <p role="status" aria-live="polite" className="mt-0.5 flex items-center gap-2 text-xs text-[var(--cf-text-secondary)]">
+                            <span className={`h-2 w-2 rounded-full ${shiftLoading ? 'bg-[#B45309]' : shift ? 'bg-[#15803D]' : 'bg-[#78716C]'}`} />
+                            {shiftLoading ? 'Memeriksa shift' : shift ? 'Shift aktif' : preview ? 'Pratinjau' : 'Shift belum dibuka'}
                             <span className="text-[#D8D4DE]">•</span>
                             <Clock3 aria-hidden="true" className="h-3 w-3" />
                             {formattedTime} WIB
@@ -794,16 +778,16 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
                     <div className="ml-auto flex items-center gap-2">
                         <span className="hidden text-right sm:block">
-                            <span className="block text-[9.5px] font-semibold text-[#3F3B47]">
+                            <span className="block text-sm font-semibold text-[var(--cf-text-primary)]">
                                 {activeCashier.name}
                             </span>
-                            <span className="block text-[8px] text-[#6F6A78]">
+                            <span className="block text-xs text-[var(--cf-text-secondary)]">
                                 {preview
                                     ? 'Owner Preview'
                                     : `${activeCashier.staff_code ?? 'Kasir'}${activeCashier.shift ? ' · ' + activeCashier.shift : ''}`}
                             </span>
                         </span>
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#F2F6FF] text-[9px] font-bold text-[#5D6B96]">
+                        <span aria-hidden="true" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#FFF0DA] text-sm font-bold text-[#8D4B00]">
                             {initialsFor(activeCashier.name)}
                         </span>
                     </div>
@@ -828,18 +812,18 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                             setTable('Delivery');
                                         }
                                     }}
-                                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] ${
+                                    className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] ${
                                         isActive
                                             ? 'border-[#B97A45] bg-[#FFF8F0] text-[#6F3A0E]'
-                                            : 'border-[#E2E5EF] bg-white text-[#55515E] hover:bg-[#F8F9FE]'
+                                            : 'border-[var(--cf-border)] bg-[var(--cf-surface)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)]'
                                     }`}
                                 >
                                     <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                                     <span>
-                                        <span className="block text-[9.5px] font-semibold">
+                                        <span className="block text-sm font-semibold">
                                             {type.label}
                                         </span>
-                                        <span className="block text-[7.5px] text-[#6F6A78]">
+                                        <span className="block text-xs text-[var(--cf-text-secondary)]">
                                             {type.note}
                                         </span>
                                     </span>
@@ -848,20 +832,20 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         })}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex w-full max-w-full items-center gap-2 overflow-x-auto pb-1 lg:w-auto">
                         <button
                             type="button"
                             onClick={() => notify('Laci kas fisik dikelola di perangkat gerai.')}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                         >
                             <Wallet aria-hidden="true" className="h-3.5 w-3.5" />
-                            Laci Kas
+                            Info laci kas
                         </button>
                         <button
                             type="button"
                             onClick={holdOrder}
                             disabled={!canCheckout || cartLocked || Boolean(pending) || !cart.length}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                         >
                             <Pause aria-hidden="true" className="h-3.5 w-3.5" />
                             Tahan
@@ -870,19 +854,19 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                             type="button"
                             disabled={!canCheckout}
                             onClick={() => { setModal('held', true); void loadHeld(); }}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                         >
                             <ListRestart aria-hidden="true" className="h-3.5 w-3.5" />
                             Pesanan Tertahan
                             {heldOrders?.total > 0 && (
-                                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FFE7D7] px-1 text-[8px] font-bold text-[#8D4B00]">
+                                <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FFE7D7] px-1.5 text-xs font-bold text-[#8D4B00]">
                                     {heldOrders.total}
                                 </span>
                             )}
                         </button>
                         {canCheckout && (
                             <button type="button" onClick={() => { setModal('history', true); void loadHistory(); }}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9px] font-semibold text-[#55515E]">
+                                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 text-sm font-semibold text-[var(--cf-text-secondary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]">
                                 <ReceiptText aria-hidden="true" className="h-3.5 w-3.5" />
                                 Histori Transaksi
                             </button>
@@ -890,7 +874,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         <button
                             type="button"
                             onClick={showShift}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F4D6D2] bg-[#FFF4F2] px-2.5 text-[9px] font-semibold text-[#B42318] transition hover:bg-[#FFE9E5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#F4D6D2] bg-[#FFF4F2] px-3 text-sm font-semibold text-[#B42318] transition hover:bg-[#FFE9E5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                         >
                             <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
                             {canCheckout ? 'Shift POS' : 'Keluar'}
@@ -933,7 +917,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
             <main className="flex w-full flex-col gap-3 px-3 py-3 sm:px-4 lg:px-6 xl:flex-row xl:items-start">
                 <section className="min-w-0 flex-1">
-                    <div className="rounded-2xl border border-[#ECECF3] bg-white p-3 shadow-sm shadow-[#20263A]/3">
+                    <div className="rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-4 shadow-sm">
                         <div className="flex flex-wrap items-center gap-2">
                             <div className="relative min-w-55 flex-1">
                                 <Search
@@ -944,9 +928,9 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                     ref={searchInput}
                                     value={query}
                                     onChange={(event) => setQuery(event.target.value)}
-                                    placeholder="Cari menu, SKU, atau scan kode barcode..."
+                                    placeholder="Cari nama menu..."
                                     aria-label="Cari menu"
-                                    className="h-9 w-full rounded-xl border border-[#E2E5EF] bg-[#F8F9FE] pl-9 pr-12 text-[10.5px] text-[#292632] placeholder:text-[#8B8694] focus:border-[#A88B70] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
+                                    className="h-11 w-full rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] pl-10 pr-12 text-sm text-[var(--cf-text-primary)] placeholder:text-[var(--cf-text-secondary)] focus:border-[var(--cf-focus-ring)] focus:bg-[var(--cf-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-focus-ring)]/20"
                                 />
                                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded bg-[#F1F1F6] px-1.5 py-0.5 text-[8px] font-medium text-[#6F6A78]">
                                     F1
@@ -956,7 +940,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 type="button"
                                 onClick={() => setShowFilters((current) => !current)}
                                 aria-expanded={showFilters}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E2E5EF] bg-white px-3 text-[9.5px] font-semibold text-[#55515E] transition hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-4 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                             >
                                 <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
                                 Filter
@@ -970,7 +954,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                     <select
                                         value={sortOrder}
                                         onChange={(event) => setSortOrder(event.target.value)}
-                                        className="h-7 rounded-md border border-[#E2E5EF] bg-white px-2 text-[9px] focus:outline-none"
+                                        className="min-h-11 rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                     >
                                         <option value="default">Default</option>
                                         <option value="name">Nama A-Z</option>
@@ -983,9 +967,9 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                         type="checkbox"
                                         checked={onlyBestSeller}
                                         onChange={(event) => setOnlyBestSeller(event.target.checked)}
-                                        className="h-3.5 w-3.5 rounded border-[#CFCBD6] text-[#8D4B00] focus:ring-[#8D4B00]"
+                                        className="h-5 w-5 rounded border-[#CFCBD6] text-[#8D4B00] focus:ring-2 focus:ring-[var(--cf-focus-ring)]"
                                     />
-                                    Hanya Best Seller
+                                    Hanya Rekomendasi Barista
                                 </label>
                             </div>
                         )}
@@ -997,10 +981,10 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                     type="button"
                                     aria-pressed={category === item.id}
                                     onClick={() => setCategory(item.id)}
-                                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[9px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] ${
+                                    className={`min-h-11 shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] ${
                                         category === item.id
                                             ? 'bg-[#231F2B] text-white'
-                                            : 'bg-[#F4F4F8] text-[#55515E] hover:bg-[#ECECF3]'
+                                            : 'bg-[var(--cf-surface-muted)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-border)]'
                                     }`}
                                 >
                                     {item.label}
@@ -1013,19 +997,36 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         {filteredProducts.map((product) => (
                             <article
                                 key={product.id}
-                                className="group overflow-hidden rounded-2xl border border-[#ECECF3] bg-white shadow-sm shadow-[#20263A]/3 transition hover:border-[#DCD5CB] hover:shadow-md"
+                                className="group overflow-hidden rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] shadow-sm transition hover:border-[#DCD5CB] hover:shadow-md"
                             >
-                                <div className="relative aspect-4/3 overflow-hidden bg-[#F2F1F5]">
-                                    <img
-                                        src={product.image}
-                                        alt=""
-                                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                                    />
+                                <div className="relative aspect-4/3 overflow-hidden bg-[var(--cf-surface-muted)]">
+                                    {product.image ? (
+                                        <>
+                                            <img
+                                                src={product.image}
+                                                alt=""
+                                                onError={(event) => {
+                                                    event.currentTarget.hidden = true;
+                                                    event.currentTarget.nextElementSibling?.removeAttribute('hidden');
+                                                }}
+                                            className="h-full w-full object-cover transition duration-300 motion-reduce:transition-none group-hover:scale-[1.03] motion-reduce:group-hover:scale-100"
+                                            />
+                                            <div hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-[var(--cf-text-secondary)]">
+                                                <Coffee aria-hidden="true" className="h-7 w-7" />
+                                                Foto tidak tersedia
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-[var(--cf-text-secondary)]">
+                                            <Coffee aria-hidden="true" className="h-7 w-7" />
+                                            Foto tidak tersedia
+                                        </div>
+                                    )}
                                     {product.badge && (
                                         <span
-                                            className={`absolute left-2 top-2 rounded-md px-1.5 py-1 text-[7.5px] font-semibold ${badgeTones[product.badgeTone]}`}
+                                            className={`absolute left-2 top-2 rounded-md px-2 py-1 text-xs font-semibold ${badgeTones[product.badgeTone] ?? badgeTones.amber}`}
                                         >
-                                            {product.badge}
+                                            {product.badge === 'Best Seller' ? 'Rekomendasi Barista' : product.badge}
                                         </span>
                                     )}
                                     {product.stock && (
@@ -1035,21 +1036,22 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                     )}
                                 </div>
                                 <div className="p-3">
-                                    <h3 className="line-clamp-1 text-[11px] font-semibold text-[#231F2B]">
+                                    <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-[var(--cf-text-primary)]">
                                         {product.name}
                                     </h3>
-                                    <p className="mt-1 line-clamp-2 min-h-7 text-[8.5px] leading-3.5 text-[#6F6A78]">
-                                        {product.description}
+                                    <p className="mt-1 line-clamp-2 min-h-10 text-xs leading-5 text-[var(--cf-text-secondary)]">
+                                        {categoryLabels.get(String(product.category)) ?? 'Menu'}
                                     </p>
                                     <div className="mt-2 flex items-center justify-between gap-2">
-                                        <span className="text-[11.5px] font-bold text-[#6F3A0E]">
+                                        <span className="text-sm font-bold text-[#6F3A0E]">
                                             {formatPosAmount(product.priceMinor)}
                                         </span>
                                         <button
                                             type="button"
                                             onClick={() => addProduct(product)}
+                                            disabled={cartLocked}
                                             aria-label={`Tambah ${product.name}`}
-                                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E5EF] bg-white text-[#8D4B00] transition hover:border-[#B97A45] hover:bg-[#FFF8F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] text-[#8D4B00] transition hover:border-[#B97A45] hover:bg-[#FFF8F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                                         </button>
@@ -1077,43 +1079,42 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         <div className="flex items-center justify-between gap-2 border-b border-[#F0EFF4] px-4 py-3">
                             <div>
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-[12px] font-bold text-[#231F2B]">
-                                        Draft
+                                    <span className="text-base font-bold text-[var(--cf-text-primary)]">
+                                        Keranjang
                                     </span>
-                                    <span className="rounded-full bg-[#FFE7D7] px-1.5 py-0.5 text-[8px] font-semibold text-[#8D4B00]">
+                                    <span className="rounded-full bg-[#FFE7D7] px-2 py-1 text-xs font-semibold text-[#8D4B00]">
                                         Pesanan Baru
                                     </span>
                                 </div>
-                                <p className="mt-0.5 text-[8px] text-[#6F6A78]">
+                                <p className="mt-1 text-xs text-[var(--cf-text-secondary)]">
                                     {totals.itemCount} item ·{' '}
                                     {orderTypes.find((type) => type.id === orderType)?.label}
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                disabled={Boolean(pending) || operation.name === 'hold'}
+                                disabled={cartLocked || Boolean(pending) || operation.name === 'hold'}
                                 onClick={resetOrder}
-                                className="inline-flex items-center gap-1 rounded text-[8.5px] font-medium text-[#B42318] hover:text-[#8A1C14] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-[#B42318] hover:bg-[#FFF4F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                             >
                                 <RotateCcw aria-hidden="true" className="h-3 w-3" />
-                                Reset
+                                Kosongkan
                             </button>
                         </div>
 
                         <div className="space-y-3 p-3.5">
                             <div className="grid grid-cols-2 gap-2">
                                 <label className="block">
-                                    <span className="text-[8px] font-semibold uppercase tracking-[0.08em] text-[#6F6A78]">
+                                    <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--cf-text-secondary)]">
                                         Lokasi Meja
                                     </span>
-                                    <span className="mt-1 flex items-center gap-1.5 rounded-lg bg-[#F5F8FF] px-2 py-1.5">
-                                        <MapPin aria-hidden="true" className="h-3 w-3 shrink-0 text-[#5D6B96]" />
+                                    <span className="mt-1 flex min-h-11 items-center gap-2 rounded-xl bg-[var(--cf-surface-muted)] px-3 py-2">
+                                        <MapPin aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8D4B00]" />
                                         <select
                                             value={table}
-                                            disabled={cartLocked}
+                                            disabled={cartLocked || orderType !== 'dine-in'}
                                             onChange={(event) => setTable(event.target.value)}
-                                            disabled={orderType !== 'dine-in'}
-                                            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[9px] font-semibold text-[#3F3B47] focus:ring-0 disabled:opacity-70"
+                                            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-semibold text-[var(--cf-text-primary)] focus:ring-0 disabled:opacity-70"
                                         >
                                             {orderType === 'dine-in' ? (
                                                 <>
@@ -1130,16 +1131,16 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 </label>
 
                                 <div>
-                                    <span className="text-[8px] font-semibold uppercase tracking-[0.08em] text-[#6F6A78]">
+                                    <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--cf-text-secondary)]">
                                         Pelanggan / Member
                                     </span>
-                                    <div className="mt-1 flex items-center gap-1.5 rounded-lg bg-[#FFF8F0] px-2 py-1.5">
-                                        <UserRound aria-hidden="true" className="h-3 w-3 shrink-0 text-[#B67932]" />
+                                    <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl bg-[#FFF8F0] px-3 py-2">
+                                        <UserRound aria-hidden="true" className="h-4 w-4 shrink-0 text-[#B67932]" />
                                         <div className="min-w-0">
-                                            <p className="truncate text-[9px] font-semibold text-[#3F3B47]">
+                                            <p className="truncate text-sm font-semibold text-[var(--cf-text-primary)]">
                                                 {customer}
                                             </p>
-                                            <p className="text-[7.5px] text-[#8D4B00]">
+                                            <p className="text-xs text-[#8D4B00]">
                                                 Pelanggan umum
                                             </p>
                                         </div>
@@ -1151,24 +1152,24 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 {cart.length === 0 && (
                                     <div className="rounded-xl border border-dashed border-[#DCD9E4] py-8 text-center">
                                         <Coffee aria-hidden="true" className="mx-auto h-5 w-5 text-[#B5AFBC]" />
-                                        <p className="mt-2 text-[9.5px] text-[#6F6A78]">
+                                        <p className="mt-2 px-4 text-sm text-[var(--cf-text-secondary)]">
                                             Belum ada item. Tambahkan menu dari katalog.
                                         </p>
                                     </div>
                                 )}
 
                                 {cart.map((item) => (
-                                    <div key={item.id} className="rounded-xl border border-[#F0EFF4] bg-white p-2.5">
+                                    <div key={item.id} className="rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] p-3">
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
-                                                <p className="text-[10px] font-semibold text-[#292632]">
+                                                <p className="break-words text-sm font-semibold text-[var(--cf-text-primary)]">
                                                     {item.name}
                                                 </p>
-                                                <p className="mt-0.5 text-[8px] leading-3.5 text-[#6F6A78]">
+                                                <p className="mt-1 text-xs leading-5 text-[var(--cf-text-secondary)]">
                                                     {item.options}
                                                 </p>
                                             </div>
-                                            <span className="shrink-0 text-[10px] font-bold text-[#6F3A0E]">
+                                            <span className="shrink-0 text-sm font-bold text-[#6F3A0E]">
                                                 {formatPosAmount(item.unitPriceMinor * item.quantity)}
                                             </span>
                                         </div>
@@ -1176,14 +1177,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                             <button
                                                 type="button"
                                                 aria-label={`Kurangi ${item.name}`}
-                                                disabled={item.quantity <= 1}
-                                                disabled={cartLocked}
+                                                disabled={item.quantity <= 1 || cartLocked}
                                                 onClick={() => changeQuantity(item.id, -1)}
-                                                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E5EF] text-[#55515E] hover:bg-[#F8F9FE] disabled:opacity-40"
+                                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:opacity-40"
                                             >
                                                 <Minus aria-hidden="true" className="h-3 w-3" />
                                             </button>
-                                            <span className="w-5 text-center text-[9.5px] font-semibold text-[#3F3B47]">
+                                            <span className="min-w-8 text-center text-sm font-semibold text-[var(--cf-text-primary)]">
                                                 {item.quantity}
                                             </span>
                                             <button
@@ -1191,7 +1191,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                                 aria-label={`Tambah ${item.name}`}
                                                 disabled={cartLocked}
                                                 onClick={() => changeQuantity(item.id, 1)}
-                                                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E5EF] text-[#55515E] hover:bg-[#F8F9FE]"
+                                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                             >
                                                 <Plus aria-hidden="true" className="h-3 w-3" />
                                             </button>
@@ -1200,7 +1200,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                                 disabled={cartLocked}
                                                 onClick={() => removeLine(item.id)}
                                                 aria-label={`Hapus ${item.name}`}
-                                                className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-md text-[#B42318] hover:bg-[#FFF4F2]"
+                                                className="ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#B42318] hover:bg-[#FFF4F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                             >
                                                 <X aria-hidden="true" className="h-3 w-3" />
                                             </button>
@@ -1209,14 +1209,14 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 ))}
                             </div>
 
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                 <button
                                     type="button"
                                     onClick={() => setModal('promo', true)}
-                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#E2E5EF] bg-white px-1.5 py-1.5 text-[8.5px] font-medium text-[#55515E] hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2 text-sm font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                 >
                                     <Tag aria-hidden="true" className="h-3 w-3" />
-                                    Promo/Diskon
+                                    Promo (belum tersedia)
                                 </button>
                                 <button
                                     type="button"
@@ -1225,7 +1225,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                         setNoteDraft(orderNote);
                                         setModal('note', true);
                                     }}
-                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#E2E5EF] bg-white px-1.5 py-1.5 text-[8.5px] font-medium text-[#55515E] hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2 text-sm font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                 >
                                     <StickyNote aria-hidden="true" className="h-3 w-3" />
                                     Catatan Khusus
@@ -1233,10 +1233,10 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 <button
                                     type="button"
                                     onClick={() => setModal('split', true)}
-                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#E2E5EF] bg-white px-1.5 py-1.5 text-[8.5px] font-medium text-[#55515E] hover:bg-[#F8F9FE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2 text-sm font-medium text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                 >
                                     <Split aria-hidden="true" className="h-3 w-3" />
-                                    Split Bill
+                                    Estimasi bagi
                                 </button>
                             </div>
 
@@ -1246,63 +1246,56 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 </p>
                             )}
 
-                            <div className="space-y-1.5 border-t border-[#F0EFF4] pt-2.5">
-                                <div className="flex items-center justify-between text-[9px]">
-                                    <span className="text-[#6F6A78]">Subtotal ({totals.itemCount} item)</span>
+                            <div className="space-y-2 border-t border-[var(--cf-border)] pt-3">
+                                <div className="flex items-center justify-between gap-3 text-sm">
+                                    <span className="text-[var(--cf-text-secondary)]">Subtotal ({totals.itemCount} item)</span>
                                     <span className="font-semibold text-[#3F3B47]">
                                         {formatPosAmount(totals.subtotal)}
                                     </span>
                                 </div>
-                                <div className="flex items-center justify-between text-[9px]">
-                                    <span className="text-[#6F6A78]">Pajak</span>
+                                <div className="flex items-center justify-between gap-3 text-sm">
+                                    <span className="text-[var(--cf-text-secondary)]">Pajak</span>
                                     <span className="font-semibold text-[#3F3B47]">
                                         {formatPosAmount(totals.tax)}
                                     </span>
                                 </div>
-                                <div className="flex items-center justify-between text-[9px]">
-                                    <span className="text-[#6F6A78]">Biaya Layanan</span>
-                                    <span className="font-semibold text-[#0D7A5F]">Rp 0 (Gratis)</span>
-                                </div>
                             </div>
 
-                            <div className="flex items-end justify-between gap-3 border-t border-[#E9E5DF] pt-2.5">
-                                <span className="text-[10px] font-semibold text-[#55515E]">Total Tagihan</span>
-                                <span className="text-[21px] font-bold tracking-[-0.04em] text-[#6F3A0E]">
+                            <div className="flex items-end justify-between gap-3 border-t border-[#E9E5DF] pt-3">
+                                <span className="text-sm font-semibold text-[var(--cf-text-primary)]">Perkiraan total</span>
+                                <span className="break-all text-right text-2xl font-bold tracking-[-0.04em] text-[#6F3A0E]">
                                     {formatPosAmount(totals.total)}
                                 </span>
                             </div>
+                            <p className="text-xs leading-5 text-[var(--cf-text-secondary)]">
+                                Perkiraan berdasarkan harga katalog saat ini. Server memvalidasi harga dan total akhir saat checkout.
+                            </p>
 
                             <div>
                                 <p className="text-[8px] font-semibold uppercase tracking-widest text-[#6F6A78]">
                                     Metode Pembayaran
                                 </p>
-                                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                                <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
                                     {paymentMethods.map((method) => {
-                                        const Icon = paymentIcons[method.icon];
-                                        const isActive = paymentMethod === method.id;
+                                        const Icon = method.icon;
 
                                         return (
-                                            <button
+                                            <div
                                                 key={method.id}
-                                                type="button"
-                                                aria-pressed={isActive}
-                                                onClick={() => setPaymentMethod(method.id)}
-                                                className={`flex flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] ${
-                                                    isActive
-                                                        ? 'border-[#8D4B00] bg-[#6F3A0E] text-white'
-                                                        : 'border-[#E2E5EF] bg-white text-[#55515E] hover:bg-[#F8F9FE]'
-                                                }`}
+                                                className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--cf-brand-secondary)] bg-[#FFF8F0] px-4 py-2 text-sm font-semibold text-[#6F3A0E]"
                                             >
-                                                <Icon aria-hidden="true" className="h-4 w-4" />
-                                                <span className="text-[8px] font-semibold">{method.label}</span>
-                                            </button>
+                                                <Icon aria-hidden="true" className="h-5 w-5" />
+                                                <span>{method.label}</span>
+                                            </div>
                                         );
                                     })}
                                 </div>
                             </div>
 
-                            {paymentMethod !== 'cash' && (
-                                <p role="status" className="text-[9px] text-[#6F6A78]">Konfirmasi QRIS dan kartu belum tersedia.</p>
+                            {!supportsCash && (
+                                <p role="status" className="rounded-xl border border-[#F4D6D2] bg-[#FFF4F2] p-3 text-sm text-[#8A1C14]">
+                                    Metode pembayaran tunai tidak tersedia untuk terminal ini.
+                                </p>
                             )}
                             {canCheckout && checkoutTaxBasisPoints === null && (
                                 <p role="status" className="text-[9px] text-[#B42318]">Tarif pajak POS belum dikonfigurasi.</p>
@@ -1311,12 +1304,12 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 <p role="status" className="text-[9px] text-[#6F6A78]">Checkout memerlukan izin transaksi kasir.</p>
                             )}
 
-                            {paymentMethod === 'cash' && (
-                                <div className="rounded-xl bg-[#F8F9FE] p-2.5">
+                            {supportsCash && (
+                                <div className="rounded-xl bg-[var(--cf-surface-muted)] p-3">
                                     <label className="flex items-center justify-between gap-2">
-                                        <span className="text-[8.5px] font-medium text-[#55515E]">Uang Diterima</span>
-                                        <span className="flex items-center gap-1 rounded-md border border-[#E2E5EF] bg-white px-2 py-1">
-                                            <span className="text-[9px] text-[#6F6A78]">Rp</span>
+                                        <span className="text-sm font-semibold text-[var(--cf-text-primary)]">Uang diterima</span>
+                                        <span className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-1">
+                        <span className="text-sm text-[var(--cf-text-secondary)]">Rp</span>
                                             <input
                                                 type="number"
                                                 min="0"
@@ -1324,40 +1317,29 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                                 step="0.01"
                                                 value={cashPaid}
                                                 onChange={(event) => setCashPaid(event.target.value)}
-                                                className="w-20 border-0 bg-transparent p-0 text-right text-[10px] font-semibold text-[#3F3B47] focus:ring-0"
+                                                aria-label="Jumlah uang tunai diterima"
+                                                className="w-28 border-0 bg-transparent p-0 text-right text-base font-semibold text-[var(--cf-text-primary)] focus:ring-0"
                                             />
                                         </span>
                                     </label>
-                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                    <div className="mt-3 flex flex-wrap gap-2">
                                         {cashSuggestions.map((amount) => (
                                             <button
                                                 key={amount}
                                                 type="button"
                                                 onClick={() => setCashPaid(amountInput(amount))}
-                                                className="rounded-md border border-[#E2E5EF] bg-white px-2 py-1 text-[8px] font-medium text-[#55515E] hover:bg-[#F0F3FC]"
+                                                className="min-h-11 rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2 text-sm font-medium text-[var(--cf-text-secondary)] hover:bg-[#FFF8F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                             >
                                                 {amount === totals.total ? 'Uang Pas' : formatPosAmount(amount)}
                                             </button>
                                         ))}
                                     </div>
-                                    <p className={`mt-2 text-[8.5px] ${(cashPaidMinor ?? 0) >= totals.total ? 'text-[#0D7A5F]' : 'text-[#B42318]'}`}>
+                                    <p role="status" className={`mt-3 text-sm font-medium ${(cashPaidMinor ?? 0) >= totals.total ? 'text-[#0D7A5F]' : 'text-[#B42318]'}`}>
                                         {(cashPaidMinor ?? 0) >= totals.total
                                             ? `Kembalian ${formatPosAmount(cashChange)}`
                                             : `Kurang ${formatPosAmount(totals.total - (cashPaidMinor ?? 0))}`}
                                     </p>
                                 </div>
-                            )}
-
-                            {paymentMethod === 'qris' && (
-                                <p className="rounded-lg bg-[#F4F7FF] px-2.5 py-2 text-[8px] text-[#5D6B96]">
-                                    Checkout QRIS belum terhubung ke penyedia pembayaran.
-                                </p>
-                            )}
-
-                            {paymentMethod === 'card' && (
-                                <p className="rounded-lg bg-[#F4F7FF] px-2.5 py-2 text-[8px] text-[#5D6B96]">
-                                    Checkout kartu belum terhubung ke penyedia pembayaran.
-                                </p>
                             )}
                         </div>
 
@@ -1379,8 +1361,8 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                             <button
                                 type="button"
                                 onClick={openCheckout}
-                                disabled={!canCheckout || shiftLoading || recovering || checkoutTaxBasisPoints === null || cart.length === 0 || (shift?.status === 'open' && (paymentMethod !== 'cash' || cashPaidMinor === null || cashPaidMinor < totals.total))}
-                                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#8D4B00] px-3 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#733D00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] disabled:cursor-not-allowed disabled:opacity-50"
+                                disabled={!canCheckout || !supportsCash || shiftLoading || recovering || checkoutTaxBasisPoints === null || cart.length === 0 || (shift?.status === 'open' && (cashPaidMinor === null || cashPaidMinor < totals.total))}
+                                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--cf-brand-secondary)] px-4 text-base font-semibold text-white shadow-sm transition hover:bg-[var(--cf-brand-secondary-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <Printer aria-hidden="true" className="h-4 w-4" />
                                 {canCheckout && !shiftLoading && shift?.status !== 'open' ? 'Buka Shift' : 'Bayar (F10)'}
@@ -1390,16 +1372,16 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                 </aside>
             </main>
 
-            <footer className="border-t border-[#E7E8F0] bg-white px-3 py-2 text-[8px] text-[#6F6A78] sm:px-4 lg:px-6">
+            <footer className="border-t border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-3 text-xs text-[var(--cf-text-secondary)] sm:px-4 lg:px-6">
                 <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                         <Printer aria-hidden="true" className="h-3 w-3 text-[#0D7A5F]" />
                         Cetak melalui dialog browser
                     </span>
                     <span className="hidden items-center gap-3 md:flex">
-                        <span>Shortcuts: [F1] Cari</span>
-                        <span>[F4] Hold</span>
-                        <span>[F10] Bayar</span>
+                        <span>Pintasan: F1 Cari</span>
+                        <span>F4 Tahan</span>
+                        <span>F10 Bayar</span>
                     </span>
                 </div>
             </footer>
@@ -1433,13 +1415,16 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                 maxWidth="md"
             >
                 <div className="px-5 py-5">
-                    <textarea
-                        rows={4}
-                        value={noteDraft}
-                        onChange={(event) => setNoteDraft(event.target.value)}
-                        placeholder="Contoh: tanpa es, seduh lebih pekat, alergi kacang..."
-                        className="w-full rounded-xl border border-[#E2E5EF] bg-white px-3 py-2.5 text-[11px] leading-5 text-[#3F3B47] focus:border-[#A88B70] focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
-                    />
+                    <label className="grid gap-2 text-sm font-semibold text-[var(--cf-text-primary)]">
+                        Catatan untuk pesanan
+                        <textarea
+                            rows={4}
+                            value={noteDraft}
+                            onChange={(event) => setNoteDraft(event.target.value)}
+                            placeholder="Contoh: tanpa es, seduh lebih pekat, alergi kacang..."
+                            className="w-full rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface)] px-3 py-2.5 text-sm font-normal leading-5 text-[var(--cf-text-primary)] focus:border-[var(--cf-focus-ring)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-focus-ring)]/20"
+                        />
+                    </label>
                 </div>
                 <div className="flex justify-end gap-2 border-t border-[#F0EFF4] px-5 py-3.5">
                     <button
@@ -1466,8 +1451,8 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
             <OwnerModal
                 show={modals.split}
                 onClose={() => setModal('split', false)}
-                title="Split Bill"
-                description="Bagi total tagihan ke beberapa pelanggan."
+                title="Estimasi bagi tagihan"
+                description="Perhitungan ini hanya panduan. Checkout tetap mencatat satu transaksi."
                 maxWidth="md"
             >
                 <div className="px-5 py-5">
@@ -1477,22 +1462,23 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 key={count}
                                 type="button"
                                 onClick={() => setSplitCount(count)}
-                                className={`flex-1 rounded-lg border px-2 py-2 text-[10px] font-semibold ${
+                                className={`min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] ${
                                     splitCount === count
                                         ? 'border-[#8D4B00] bg-[#FFF8F0] text-[#6F3A0E]'
-                                        : 'border-[#E2E5EF] bg-white text-[#55515E]'
+                                        : 'border-[var(--cf-border)] bg-[var(--cf-surface)] text-[var(--cf-text-secondary)]'
                                 }`}
                             >
                                 Bagi {count}
                             </button>
                         ))}
                     </div>
-                    <div className="mt-4 rounded-xl bg-[#F4F7FF] p-3.5 text-center">
-                        <p className="text-[9.5px] text-[#6F6A78]">Total tagihan {formatPosAmount(totals.total)}</p>
-                        <p className="mt-1 text-[22px] font-bold text-[#6F3A0E]">
+                    <div className="mt-4 rounded-xl bg-[var(--cf-surface-muted)] p-4 text-center">
+                        <p className="text-sm text-[var(--cf-text-secondary)]">Perkiraan total {formatPosAmount(totals.total)}</p>
+                        <p className="mt-1 text-2xl font-bold text-[#6F3A0E]">
                             {formatPosAmount(Math.ceil(totals.total / splitCount))}
                         </p>
-                        <p className="mt-1 text-[9px] text-[#6F6A78]">per pelanggan · {splitCount} orang</p>
+                        <p className="mt-1 text-sm text-[var(--cf-text-secondary)]">perkiraan per orang · {splitCount} orang</p>
+                        <p className="mt-3 text-xs leading-5 text-[var(--cf-text-secondary)]">Pembagian pembayaran tidak diterapkan pada transaksi.</p>
                     </div>
                 </div>
                 <div className="flex justify-end border-t border-[#F0EFF4] px-5 py-3.5">
@@ -1510,7 +1496,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                 show={modals.held}
                 onClose={() => setModal('held', false)}
                 title="Pesanan Tertahan"
-                description={heldOrders ? `${heldOrders.total} pesanan menunggu dilanjutkan.` : undefined}
+                description={heldOrders ? `${heldOrders.total} pesanan menunggu dilanjutkan. Harga dan total akan divalidasi kembali saat checkout.` : undefined}
                 maxWidth="lg"
             >
                 <div className="space-y-2 px-5 py-5">
@@ -1532,7 +1518,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-[#6F3A0E]">{formatPosAmount(order.totalMinor)}</span>
+                                <span className="text-sm font-bold text-[#6F3A0E]">{formatPosAmount(order.totalMinor)}<span className="mt-1 block text-xs font-normal text-[var(--cf-text-secondary)]">Saat ditahan</span></span>
                                 <button type="button" disabled={Boolean(operation.name)} onClick={() => restoreHeld(order.id)} className={actionClass}>
                                     Pulihkan
                                 </button>
@@ -1598,10 +1584,10 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                 maxWidth="md"
             >
                 <div className="space-y-3 px-5 py-5">
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F4F7FF] p-3">
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--cf-surface-muted)] p-4">
                         <div>
-                            <p className="text-[9px] text-[#6F6A78]">Metode pembayaran</p>
-                            <p className="mt-0.5 text-[12px] font-semibold text-[#3F3B47]">
+                            <p className="text-sm text-[var(--cf-text-secondary)]">Metode pembayaran</p>
+                            <p className="mt-0.5 text-base font-semibold text-[var(--cf-text-primary)]">
                                 Tunai
                             </p>
                         </div>
@@ -1609,7 +1595,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                     </div>
                     <div className="space-y-1.5 text-[10px]">
                         <div className="flex justify-between">
-                            <span className="text-[#6F6A78]">Subtotal &amp; pajak</span>
+                            <span className="text-[var(--cf-text-secondary)]">Perkiraan subtotal &amp; pajak</span>
                             <span className="font-semibold text-[#3F3B47]">{formatPosAmount(confirmedTotal)}</span>
                         </div>
                         <>
@@ -1618,13 +1604,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                     <span className="font-semibold text-[#3F3B47]">{formatPosAmount(confirmedCash)}</span>
                                 </div>
                                 <div className="flex justify-between text-[#0D7A5F]">
-                                    <span>Kembalian</span>
+                                    <span>Perkiraan kembalian</span>
                                     <span className="font-semibold">{formatPosAmount(Math.max(0, confirmedCash - confirmedTotal))}</span>
                                 </div>
                         </>
                     </div>
-                    <p className="text-[8.5px] leading-4 text-[#6F6A78]">
-                        Konfirmasikan setelah uang tunai diterima oleh {activeCashier.name}.
+                    <p className="text-sm leading-5 text-[var(--cf-text-secondary)]">
+                        Total akan diverifikasi server. Lanjutkan setelah uang tunai diterima oleh {activeCashier.name}.
                     </p>
                     {checkoutError && <p role="alert" className="text-[10px] text-[#B42318]">{checkoutError}</p>}
                 </div>
@@ -1633,7 +1619,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         type="button"
                         onClick={() => setModal('checkout', false)}
                         disabled={checkoutProcessing}
-                        className="rounded-lg px-3 py-2 text-[10.5px] font-semibold text-[#6F6A78] hover:bg-[#F5F4F8]"
+                        className="min-h-11 rounded-xl px-4 py-2.5 text-sm font-semibold text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                     >
                         Batal
                     </button>
@@ -1641,7 +1627,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                         type="button"
                         onClick={confirmCheckout}
                         disabled={checkoutProcessing || recovering}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#8D4B00] px-4 py-2 text-[10.5px] font-semibold text-white hover:bg-[#733D00]"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--cf-brand-secondary)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--cf-brand-secondary-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                     >
                         <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
                         {checkoutProcessing ? 'Mencatat…' : pending ? 'Coba Lagi' : 'Konfirmasi Tunai'}
@@ -1699,7 +1685,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
             <OwnerModal
                 show={modals.close}
-                onClose={() => setModal('close', false)}
+                onClose={() => { if (operation.name !== 'shift') setModal('close', false); }}
                 title={canCheckout ? 'Ringkasan Shift' : 'Keluar dari Terminal'}
                 maxWidth="md"
             >
@@ -1712,16 +1698,17 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                             ['Total penjualan', summary.salesMinor],
                             ['Saldo awal', summary.openingMinor],
                             ['Pembayaran tunai', summary.cashSalesMinor],
-                            ['Kas seharusnya', summary.expectedCashMinor],
+                            ['Kas yang diharapkan', summary.expectedCashMinor],
                             ...(summary.status === 'closed' ? [
                                 ['Uang tunai fisik', summary.countedCashMinor],
                                 ['Selisih kas', summary.varianceMinor],
                             ] : []),
                         ];
-                        return <div className="space-y-1 rounded-xl border border-[#ECECF3] p-3 text-[10px] text-[#55515E]">
+                        return <div className="space-y-2 rounded-xl border border-[var(--cf-border)] p-4 text-sm text-[var(--cf-text-secondary)]">
                             <p className="font-semibold">{summary.status === 'closed' ? 'Shift terakhir ditutup' : 'Shift aktif'} · {summary.closedAt ?? summary.openedAt}</p>
                             <p className="flex justify-between gap-2"><span>Transaksi selesai</span><strong>{summary.transactionCount}</strong></p>
-                            {amounts.map(([label, minor]) => <p key={label} className="flex justify-between gap-2"><span>{label}</span><strong>{minor === null ? '—' : formatPosAmount(minor)}</strong></p>)}
+                            {amounts.map(([label, minor]) => <p key={label} className={`flex justify-between gap-2 ${label === 'Selisih kas' && minor !== 0 ? 'font-semibold text-[#B42318]' : ''}`}><span>{label}</span><strong>{minor === null ? '—' : formatPosAmount(minor)}</strong></p>)}
+                            {summary.status === 'closed' && <p className="pt-2 text-xs leading-5">Selisih menunjukkan perbedaan antara kas yang diharapkan dan uang tunai fisik yang dihitung.</p>}
                         </div>;
                     })()}
                     {canCheckout && !shiftLoading && (

@@ -7,74 +7,58 @@ import {
 const operationalTabs = [
     {
         id: 'tables',
-        label: 'Denah & Meja QRIS',
-        badge: '14 Unit',
+        label: 'Meja & Area',
         icon: Armchair,
     },
     {
         id: 'schedule',
-        label: 'Jadwal & Shift Barista',
-        badge: '3 Aktif',
+        label: 'Jadwal & Shift',
         icon: CalendarClock,
     },
     {
         id: 'devices',
-        label: 'Perangkat Kasir & Printer',
-        badge: '4 Terhubung',
+        label: 'Perangkat Kasir',
         icon: Printer,
     },
 ];
 
 export function OwnerTabs({ items, active, onSelect, className = '' }) {
     return (
-        <div
-            role="tablist"
-            aria-label="Operasional gerai"
-            className={`flex flex-wrap gap-x-3 gap-y-0.5 pt-2 ${className}`}
-        >
-            {items.map((item) => {
+        <nav aria-label="Navigasi operasional gerai" className={className}>
+            <ul className="flex flex-wrap gap-x-3 gap-y-0.5 pt-2">
+                {items.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id === active;
 
                 return (
-                    <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => onSelect(item.id)}
-                        className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[11.5px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] ${
-                            isActive
-                                ? 'border-[#8D4B00] font-semibold text-[#6F3A0E]'
-                                : 'border-transparent text-[#6F6A78] hover:text-[#231F2B]'
-                        }`}
-                    >
-                        {Icon && (
-                            <Icon
-                                aria-hidden="true"
-                                className={`h-3.5 w-3.5 ${
-                                    isActive
-                                        ? 'text-[#8D4B00]'
-                                        : 'text-[#8B8694]'
-                                }`}
-                            />
-                        )}
-                        {item.label}
-                        {item.badge && (
-                            <span
-                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
-                                    isActive
-                                        ? 'bg-[#FFE7D7] text-[#8D4B00]'
-                                        : 'bg-[#F1F1F6] text-[#6F6A78]'
-                                }`}
-                            >
-                                {item.badge}
-                            </span>
-                        )}
-                    </button>
+                    <li key={item.id}>
+                        <button
+                            type="button"
+                            aria-current={isActive ? 'page' : undefined}
+                            onClick={() => onSelect(item.id)}
+                            className={`relative inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[11.5px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] ${
+                                isActive
+                                    ? 'border-[var(--cf-brand-secondary)] font-semibold text-[var(--cf-brand-primary)]'
+                                    : 'border-transparent text-[var(--cf-text-secondary)] hover:text-[var(--cf-text-primary)]'
+                            }`}
+                        >
+                            {Icon && (
+                                <Icon
+                                    aria-hidden="true"
+                                    className={`h-3.5 w-3.5 ${
+                                        isActive
+                                            ? 'text-[var(--cf-brand-secondary)]'
+                                            : 'text-[var(--cf-text-secondary)]'
+                                    }`}
+                                />
+                            )}
+                            {item.label}
+                        </button>
+                    </li>
                 );
-            })}
-        </div>
+                })}
+            </ul>
+        </nav>
     );
 }
 

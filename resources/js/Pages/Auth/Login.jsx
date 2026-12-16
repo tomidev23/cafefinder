@@ -27,29 +27,29 @@ const roleTabs = [
     {
         id: 'owner',
         label: 'Pemilik Kafe',
-        subtitle: 'Merchant Portal',
+        subtitle: 'Portal Pemilik',
         icon: Store,
     },
     {
         id: 'cashier',
         label: 'Staf Kasir',
-        subtitle: 'POS Terminal',
+        subtitle: 'Terminal Kasir',
         icon: Monitor,
     },
 ];
 
 const visitorBenefits = [
-    'Eksplorasi 168+ kafe artisanal terkurasi',
-    'Reservasi meja & stamp loyalitas digital',
-    'Diskon QRIS hingga 10% di gerai terpilih',
-    'Akses komunitas seduh & ulasan terverifikasi',
+    'Cari kafe berdasarkan area, fasilitas, dan menu',
+    'Simpan kafe favorit dan buat reservasi meja',
+    'Buat pesanan dari gerai yang menyediakan layanan',
+    'Bagikan ulasan setelah pesanan selesai',
 ];
 
 const ownerBenefits = [
-    'Kelola menu, resep seduh, dan HPP otomatis',
-    'Pantau performa gerai lewat Business Intelligence',
-    'Atur denah meja QRIS & perangkat kasir',
-    'Kelola staf kasir, shift, dan akses POS',
+    'Kelola profil gerai, menu, dan jam operasional',
+    'Kelola meja, reservasi, dan ulasan gerai',
+    'Atur staf kasir dan akses POS',
+    'Pantau pesanan dan transaksi gerai',
 ];
 
 const cashierFallback = [];
@@ -87,8 +87,67 @@ export default function Login({
     const [showPassword, setShowPassword] = useState(false);
     const [showPin, setShowPin] = useState(false);
     const [connectionModalOpen, setConnectionModalOpen] = useState(false);
+    const connectionModalDialogRef = useRef(null);
+    const connectionModalCloseButtonRef = useRef(null);
+    const connectionModalTriggerRef = useRef(null);
     const staffInput = useRef(null);
     const cashierFormRef = useRef(null);
+
+    useEffect(() => {
+        if (!connectionModalOpen) {
+            return undefined;
+        }
+
+        connectionModalCloseButtonRef.current?.focus();
+
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') {
+                setConnectionModalOpen(false);
+                connectionModalTriggerRef.current?.focus();
+            }
+        };
+
+        window.addEventListener('keydown', closeOnEscape);
+
+        return () => window.removeEventListener('keydown', closeOnEscape);
+    }, [connectionModalOpen]);
+
+    const openConnectionModal = () => {
+        connectionModalTriggerRef.current = document.activeElement;
+        setConnectionModalOpen(true);
+    };
+
+    const closeConnectionModal = () => {
+        setConnectionModalOpen(false);
+        connectionModalTriggerRef.current?.focus();
+    };
+
+    const containConnectionModalFocus = (event) => {
+        if (event.key !== 'Tab') {
+            return;
+        }
+
+        const focusableElements = Array.from(
+            connectionModalDialogRef.current?.querySelectorAll(
+                'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ) ?? [],
+        );
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+
+        if (!firstElement || !lastElement) {
+            event.preventDefault();
+            return;
+        }
+
+        if (event.shiftKey && document.activeElement === firstElement) {
+            event.preventDefault();
+            lastElement.focus();
+        } else if (!event.shiftKey && document.activeElement === lastElement) {
+            event.preventDefault();
+            firstElement.focus();
+        }
+    };
 
     const activeStore = store ?? {
         code: '',
@@ -240,7 +299,7 @@ export default function Login({
 
     return (
         <div
-            className="auth-page flex min-h-screen flex-col bg-[#F8F9FC] text-[#231F2B] antialiased transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100"
+            className="auth-page cf-auth-shell flex min-h-screen flex-col antialiased transition-colors duration-200"
             style={{
                 fontFamily:
                     "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
@@ -257,7 +316,7 @@ export default function Login({
                             className="h-9 w-9"
                         />
                         <div className="flex items-center gap-2">
-                            <span className="text-[20px] font-bold tracking-[-0.035em] text-[#56311F] dark:text-amber-300">
+                            <span className="cf-brand-text text-[20px] font-bold tracking-[-0.035em] dark:text-amber-300">
                                 CafeFinder
                             </span>
                             <span className="hidden rounded-full border border-amber-200/70 bg-amber-50/80 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-amber-400 sm:inline">
@@ -339,7 +398,7 @@ export default function Login({
                                 rememberStore={rememberStore}
                                 onRememberStoreChange={setRememberStore}
                                 onResetStore={resetStore}
-                                onOpenConnection={() => setConnectionModalOpen(true)}
+                                onOpenConnection={openConnectionModal}
                             />
                         ) : (
                             <AccountContext
@@ -351,7 +410,7 @@ export default function Login({
 
                     <section
                         role="tabpanel"
-                        className="order-1 rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs dark:border-stone-800 dark:bg-stone-900 sm:p-8 lg:order-2"
+                        className="cf-card-surface order-1 p-6 sm:p-8 lg:order-2"
                     >
                         {status && (
                             <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] font-medium text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -374,7 +433,7 @@ export default function Login({
                                 cashierReady={cashierReady}
                                 staffInput={staffInput}
                                 formRef={cashierFormRef}
-                                onOpenConnection={() => setConnectionModalOpen(true)}
+                                onOpenConnection={openConnectionModal}
                             />
                         ) : (
                             <EmailForm
@@ -399,36 +458,36 @@ export default function Login({
                     aria-labelledby="connection-modal-title"
                     onMouseDown={(event) => {
                         if (event.target === event.currentTarget) {
-                            setConnectionModalOpen(false);
+                            closeConnectionModal();
                         }
                     }}
                 >
-                    <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-[#FDFBF7] p-5 shadow-xl dark:border-stone-700 dark:bg-stone-900">
+                    <div ref={connectionModalDialogRef} onKeyDown={containConnectionModalFocus} className="cf-card-surface w-full max-w-sm p-5">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <p className="text-[9px] font-bold uppercase tracking-wider text-[#9A5B25] dark:text-amber-400">
-                                    Diagnostik Ringkas
+                                    Informasi koneksi
                                 </p>
                                 <h2
                                     id="connection-modal-title"
                                     className="mt-1 text-[15px] font-bold text-stone-900 dark:text-stone-100"
                                 >
-                                    Koneksi Perangkat POS
+                                    Koneksi terminal POS
                                 </h2>
                             </div>
                             <button
+                                ref={connectionModalCloseButtonRef}
                                 type="button"
-                                onClick={() => setConnectionModalOpen(false)}
-                                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+                                onClick={closeConnectionModal}
+                                className="cf-focus-visible inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
                             >
                                 Tutup
                             </button>
                         </div>
-                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-[10.5px] text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
-                            <span className="font-bold">Sistem POS Online</span>
-                            <span className="mt-1 block text-emerald-700/80 dark:text-emerald-400/80">
-                                Jaringan tersedia. Perangkat tambahan dapat
-                                dikonfigurasi setelah login dari dashboard gerai.
+                        <div className="mt-4 rounded-xl border border-stone-200 bg-stone-100 px-3 py-3 text-[10.5px] text-stone-700 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                            <span className="font-bold">Pemeriksaan otomatis belum tersedia</span>
+                            <span className="mt-1 block text-stone-600 dark:text-stone-400">
+                                Pastikan perangkat terhubung ke internet. Jika terminal tidak dapat memuat data, coba lagi setelah koneksi pulih.
                             </span>
                         </div>
                     </div>
@@ -439,7 +498,7 @@ export default function Login({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                         <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-                        Sesi login terlindungi dengan enkripsi TLS 1.3 &amp; proteksi sesi 256-bit
+                        Jaga kerahasiaan kata sandi dan PIN kasir Anda.
                     </span>
                     <span className="text-stone-400 dark:text-stone-500">
                         © {new Date().getFullYear()} CafeFinder Inc. Platform Kafe Artisanal Indonesia
@@ -459,15 +518,15 @@ function AccountContext({ role, store }) {
             <div className="relative h-44 overflow-hidden bg-[#56311F]">
                 <img
                     src={store.image}
-                    alt="Suasana kafe Artisan Roastery"
+                    alt="Foto kafe"
                     className="h-50 w-50 object-cover opacity-85"
                 />
                 <div className="absolute inset-0 bg-linear-to-t from-[#2A170D]/90 via-[#2A170D]/30 to-transparent" />
                 <div className="absolute bottom-4 left-4 right-4">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1 text-[9px] font-semibold text-white backdrop-blur">
                         {isOwner
-                            ? 'Merchant Portal & POS'
-                            : 'Artisanal Coffee Intelligence'}
+                            ? 'Portal Pemilik & POS'
+                            : 'Panduan Penikmat Kopi'}
                     </span>
                     <h2 className="mt-2 text-[22px] font-bold leading-tight tracking-[-0.03em] text-white">
                         {isOwner
@@ -480,8 +539,8 @@ function AccountContext({ role, store }) {
             <div className="p-6 sm:p-7">
                 <p className="text-[12px] leading-relaxed text-stone-600 dark:text-stone-300">
                     {isOwner
-                        ? 'Kelola katalog menu, analitik pendapatan, meja QRIS, hingga otorisasi tim kasir dalam satu portal terpadu.'
-                        : 'CafeFinder menghubungkan penikmat kopi dengan kafe lokal yang tepat — lengkap dengan profil rasa, kecepatan WiFi, dan akses QRIS.'}
+                        ? 'Kelola profil gerai, menu, jam operasional, reservasi, dan akses POS dalam satu portal.'
+                        : 'Temukan kafe berdasarkan lokasi, fasilitas, dan menu; simpan favorit, buat pesanan, atau ajukan reservasi.'}
                 </p>
 
                 <ul className="mt-5 space-y-3">
@@ -509,7 +568,7 @@ function AccountContext({ role, store }) {
                         <p className="mt-0.5 text-[11px] text-stone-600 dark:text-stone-300">
                             {isOwner
                                 ? 'Daftarkan kafe dan mulai kelola operasional digital.'
-                                : 'Buat akun untuk menyimpan kafe favorit dan stamp reward.'}
+                                : 'Buat akun untuk menyimpan dan mengelola kafe favorit.'}
                         </p>
                     </div>
                     <Link
@@ -619,13 +678,13 @@ function EmailForm({
                     </p>
                     <h1 className="mt-1.5 text-[26px] font-bold leading-tight tracking-tight text-stone-900 dark:text-stone-100">
                         {isOwner
-                            ? 'Masuk ke Merchant Portal'
+                            ? 'Masuk ke Portal Pemilik'
                             : 'Masuk sebagai Penikmat Kopi'}
                     </h1>
                     <p className="mt-1.5 max-w-xl text-[12px] leading-relaxed text-stone-500 dark:text-stone-400">
                         {isOwner
-                            ? 'Gunakan email bisnis kafe untuk mengelola menu, analitik, meja QRIS, dan otorisasi kasir.'
-                            : 'Masuk untuk menyimpan kafe favorit, reservasi meja, dan mengumpulkan stamp reward digital.'}
+                            ? 'Gunakan email bisnis untuk mengelola profil gerai, menu, jam operasional, dan akses kasir.'
+                            : 'Masuk untuk menyimpan kafe favorit, memesan, dan mengajukan reservasi.'}
                     </p>
                 </div>
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-800 shadow-xs dark:bg-stone-800 dark:text-amber-400">
@@ -746,10 +805,10 @@ function EmailForm({
                 <button
                     type="submit"
                     disabled={form.processing}
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#56311F] px-4 text-[13px] font-bold text-white shadow-xs transition hover:bg-[#432516] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
+                    className="cf-action-primary cf-focus-visible inline-flex h-12 w-full items-center justify-center gap-2 px-4 text-[13px] font-bold active:scale-[0.99] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {isOwner
-                        ? 'Masuk ke Merchant Portal'
+                        ? 'Masuk ke Portal Pemilik'
                         : 'Masuk sebagai Pengunjung'}
                     <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </button>
@@ -781,7 +840,7 @@ function EmailForm({
                     Staf kasir? Masuk ke Terminal Kasir POS
                 </button>
                 <span className="text-[10px] text-stone-400 dark:text-stone-500">
-                    Sesi Terenkripsi
+                    Jangan bagikan kredensial masuk.
                 </span>
             </div>
         </>
@@ -990,7 +1049,7 @@ function CashierForm({
                 <button
                     type="submit"
                     disabled={!cashierReady || form.processing}
-                    className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#8D4B00] px-4 text-[13px] font-bold text-white shadow-xs transition hover:bg-[#733D00] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-700 dark:hover:bg-amber-600"
+                    className="cf-action-primary cf-focus-visible mt-5 inline-flex h-12 w-full items-center justify-center gap-2 px-4 text-[13px] font-bold active:scale-[0.99] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Monitor aria-hidden="true" className="h-4.5 w-4.5" />
                     Buka Terminal POS &amp; Mulai Shift
@@ -998,16 +1057,15 @@ function CashierForm({
                 </button>
 
                 <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200/80 px-3 py-2 text-[9.5px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        Sistem POS Online
+                    <span className="font-medium">
+                        Akses terminal kasir POS
                     </span>
                     <button
                         type="button"
                         onClick={onOpenConnection}
                         className="rounded font-semibold text-stone-600 hover:text-[#9A5B25] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9A5B25] dark:text-stone-400 dark:hover:text-amber-400"
                     >
-                        Cek Koneksi Perangkat
+                        Info koneksi POS
                     </button>
                 </div>
             </form>

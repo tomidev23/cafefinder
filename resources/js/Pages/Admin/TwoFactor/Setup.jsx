@@ -15,9 +15,9 @@ export default function Setup({ setupStarted, manualKey, qrCode }) {
     };
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-stone-100 px-4 py-10 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+        <main className="cf-auth-shell flex min-h-screen items-center justify-center px-4 py-10">
             <Head title="Aktifkan autentikasi dua faktor" />
-            <section className="w-full max-w-2xl rounded-3xl border border-stone-200 bg-white p-6 shadow-xl shadow-stone-900/5 dark:border-stone-800 dark:bg-stone-900 sm:p-9">
+            <section className="cf-card-surface w-full max-w-2xl p-6 sm:p-9">
                 <div className="mb-6 inline-flex rounded-2xl bg-amber-50 p-3 text-[#56311F] dark:bg-amber-950/40 dark:text-amber-300"><ShieldCheck aria-hidden="true" className="h-6 w-6" /></div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-900 dark:text-amber-400">CafeFinder · Super Admin</p>
                 <h1 className="mt-2 text-2xl font-extrabold">Amankan akun administrator</h1>
@@ -27,7 +27,7 @@ export default function Setup({ setupStarted, manualKey, qrCode }) {
                         <label className="block text-sm font-semibold" htmlFor="current-password">Konfirmasi password saat ini</label>
                         <input id="current-password" type="password" autoComplete="current-password" required value={form.data.current_password} onChange={(event) => form.setData('current_password', event.target.value)} className="w-full rounded-xl border-stone-300 bg-white px-4 py-3 text-sm focus:border-amber-800 focus:ring-amber-800 dark:border-stone-700 dark:bg-stone-950" />
                         {form.errors.current_password && <p role="alert" className="text-sm text-rose-700">{form.errors.current_password}</p>}
-                        <button disabled={form.processing} className="w-full rounded-xl bg-[#56311F] px-4 py-3 font-bold text-white hover:bg-[#432516] disabled:opacity-60">{form.processing ? 'Menyiapkan…' : 'Mulai penyiapan'}</button>
+                        <button disabled={form.processing} className="cf-action-primary cf-focus-visible min-h-11 w-full px-4 py-3 font-bold disabled:opacity-60">{form.processing ? 'Menyiapkan…' : 'Mulai penyiapan'}</button>
                     </form>
                 ) : (
                     <form onSubmit={confirm} className="mt-7 space-y-5" aria-busy={form.processing}>
@@ -39,7 +39,7 @@ export default function Setup({ setupStarted, manualKey, qrCode }) {
                         <label className="block text-sm font-semibold" htmlFor="confirm-password">Konfirmasi password saat ini</label>
                         <input id="confirm-password" type="password" autoComplete="current-password" required value={form.data.current_password} onChange={(event) => form.setData('current_password', event.target.value)} className="w-full rounded-xl border-stone-300 bg-white px-4 py-3 text-sm focus:border-amber-800 focus:ring-amber-800 dark:border-stone-700 dark:bg-stone-950" />
                         {form.errors.current_password && <p role="alert" className="text-sm text-rose-700">{form.errors.current_password}</p>}
-                        <button disabled={form.processing} className="w-full rounded-xl bg-[#56311F] px-4 py-3 font-bold text-white hover:bg-[#432516] disabled:opacity-60">{form.processing ? 'Memverifikasi…' : 'Konfirmasi dan aktifkan 2FA'}</button>
+                        <button disabled={form.processing} className="cf-action-primary cf-focus-visible min-h-11 w-full px-4 py-3 font-bold disabled:opacity-60">{form.processing ? 'Memverifikasi…' : 'Konfirmasi dan aktifkan 2FA'}</button>
                     </form>
                 )}
                 <p className="mt-6 border-t border-stone-200 pt-4 text-xs leading-5 text-stone-500 dark:border-stone-800">Sampai autentikasi dua faktor selesai, akses dashboard dan seluruh endpoint administratif tetap terkunci.</p>

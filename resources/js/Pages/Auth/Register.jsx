@@ -20,29 +20,29 @@ const roleTabs = [
     {
         id: 'visitor',
         label: 'Penikmat Kopi',
-        subtitle: 'Pelanggan Baru',
+        subtitle: 'Akun Pengunjung',
         icon: Coffee,
     },
     {
         id: 'owner',
         label: 'Pemilik Kafe',
-        subtitle: 'Kemitraan Merchant',
+        subtitle: 'Akun Pemilik Gerai',
         icon: Store,
     },
 ];
 
 const visitorBenefits = [
-    'Eksplorasi 55+ kafe artisanal terkurasi di Batam',
-    'Reservasi meja instan & kumpulkan stamp loyalitas digital',
-    'Dapatkan diskon promo eksklusif di kafe mitra',
-    'Bagikan catatan rasa seduhan & bergabung di komunitas penikmat kopi',
+    'Cari kafe berdasarkan area, fasilitas, dan menu',
+    'Simpan gerai favorit untuk dilihat kembali',
+    'Buat pesanan atau ajukan reservasi ke gerai yang menyediakan layanan',
+    'Bagikan ulasan setelah pesanan selesai',
 ];
 
 const ownerBenefits = [
-    'Daftarkan profil gerai & tayangkan menu spesial Anda',
-    'Akses dashboard Business Intelligence & analitik penjualan',
-    'Sistem Point of Sales (POS) terintegrasi kasir & barista',
-    'Tingkatkan kunjungan pelanggan lewat promosi gerai terverifikasi',
+    'Kelola profil gerai, menu, dan jam operasional',
+    'Kelola meja, reservasi, dan ulasan gerai',
+    'Atur staf kasir dan akses POS',
+    'Pantau pesanan dan transaksi gerai',
 ];
 
 export default function Register() {
@@ -103,7 +103,7 @@ export default function Register() {
 
     return (
         <div
-            className="auth-page flex min-h-screen flex-col bg-[#F8F9FC] text-[#231F2B] antialiased transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100"
+            className="auth-page cf-auth-shell flex min-h-screen flex-col antialiased transition-colors duration-200"
             style={{
                 fontFamily: "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
             }}
@@ -123,7 +123,7 @@ export default function Register() {
                             className="h-9 w-9"
                         />
                         <div className="flex items-center gap-2">
-                            <span className="text-[20px] font-bold tracking-[-0.035em] text-[#56311F] dark:text-amber-300">
+                            <span className="cf-brand-text text-[20px] font-bold tracking-[-0.035em] dark:text-amber-300">
                                 CafeFinder
                             </span>
                             <span className="hidden rounded-full border border-amber-200/70 bg-amber-50/80 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-amber-400 sm:inline">
@@ -215,7 +215,7 @@ export default function Register() {
                             <div className="relative h-48 overflow-hidden bg-[#56311F]">
                                 <img
                                     src="/images/cafe-placeholder.svg"
-                                    alt="Suasana kedai kopi artisanal"
+                                    alt="Ilustrasi kafe"
                                     className="h-full w-full object-cover opacity-80 transition duration-700 hover:scale-105"
                                 />
                                 <div className="absolute inset-0 bg-linear-to-t from-[#2A170D]/95 via-[#2A170D]/40 to-transparent" />
@@ -234,8 +234,8 @@ export default function Register() {
                             <div className="p-6">
                                 <p className="text-[12px] leading-6 text-stone-600 dark:text-stone-300">
                                     {isOwner
-                                        ? 'Daftarkan bisnis kafe Anda di CafeFinder untuk menjangkau ribuan penikmat kopi, mengelola operasional digital, POS terminal, hingga Business Intelligence dalam satu akun terpusat.'
-                                        : 'Buat akun penikmat kopi untuk menyimpan spot nongkrong & WFC terbaik di Batam, memesan meja instan, serta mengumpulkan stamp dan voucher reward eksklusif.'}
+                                        ? 'Daftarkan gerai untuk mengelola profil, menu, jam operasional, reservasi, dan akses kasir.'
+                                        : 'Buat akun untuk menemukan kafe, menyimpan favorit, membuat pesanan, dan mengajukan reservasi.'}
                                 </p>
 
                                 <ul className="mt-5 space-y-3">
@@ -276,19 +276,19 @@ export default function Register() {
                     {/* Right Column: Registration Form */}
                     <section
                         role="tabpanel"
-                        className="order-1 rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs sm:p-8 lg:order-2 dark:border-stone-800 dark:bg-stone-900"
+                        className="cf-card-surface order-1 p-6 sm:p-8 lg:order-2"
                     >
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#8D4B00] dark:text-amber-400">
-                                    {isOwner ? 'Kemitraan Merchant' : 'Registrasi Pengguna'}
+                                    {isOwner ? 'Pendaftaran Pemilik Gerai' : 'Pendaftaran Pengunjung'}
                                 </p>
                                 <h1 className="mt-1.5 text-[26px] font-bold leading-tight tracking-[-0.04em] text-stone-900 dark:text-stone-100">
                                     {isOwner ? 'Daftarkan Kafe Anda' : 'Buat Akun Penikmat Kopi'}
                                 </h1>
                                 <p className="mt-2 text-[12px] leading-6 text-stone-600 dark:text-stone-400">
                                     {isOwner
-                                        ? 'Lengkapi data pemilik untuk membuka akses Merchant Portal dan terminal operasional gerai.'
+                                        ? 'Lengkapi data pemilik untuk membuka portal pengelolaan dan terminal kasir gerai.'
                                         : 'Lengkapi data diri Anda untuk memulai eksplorasi dan menikmati kemudahan ngopi.'}
                                 </p>
                             </div>
@@ -516,7 +516,7 @@ export default function Register() {
                             <button
                                 type="submit"
                                 disabled={processing}
-                                className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#8D4B00] px-4 text-[13px] font-semibold text-white shadow-xs transition hover:bg-[#733D00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-600 dark:hover:bg-amber-500"
+                                className="cf-action-primary cf-focus-visible mt-2 inline-flex h-12 w-full items-center justify-center gap-2 px-4 text-[13px] font-semibold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {isOwner ? 'Daftar sebagai Pemilik Kafe' : 'Daftar Akun Penikmat Kopi'}
                                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -537,8 +537,8 @@ export default function Register() {
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-2 text-[10px] text-stone-400 dark:text-stone-500">
-                            <span>Data pendaftaran tersimpan aman</span>
-                            <span>Privasi terjamin</span>
+                            <span>Verifikasi email diperlukan</span>
+                            <span>Gunakan alamat email aktif</span>
                         </div>
                     </section>
                 </div>
@@ -547,7 +547,7 @@ export default function Register() {
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/80 pt-4 text-[10.5px] text-stone-500 dark:border-stone-800 dark:text-stone-400">
                     <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                        Sesi pendaftaran diamankan dengan enkripsi 256-bit TLS
+                        Gunakan kata sandi yang kuat dan jangan membagikannya.
                     </span>
                     <span>
                         © {new Date().getFullYear()} CafeFinder Inc. · Platform kafe artisanal Indonesia

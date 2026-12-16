@@ -14,8 +14,8 @@ export default function Index({ subscriptions, filters, plans, statuses }) {
         { name: 'sort', label: 'Urutkan', type: 'select', options: [{ value: 'newest', label: 'Terbaru' }, { value: 'oldest', label: 'Terlama' }, { value: 'cafe', label: 'Nama gerai' }, { value: 'status', label: 'Status' }, { value: 'period_end', label: 'Akhir periode' }] },
     ];
 
-    return <AdminLayout title="Subscriptions"><div className="space-y-5">
-        <PageHeading eyebrow="Pemantauan monetisasi" title="Subscriptions" description="Status efektif dihitung dari status dan batas waktu lifecycle. Halaman ini read-only." count={subscriptions.total} />
+    return <AdminLayout title="Langganan"><div className="space-y-5">
+        <PageHeading eyebrow="Pemantauan monetisasi" title="Langganan" description="Status efektif dihitung dari status dan batas waktu siklus. Halaman ini hanya-baca." count={subscriptions.total} />
         <FilterPanel action="admin.monetization.subscriptions.index" filters={filters} fields={fields} exportType="subscriptions" />
         <TableFrame empty={subscriptions.data.length === 0} emptyTitle="Belum ada subscription" emptyDetail="Subscription yang dibuat backend akan muncul di sini; cafe tanpa subscription tidak dianggap Starter berbayar.">
             <table className="w-full min-w-[880px] text-left"><thead><tr><TableHead>Gerai / Owner</TableHead><TableHead>Paket efektif</TableHead><TableHead>Status</TableHead><TableHead>Periode</TableHead><TableHead>Perubahan terjadwal</TableHead><TableHead /></tr></thead><tbody>{subscriptions.data.map((item) => <tr key={item.id} className="border-t border-stone-100 dark:border-stone-800">

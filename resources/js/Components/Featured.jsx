@@ -90,7 +90,7 @@ export default function Featured({
                                         delay: (index % 3) * 0.1,
                                         ease: 'easeOut',
                                     }}
-                                    className="flex flex-col justify-between overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm transition hover:shadow-md dark:border-stone-800 dark:bg-stone-900"
+                                    className="cf-card-surface flex flex-col justify-between overflow-hidden transition hover:shadow-md"
                                 >
                                     <div>
                                         <div className="relative">

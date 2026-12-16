@@ -31,8 +31,8 @@ function ReceiptTrend({ rows }) {
 }
 
 export default function Overview({ period, snapshot, financial, receiptTrend, promotions, rollouts }) {
-    return <AdminLayout title="Monetization Overview"><div className="space-y-6">
-        <PageHeading eyebrow="Monetisasi platform" title="Subscription monitoring" description="Ringkasan subscription dan penerimaan subscription CafeFinder. Penjualan gerai ditampilkan pada Transaction Monitoring." />
+    return <AdminLayout title="Ikhtisar monetisasi"><div className="space-y-6">
+        <PageHeading eyebrow="Monetisasi platform" title="Pemantauan langganan" description="Ringkasan langganan dan penerimaan langganan CafeFinder. Penjualan gerai dipisahkan pada pemantauan transaksi." />
         <PeriodFilter period={period} />
         <section aria-labelledby="subscription-kpis"><h2 id="subscription-kpis" className="mb-3 text-sm font-bold">Subscription efektif · snapshot saat ini</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryCard label="Total gerai" value={snapshot.totalCafes} detail={`${snapshot.cafesWithoutEffectiveSubscription} tanpa subscription efektif`} />

@@ -52,24 +52,24 @@ const PRESET_AREAS = [
 ];
 
 const chips = [
-    { id: 'coworking', label: 'Coworking / WFH Friendly', key: 'coworking' },
+    { id: 'coworking', label: 'Kerja / WFH', key: 'coworking' },
     { id: 'wifi', label: 'WiFi Cepat (4+)', key: 'wifi' },
-    { id: 'long_table', label: 'Long Table', key: 'long_table' },
+    { id: 'long_table', label: 'Meja panjang', key: 'long_table' },
     { id: 'mushola', label: 'Ada Mushola', key: 'mushola' },
-    { id: 'smoking', label: 'Smoking Area', key: 'smoking' },
+    { id: 'smoking', label: 'Area merokok', key: 'smoking' },
 ];
 
 const intents = [
     {
         id: 'wfh',
-        label: 'Nugas / WFH Serius',
+        label: 'Kerja / WFH Fokus',
         description: 'WiFi cepat, tenang, dan ada colokan',
         icon: Laptop,
     },
     {
         id: 'meeting',
-        label: 'Diskusi / Meeting',
-        description: 'Long table dan ruang lebih lega',
+        label: 'Diskusi / Rapat',
+        description: 'Meja panjang dan ruang lebih lega',
         icon: MessagesSquare,
     },
     {
@@ -81,7 +81,7 @@ const intents = [
     {
         id: 'takeaway',
         label: 'Ngopi Cepat / Takeaway',
-        description: 'Dekat dan siap dipesan online',
+        description: 'Cari kafe dengan layanan untuk dibawa pulang',
         icon: Coffee,
     },
 ];
@@ -105,6 +105,7 @@ export default function Hero({
     const [searchRetryVersion, setSearchRetryVersion] = useState(0);
     const [showDropdown, setShowDropdown] = useState(false);
     const searchContainerRef = useRef(null);
+    const searchInputRef = useRef(null);
 
     // Geolocation state ("Dekat Saya")
     const [userLocation, setUserLocation] = useState(null);
@@ -135,7 +136,7 @@ export default function Hero({
 
     const quickFacts = [
         { label: 'Coworking', value: `${stats?.coworkingCount ?? 0} kafe` },
-        { label: 'Long table', value: `${stats?.longTableCount ?? 0} kafe` },
+        { label: 'Meja panjang', value: `${stats?.longTableCount ?? 0} kafe` },
         { label: 'Ada mushola', value: `${stats?.musholaCount ?? 0} kafe` },
     ];
     const cheapest = stats?.minimumPrice ?? null;
@@ -446,17 +447,31 @@ export default function Hero({
                                 >
                                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                                         {/* Input Box */}
-                                        <div className="relative flex flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 shadow-2xs transition focus-within:border-amber-700 dark:border-stone-700 dark:bg-stone-900">
+                                        <div className="cf-field-shell relative flex flex-1 items-center gap-2 px-3.5 py-2.5 shadow-2xs transition">
                                             <Search className="h-4 w-4 shrink-0 text-stone-400 dark:text-stone-500" />
                                             <input
+                                                id="hero-cafe-search"
+                                                ref={searchInputRef}
                                                 type="text"
                                                 value={searchQuery}
+                                                aria-label="Cari nama kafe, area, catatan, atau menu"
+                                                aria-controls={showDropdown && searchQuery.trim().length > 0 ? 'hero-search-results' : undefined}
+                                                aria-expanded={showDropdown && searchQuery.trim().length > 0}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === 'Escape') {
+                                                        setShowDropdown(false);
+                                                    }
+                                                    if (event.key === 'ArrowDown' && searchResults.length > 0) {
+                                                        event.preventDefault();
+                                                        searchContainerRef.current?.querySelector('[data-hero-search-result="true"]')?.focus();
+                                                    }
+                                                }}
                                                 onChange={(e) => {
                                                     setSearchQuery(e.target.value);
                                                     setShowDropdown(true);
                                                 }}
                                                 onFocus={() => setShowDropdown(true)}
-                                                placeholder="Cari kafe, area (Nagoya, Batam Center), menu..."
+                                                placeholder="Cari kafe, area, catatan, atau menu…"
                                                 className="w-full border-0 bg-transparent p-0 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-500"
                                             />
                                             {searchQuery && (
@@ -466,7 +481,7 @@ export default function Hero({
                                                         setSearchQuery('');
                                                         setShowDropdown(false);
                                                     }}
-                                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+                                                    className="cf-focus-visible inline-flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-800 dark:hover:bg-stone-800 dark:hover:text-stone-100"
                                                     aria-label="Hapus pencarian"
                                                 >
                                                     <X className="h-3.5 w-3.5" />
@@ -480,7 +495,7 @@ export default function Hero({
                                             onClick={handleNearMe}
                                             disabled={locationLoading}
                                             title="Temukan kafe terdekat dari posisi GPS Anda"
-                                            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-2xs transition active:scale-[0.98] ${
+                                            className={`cf-focus-visible inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-2xs transition active:scale-[0.98] ${
                                                 userLocation && !userLocation.isManual
                                                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:text-emerald-300'
                                                     : locationLoading
@@ -507,7 +522,7 @@ export default function Hero({
                                         {/* Primary Search Submit Button */}
                                         <button
                                             type="submit"
-                                            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-900 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-amber-950 active:scale-[0.98] dark:bg-amber-700 dark:hover:bg-amber-600"
+                                            className="cf-action-primary cf-focus-visible inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 px-5 py-2.5 text-xs font-bold active:scale-[0.98]"
                                         >
                                             <span>Jelajahi</span>
                                             <ArrowRight className="h-3.5 w-3.5" />
@@ -516,8 +531,8 @@ export default function Hero({
 
                                     {/* ── Filter Chips Row ── */}
                                     <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-1">
-                                        <span className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 mr-1">
-                                            Filter:
+                                        <span className="mr-1 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
+                                            Fasilitas:
                                         </span>
                                         {chips.map((chip) => {
                                             const on = activeChips.includes(chip.id);
@@ -536,7 +551,7 @@ export default function Hero({
                                                     type="button"
                                                     onClick={() => toggleChip(chip.id)}
                                                     aria-pressed={on}
-                                                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.98] ${
+                                                    className={`cf-focus-visible inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.98] ${
                                                         on
                                                             ? 'border-amber-900 bg-amber-900 text-white dark:border-amber-600 dark:bg-amber-700'
                                                             : 'border-stone-200 bg-white text-stone-600 hover:border-amber-800 hover:text-amber-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300 dark:hover:border-amber-600 dark:hover:text-amber-300'
@@ -554,7 +569,7 @@ export default function Hero({
 
                                 {/* ── Autocomplete Results Dropdown ── */}
                                 {showDropdown && searchQuery.trim().length > 0 && (
-                                    <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-stone-200 bg-white/98 shadow-xl backdrop-blur-md transition-all dark:border-stone-800 dark:bg-stone-900/98">
+                                    <div id="hero-search-results" role="region" aria-label="Hasil pencarian kafe" className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-stone-200 bg-white/98 shadow-xl backdrop-blur-md transition-all dark:border-stone-800 dark:bg-stone-900/98">
                                         <div className="border-b border-stone-100 bg-stone-50/80 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-stone-950/60 dark:text-stone-400">
                                             Hasil Pencarian Kafe ({searchResults.length})
                                         </div>
@@ -564,7 +579,7 @@ export default function Hero({
                                                 ) : searchError ? (
                                                     <div className="p-4 text-center">
                                                         <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{searchError}</p>
-                                                        <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="mt-2 text-xs font-bold text-amber-900 underline dark:text-amber-300">Coba lagi</button>
+                                                        <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="cf-focus-visible mt-2 min-h-10 rounded px-2 text-xs font-bold text-amber-900 underline dark:text-amber-300">Coba lagi</button>
                                                     </div>
                                                 ) : searchResults.length > 0 ? (
                                             <div className="max-h-72 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
@@ -576,9 +591,29 @@ export default function Hero({
                                                     return (
                                                         <button
                                                             key={cafe.id || cafe.name}
+                                                            data-hero-search-result="true"
                                                             type="button"
                                                             onClick={() => handleSelectSuggestion(cafe)}
-                                                            className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-amber-50/60 dark:hover:bg-amber-950/30"
+                                                            onKeyDown={(event) => {
+                                                                const resultButtons = Array.from(searchContainerRef.current?.querySelectorAll('[data-hero-search-result="true"]') ?? []);
+                                                                const resultIndex = resultButtons.indexOf(event.currentTarget);
+
+                                                                if (event.key === 'Escape') {
+                                                                    setShowDropdown(false);
+                                                                    searchInputRef.current?.focus();
+                                                                } else if (event.key === 'ArrowDown') {
+                                                                    event.preventDefault();
+                                                                    resultButtons[Math.min(resultIndex + 1, resultButtons.length - 1)]?.focus();
+                                                                } else if (event.key === 'ArrowUp') {
+                                                                    event.preventDefault();
+                                                                    if (resultIndex <= 0) {
+                                                                        searchInputRef.current?.focus();
+                                                                    } else {
+                                                                        resultButtons[resultIndex - 1]?.focus();
+                                                                    }
+                                                                }
+                                                            }}
+                                                            className="cf-focus-visible flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-amber-50/60 dark:hover:bg-amber-950/30"
                                                         >
                                                             <div className="min-w-0 flex-1">
                                                                 <div className="flex items-center gap-2">
@@ -616,7 +651,7 @@ export default function Hero({
                                                     <button
                                                         type="button"
                                                         onClick={handleSearchSubmit}
-                                                        className="text-xs font-bold text-amber-900 hover:underline dark:text-amber-400"
+                                                        className="cf-focus-visible min-h-11 rounded px-2 text-xs font-bold text-amber-900 hover:underline dark:text-amber-400"
                                                     >
                                                         Lihat semua hasil pencarian &quot;{searchQuery}&quot; di peta navigasi →
                                                     </button>
@@ -624,7 +659,7 @@ export default function Hero({
                                             </div>
                                         ) : (
                                             <div className="p-4 text-center">
-                                                <p className="text-xs text-stone-600 dark:text-stone-400">
+                                                <p role="status" className="text-xs text-stone-600 dark:text-stone-400">
                                                     Tidak ditemukan kafe dengan kata kunci &quot;<strong className="text-stone-900 dark:text-stone-200">{searchQuery}</strong>&quot;.
                                                 </p>
                                                 <p className="mt-1 text-[11px] text-stone-400 dark:text-stone-500">

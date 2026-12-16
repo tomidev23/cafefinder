@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import OperatingHoursView from './OperatingHoursView';
 import {
@@ -13,6 +13,8 @@ import {
     UtensilsCrossed,
     Wifi,
 } from 'lucide-react';
+import OwnerButton from '@/Components/Owner/OwnerButton';
+import OwnerModal from '@/Components/Owner/OwnerModal';
 
 export default function CafeProfileView({
     view = 'all',
@@ -67,6 +69,8 @@ export default function CafeProfileView({
 
     const [deletingMenuId, setDeletingMenuId] = useState(null);
     const [deletingTableId, setDeletingTableId] = useState(null);
+    const [pendingDeletion, setPendingDeletion] = useState(null);
+    const deletionInFlight = useRef(false);
 
     const handleSaveProfile = (event) => {
         event.preventDefault();
@@ -91,11 +95,12 @@ export default function CafeProfileView({
     };
 
     const handleDeleteMenu = (id) => {
-        setDeletingMenuId(id);
-        router.delete(route('owner.menu.destroy', id), {
-            preserveScroll: true,
-            onFinish: () => setDeletingMenuId(null),
-            onSuccess: () => notify?.('Menu berhasil dihapus.'),
+        const item = menuItems.find((menuItem) => menuItem.id === id);
+
+        setPendingDeletion({
+            type: 'menu',
+            id,
+            name: item?.name ?? 'menu ini',
         });
     };
 
@@ -111,11 +116,38 @@ export default function CafeProfileView({
     };
 
     const handleDeleteTable = (id) => {
-        setDeletingTableId(id);
-        router.delete(route('owner.tables.destroy', id), {
+        const table = tablesList.find((currentTable) => currentTable.id === id);
+
+        setPendingDeletion({
+            type: 'table',
+            id,
+            name: table ? `meja #${table.table_number}` : 'meja ini',
+        });
+    };
+
+    const confirmDeletion = () => {
+        if (!pendingDeletion || deletionInFlight.current) {
+            return;
+        }
+
+        deletionInFlight.current = true;
+        const isMenu = pendingDeletion.type === 'menu';
+        const setDeletingId = isMenu ? setDeletingMenuId : setDeletingTableId;
+        const routeName = isMenu ? 'owner.menu.destroy' : 'owner.tables.destroy';
+
+        setDeletingId(pendingDeletion.id);
+        router.delete(route(routeName, pendingDeletion.id), {
             preserveScroll: true,
-            onFinish: () => setDeletingTableId(null),
-            onSuccess: () => notify?.('Meja berhasil dihapus.'),
+            onFinish: () => {
+                deletionInFlight.current = false;
+                setDeletingId(null);
+                setPendingDeletion(null);
+            },
+            onSuccess: () => notify?.(
+                isMenu
+                    ? 'Menu diarsipkan. Histori terkait tetap tersimpan.'
+                    : 'Meja berhasil dihapus.',
+            ),
         });
     };
 
@@ -134,7 +166,7 @@ export default function CafeProfileView({
                             {cafeProfile?.name || 'Lengkapi Profil Kafe Anda'}
                         </h1>
                         <p className="mt-1 text-xs text-[#6F6A78]">
-                            Semua data yang Anda simpan di sini langsung tampil di landing page dan halaman pemesanan visitor.
+                            Informasi tersimpan digunakan pada halaman publik dan pemesanan setelah gerai memenuhi syarat untuk ditampilkan.
                         </p>
                     </div>
                     {(cafeProfile?.store_code || storeCode) && (
@@ -168,8 +200,9 @@ export default function CafeProfileView({
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Nama Kafe *</label>
+                        <label htmlFor="owner-cafe-name" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Nama Kafe *</label>
                         <input
+                            id="owner-cafe-name"
                             type="text"
                             required
                             value={profileForm.data.name}
@@ -181,8 +214,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Area / Kecamatan *</label>
+                        <label htmlFor="owner-cafe-area" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Area / Kecamatan *</label>
                         <input
+                            id="owner-cafe-area"
                             type="text"
                             required
                             value={profileForm.data.area}
@@ -194,8 +228,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div className="md:col-span-2">
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Alamat Lengkap *</label>
+                        <label htmlFor="owner-cafe-address" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Alamat Lengkap *</label>
                         <input
+                            id="owner-cafe-address"
                             type="text"
                             required
                             value={profileForm.data.address}
@@ -207,8 +242,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div className="md:col-span-2">
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Deskripsi Singkat / Suasana</label>
+                        <label htmlFor="owner-cafe-description" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Deskripsi Singkat / Suasana</label>
                         <textarea
+                            id="owner-cafe-description"
                             rows={2}
                             value={profileForm.data.note}
                             onChange={(e) => profileForm.setData('note', e.target.value)}
@@ -218,8 +254,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Minimum (Rp)</label>
+                        <label htmlFor="owner-cafe-price-min" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Minimum (Rp)</label>
                         <input
+                            id="owner-cafe-price-min"
                             type="number"
                             min={0}
                             value={profileForm.data.price_min}
@@ -229,8 +266,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Maksimum (Rp)</label>
+                        <label htmlFor="owner-cafe-price-max" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Harga Maksimum (Rp)</label>
                         <input
+                            id="owner-cafe-price-max"
                             type="number"
                             min={0}
                             value={profileForm.data.price_max}
@@ -240,10 +278,11 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">
+                        <label htmlFor="owner-cafe-wifi-speed" className="block text-xs font-semibold text-[#4A4552] mb-1.5">
                             <span className="inline-flex items-center gap-1"><Wifi className="h-3.5 w-3.5" /> Kecepatan WiFi (Mbps)</span>
                         </label>
                         <input
+                            id="owner-cafe-wifi-speed"
                             type="number"
                             min={0}
                             value={profileForm.data.wifi_speed}
@@ -253,10 +292,11 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">
+                        <label htmlFor="owner-cafe-maps-url" className="block text-xs font-semibold text-[#4A4552] mb-1.5">
                             <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> Link Google Maps</span>
                         </label>
                         <input
+                            id="owner-cafe-maps-url"
                             type="url"
                             value={profileForm.data.maps_url}
                             onChange={(e) => profileForm.setData('maps_url', e.target.value)}
@@ -266,8 +306,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Latitude</label>
+                        <label htmlFor="owner-cafe-latitude" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Latitude</label>
                         <input
+                            id="owner-cafe-latitude"
                             type="number"
                             required
                             step="any"
@@ -278,8 +319,9 @@ export default function CafeProfileView({
                     </div>
 
                     <div>
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Longitude</label>
+                        <label htmlFor="owner-cafe-longitude" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Longitude</label>
                         <input
+                            id="owner-cafe-longitude"
                             type="number"
                             required
                             step="any"
@@ -294,12 +336,14 @@ export default function CafeProfileView({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <input
                                 type="file"
+                                aria-label="Unggah foto kafe"
                                 accept="image/*"
                                 onChange={(e) => profileForm.setData('image', e.target.files?.[0] ?? null)}
                                 className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#56311F]"
                             />
                             <input
                                 type="text"
+                                aria-label="URL foto kafe"
                                 value={profileForm.data.image_url}
                                 onChange={(e) => profileForm.setData('image_url', e.target.value)}
                                 placeholder="Atau tempel URL foto kafe..."
@@ -358,6 +402,7 @@ export default function CafeProfileView({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <input
                                 type="text"
+                                aria-label="Nama menu"
                                 required
                                 placeholder="Nama menu (mis. V60 Aceh Gayo)"
                                 value={menuForm.data.name}
@@ -366,6 +411,7 @@ export default function CafeProfileView({
                             />
                             <input
                                 type="number"
+                                aria-label="Harga menu dalam Rupiah"
                                 required
                                 min={0}
                                 placeholder="Harga (Rp)"
@@ -374,6 +420,7 @@ export default function CafeProfileView({
                                 className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
                             />
                             <select
+                                aria-label="Kategori menu"
                                 value={menuForm.data.category}
                                 onChange={(e) => menuForm.setData('category', e.target.value)}
                                 className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
@@ -385,6 +432,7 @@ export default function CafeProfileView({
                                 <option value="Pastry">Pastry &amp; Makanan</option>
                             </select>
                             <select
+                                aria-label="Suhu penyajian menu"
                                 value={menuForm.data.serving_temperature}
                                 onChange={(e) => menuForm.setData('serving_temperature', e.target.value)}
                                 className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
@@ -397,6 +445,7 @@ export default function CafeProfileView({
 
                         <input
                             type="text"
+                            aria-label="Deskripsi menu atau catatan rasa"
                             placeholder="Deskripsi singkat / tasting notes (opsional)"
                             value={menuForm.data.description}
                             onChange={(e) => menuForm.setData('description', e.target.value)}
@@ -451,7 +500,8 @@ export default function CafeProfileView({
                                         disabled={deletingMenuId === item.id}
                                         onClick={() => handleDeleteMenu(item.id)}
                                         className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 transition"
-                                        title="Hapus menu"
+                                        title="Arsipkan menu"
+                                        aria-label={`Arsipkan menu ${item.name}`}
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </button>
@@ -476,6 +526,7 @@ export default function CafeProfileView({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <input
                                 type="text"
+                                aria-label="Nomor meja"
                                 required
                                 placeholder="No. Meja (mis. 1)"
                                 value={tableForm.data.table_number}
@@ -484,6 +535,7 @@ export default function CafeProfileView({
                             />
                             <input
                                 type="text"
+                                aria-label="Zona meja"
                                 required
                                 placeholder="Zona (mis. Indoor)"
                                 value={tableForm.data.zone_name}
@@ -492,6 +544,7 @@ export default function CafeProfileView({
                             />
                             <input
                                 type="number"
+                                aria-label="Kapasitas kursi meja"
                                 required
                                 min={1}
                                 max={30}
@@ -504,6 +557,7 @@ export default function CafeProfileView({
 
                         <div className="flex items-center justify-between gap-2">
                             <select
+                                aria-label="Status meja tersimpan"
                                 value={tableForm.data.status}
                                 onChange={(e) => tableForm.setData('status', e.target.value)}
                                 className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
@@ -553,6 +607,7 @@ export default function CafeProfileView({
                                         onClick={() => handleDeleteTable(table.id)}
                                         className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 transition"
                                         title="Hapus meja"
+                                        aria-label={`Hapus meja ${table.table_number}`}
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </button>
@@ -564,6 +619,37 @@ export default function CafeProfileView({
                     )}
                 </div>
             )}
+
+            <OwnerModal
+                show={Boolean(pendingDeletion)}
+                onClose={() => {
+                    if (deletingMenuId === null && deletingTableId === null) {
+                        setPendingDeletion(null);
+                    }
+                }}
+                title={pendingDeletion?.type === 'menu' ? 'Arsipkan menu?' : 'Hapus meja?'}
+                description={pendingDeletion?.type === 'menu'
+                    ? `Menu “${pendingDeletion.name}” akan diarsipkan dan tidak lagi tersedia pada katalog. Histori terkait tetap tersimpan.`
+                    : `Catatan ${pendingDeletion?.name ?? 'meja ini'} akan dihapus dari daftar meja.`}
+                maxWidth="sm"
+            >
+                <div className="flex flex-col-reverse gap-2 p-5 sm:flex-row sm:justify-end">
+                    <OwnerButton
+                        variant="secondary"
+                        disabled={deletingMenuId !== null || deletingTableId !== null}
+                        onClick={() => setPendingDeletion(null)}
+                    >
+                        Kembali
+                    </OwnerButton>
+                    <OwnerButton
+                        variant="danger"
+                        disabled={deletingMenuId !== null || deletingTableId !== null}
+                        onClick={confirmDeletion}
+                    >
+                        {pendingDeletion?.type === 'menu' ? 'Arsipkan menu' : 'Hapus meja'}
+                    </OwnerButton>
+                </div>
+            </OwnerModal>
         </div>
     );
 }

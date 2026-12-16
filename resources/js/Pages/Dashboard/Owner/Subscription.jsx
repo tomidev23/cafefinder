@@ -938,7 +938,7 @@ export default function Subscription({
                             )}
 
                             <section id="billing-history" className="space-y-4">
-                                <OwnerPageHeader eyebrow="Histori finansial CafeFinder" title="Billing history" description="Invoice dan payment attempts subscription ditampilkan dari catatan backend. Nominal berikut bukan transaksi POS atau pendapatan gerai." />
+                                <OwnerPageHeader eyebrow="Histori finansial CafeFinder" title="Riwayat penagihan" description="Invoice dan percobaan pembayaran subscription ditampilkan dari catatan backend. Nominal berikut bukan transaksi POS atau pendapatan gerai." />
 
                                 {historyError && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"><span>{historyError}</span><OwnerButton size="sm" onClick={() => { loadInvoices(1); loadPayments(1); }}><RefreshCw className="h-3.5 w-3.5" /> Coba lagi</OwnerButton></div>}
 
@@ -965,7 +965,7 @@ export default function Subscription({
 
                                 <div className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/3 sm:p-5">
                                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                        <div><h2 className="text-sm font-bold text-[#231F2B]">Payment attempts</h2><p className="mt-1 text-[11px] text-[#77727F]">Settlement, kegagalan, expiry, dan kebutuhan rekonsiliasi tetap tercatat.</p></div>
+                                        <div><h2 className="text-sm font-bold text-[#231F2B]">Percobaan pembayaran</h2><p className="mt-1 text-[11px] text-[#77727F]">Pembayaran terverifikasi, kegagalan, kedaluwarsa, dan kebutuhan rekonsiliasi tetap tercatat.</p></div>
                                         <div className="flex flex-wrap gap-2">
                                             <label className="sr-only" htmlFor="payment-status-filter">Filter status pembayaran</label>
                                             <select id="payment-status-filter" value={paymentStatusFilter} onChange={(event) => setPaymentStatusFilter(event.target.value)} className="h-9 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-xs text-[#34303A]"><option value="">Semua status</option>{Object.entries(paymentStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>

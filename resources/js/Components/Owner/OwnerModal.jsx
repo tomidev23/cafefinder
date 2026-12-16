@@ -30,6 +30,7 @@ export default function OwnerModal({
                 className="relative z-60"
                 onClose={onClose}
                 aria-label={title}
+                aria-describedby={description ? 'owner-dialog-description' : undefined}
             >
                 <TransitionChild
                     enter="ease-out duration-200"
@@ -53,15 +54,15 @@ export default function OwnerModal({
                             leaveTo="translate-y-2 opacity-0 sm:scale-95"
                         >
                             <DialogPanel
-                                className={`w-full overflow-hidden rounded-2xl border border-[#EAE7EE] bg-white shadow-2xl shadow-[#241A10]/20 transition ${widths[maxWidth]}`}
+                                className={`w-full max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface)] shadow-2xl shadow-[#241A10]/20 transition ${widths[maxWidth]}`}
                             >
-                                <div className="flex items-start justify-between gap-4 border-b border-[#F0EFF4] px-5 py-4">
+                                <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--cf-border)] bg-[var(--cf-surface)] px-5 py-4">
                                     <div>
-                                        <DialogTitle className="text-[17px] font-semibold tracking-[-0.02em] text-[#211D29]">
+                                        <DialogTitle className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--cf-text-primary)]">
                                             {title}
                                         </DialogTitle>
                                         {description && (
-                                            <p className="mt-1 text-[11.5px] leading-5 text-[#77727F]">
+                                            <p id="owner-dialog-description" className="mt-1 text-[11.5px] leading-5 text-[var(--cf-text-secondary)]">
                                                 {description}
                                             </p>
                                         )}
@@ -69,8 +70,8 @@ export default function OwnerModal({
                                     <button
                                         type="button"
                                         onClick={onClose}
-                                        aria-label="Close dialog"
-                                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#6F6A78] transition hover:bg-[#F5F4F8] hover:text-[#211D29] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                                        aria-label="Tutup dialog"
+                                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] hover:text-[var(--cf-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)]"
                                     >
                                         <X aria-hidden="true" className="h-4 w-4" />
                                     </button>

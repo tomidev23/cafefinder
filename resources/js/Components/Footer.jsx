@@ -1,3 +1,5 @@
+import { Link } from '@inertiajs/react';
+
 const spotLinks = [
     { label: 'Peringkat Kafe', href: '#peringkat' },
     { label: 'Peta Interaktif', href: '#maps' },
@@ -7,20 +9,19 @@ const spotLinks = [
 
 const partnerLinks = [
     { label: 'Paket promosi', href: '/pricing' },
-    { label: 'Portal Pemilik', href: '#mitra' },
-    { label: 'Klaim Listing', href: '#mitra' },
-    { label: 'Komunitas Barista', href: '#mitra' },
+    { label: 'Daftarkan gerai', href: '/register?role=owner' },
+    { label: 'Masuk portal pemilik', href: '/login?role=owner' },
 ];
 
 export default function Footer() {
     return (
-        <footer id="komunitas" className="mt-10 border-t border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+        <footer id="komunitas" className="cf-public-footer mt-10 border-t">
             <div className="w-full px-4 py-12 sm:px-6 lg:px-10">
                 <div className="grid gap-8 md:grid-cols-4">
                     <div>
-                        <p className="flex items-center gap-1 text-xl font-semibold tracking-tight text-stone-950 dark:text-stone-100">
-                            <img src="/img/logo/nobg1.svg" alt="CafeFinder Logo" className="h-40 w-50" />
-                        </p>
+                        <Link href="/" className="cf-focus-visible inline-flex min-h-11 items-center rounded-lg">
+                            <img src="/img/logo/nobg1.svg" alt="CafeFinder" className="h-12 w-auto max-w-44" />
+                        </Link>
                         <p className="mt-3 max-w-xs text-sm leading-6 text-stone-500 dark:text-stone-400">
                             Direktori kafe lokal yang fokus ke rasa, suasana, WiFi, dan keputusan datang yang lebih cepat.
                         </p>
@@ -31,7 +32,7 @@ export default function Footer() {
                         <ul className="mt-3 space-y-2 text-sm text-stone-500 dark:text-stone-400">
                             {spotLinks.map((item) => (
                                 <li key={item.label}>
-                                    <a href={item.href} className="transition hover:text-amber-900 dark:hover:text-amber-400">
+                                    <a href={item.href} className="cf-focus-visible inline-flex min-h-11 items-center rounded px-1 transition hover:text-amber-900 dark:hover:text-amber-400">
                                         {item.label}
                                     </a>
                                 </li>
@@ -44,9 +45,9 @@ export default function Footer() {
                         <ul className="mt-3 space-y-2 text-sm text-stone-500 dark:text-stone-400">
                             {partnerLinks.map((item) => (
                                 <li key={item.label}>
-                                    <a href={item.href} className="transition hover:text-amber-900 dark:hover:text-amber-400">
+                                    <Link href={item.href} className="cf-focus-visible inline-flex min-h-11 items-center rounded px-1 transition hover:text-amber-900 dark:hover:text-amber-400">
                                         {item.label}
-                                    </a>
+                                    </Link>
                                 </li>
                             ))}
                         </ul>
@@ -55,15 +56,13 @@ export default function Footer() {
                     <div>
                         <h4 className="font-semibold text-stone-950 dark:text-stone-100">Kebijakan</h4>
                         <ul className="mt-3 space-y-2 text-sm text-stone-500 dark:text-stone-400">
-                            <li>
-                                <a href="#" className="transition hover:text-amber-900 dark:hover:text-amber-400">
-                                    Kebijakan privasi
-                                </a>
+                            <li className="flex min-h-11 flex-col justify-center px-1">
+                                <span>Kebijakan privasi</span>
+                                <span className="text-xs text-stone-400 dark:text-stone-500">Dokumen belum tersedia</span>
                             </li>
-                            <li>
-                                <a href="#" className="transition hover:text-amber-900 dark:hover:text-amber-400">
-                                    Syarat dan ketentuan
-                                </a>
+                            <li className="flex min-h-11 flex-col justify-center px-1">
+                                <span>Syarat dan ketentuan</span>
+                                <span className="text-xs text-stone-400 dark:text-stone-500">Dokumen belum tersedia</span>
                             </li>
                         </ul>
                     </div>

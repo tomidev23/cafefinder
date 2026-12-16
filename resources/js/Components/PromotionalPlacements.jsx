@@ -24,7 +24,7 @@ export default function PromotionalPlacements({ placements = [] }) {
 
                 <div className="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {placements.map((promotion) => (
-                        <article key={promotion.id} className="flex min-h-52 flex-col justify-between rounded-2xl border border-amber-200 bg-white p-5 shadow-sm dark:border-stone-700 dark:bg-stone-950">
+                        <article key={promotion.id} className="cf-card-surface flex min-h-52 flex-col justify-between p-5">
                             <div>
                                 <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                                     {promotion.label}

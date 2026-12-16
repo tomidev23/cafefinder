@@ -5,7 +5,7 @@ const paymentMethodLabels = { cash: 'Tunai', cash_on_site: 'Tunai di gerai', qri
 
 export function PageHeading({ eyebrow, title, description, count }) {
     return <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-900 dark:text-amber-400">{eyebrow}</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight">{title}</h2><p className="mt-1 text-sm text-stone-500 dark:text-stone-400">{description}</p></div>
+        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--cf-brand-secondary)]">{eyebrow}</p><h2 className="mt-1 break-words text-2xl font-extrabold tracking-tight">{title}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-[var(--cf-text-secondary)]">{description}</p></div>
         {count !== undefined && <span className="w-fit rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300">{new Intl.NumberFormat('id-ID').format(count)} catatan</span>}
     </div>;
 }
@@ -27,7 +27,7 @@ export function FilterError({ errors = {} }) {
 }
 
 export function SummaryCard({ label, value, detail }) {
-    return <article className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900"><p className="text-xs font-semibold text-stone-500 dark:text-stone-400">{label}</p><p className="mt-2 text-xl font-extrabold tracking-tight">{value}</p>{detail && <p className="mt-1 text-[11px] leading-5 text-stone-500">{detail}</p>}</article>;
+    return <article className="cf-card-surface min-w-0 p-4"><p className="text-xs font-semibold text-[var(--cf-text-secondary)]">{label}</p><p className="mt-2 break-words text-xl font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>{detail && <p className="mt-1 break-words text-[11px] leading-5 text-[var(--cf-text-secondary)]">{detail}</p>}</article>;
 }
 
 export function StatusBadge({ value }) {
@@ -61,12 +61,12 @@ export function Pagination({ paginator, label }) {
     const links = paginator.links ?? [];
     const previous = links[0];
     const next = links.at(-1);
-    return <nav aria-label="Navigasi halaman" className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-4 py-3 dark:border-stone-800">
+    return <nav aria-label={`Navigasi halaman ${label}`} className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-4 py-3 dark:border-stone-800">
         <p className="text-xs text-stone-500">Menampilkan {new Intl.NumberFormat('id-ID').format(paginator.from ?? 0)}–{new Intl.NumberFormat('id-ID').format(paginator.to ?? 0)} dari {new Intl.NumberFormat('id-ID').format(paginator.total)} {label}</p>
         <div className="flex items-center gap-2">
-            {previous?.url ? <Link href={previous.url} preserveScroll className="rounded-lg border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Sebelumnya</Link> : <span aria-disabled="true" className="rounded-lg border border-stone-100 px-3 py-2 text-xs text-stone-300 dark:border-stone-800">Sebelumnya</span>}
-            <span aria-current="page" className="rounded-lg bg-[#56311F] px-3 py-2 text-xs font-bold text-white">{paginator.current_page} / {paginator.last_page}</span>
-            {next?.url ? <Link href={next.url} preserveScroll className="rounded-lg border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Berikutnya</Link> : <span aria-disabled="true" className="rounded-lg border border-stone-100 px-3 py-2 text-xs text-stone-300 dark:border-stone-800">Berikutnya</span>}
+            {previous?.url ? <Link href={previous.url} preserveScroll className="cf-focus-visible inline-flex min-h-10 items-center rounded-lg border border-stone-200 px-3 text-xs font-semibold text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Sebelumnya</Link> : <span aria-disabled="true" className="inline-flex min-h-10 items-center rounded-lg border border-stone-100 px-3 text-xs text-stone-300 dark:border-stone-800">Sebelumnya</span>}
+            <span aria-current="page" className="inline-flex min-h-10 items-center rounded-lg bg-[var(--cf-brand-primary)] px-3 text-xs font-bold text-white">{paginator.current_page} / {paginator.last_page}</span>
+            {next?.url ? <Link href={next.url} preserveScroll className="cf-focus-visible inline-flex min-h-10 items-center rounded-lg border border-stone-200 px-3 text-xs font-semibold text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Berikutnya</Link> : <span aria-disabled="true" className="inline-flex min-h-10 items-center rounded-lg border border-stone-100 px-3 text-xs text-stone-300 dark:border-stone-800">Berikutnya</span>}
         </div>
     </nav>;
 }

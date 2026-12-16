@@ -7,77 +7,77 @@ export default function StatCards({ metrics, branch }) {
             aria-label="Ringkasan performa gerai"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
         >
-            <article className="flex min-h-[178px] flex-col rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/[0.03] sm:p-5">
+            <article className="cf-card-surface flex min-h-[178px] flex-col p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
-                        Total Pendapatan
+                    <h2 className="text-[12.5px] font-medium text-[var(--cf-text-secondary)]">
+                        Pendapatan pesanan selesai
                     </h2>
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FDE7D9] text-[#B96B2C]">
                         <Banknote aria-hidden="true" className="h-4 w-4" />
                     </span>
                 </div>
-                <p className="mt-3 text-[24px] font-bold leading-[1.22] tracking-[-0.035em] text-[#211D29]">
-                    {formatRupiahValue(metrics.revenue)}
+                <p className="mt-3 break-words text-[clamp(1.25rem,2vw,1.5rem)] font-bold leading-[1.22] tracking-[-0.035em] tabular-nums text-[var(--cf-text-primary)]">
+                    {metrics.orders > 0 ? formatRupiahValue(metrics.revenue) : '—'}
                 </p>
-                <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[11px] text-[#6F6A78]">
-                    Dari pesanan selesai
+                <p className="mt-auto border-t border-[var(--cf-border)] pt-3 text-[11px] text-[var(--cf-text-secondary)]">
+                    {metrics.orders > 0 ? 'Berdasarkan pesanan yang selesai' : 'Belum ada pesanan selesai'}
                 </p>
             </article>
 
-            <article className="flex min-h-[178px] flex-col rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/[0.03] sm:p-5">
+            <article className="cf-card-surface flex min-h-[178px] flex-col p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
+                    <h2 className="text-[12.5px] font-medium text-[var(--cf-text-secondary)]">
                         Pesanan Selesai
                     </h2>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFE4E1] text-[#B65B4A]">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1E7DF] text-[#56311F]">
                         <ReceiptText aria-hidden="true" className="h-4 w-4" />
                     </span>
                 </div>
-                <p className="mt-3 text-[24px] font-bold leading-[1.25] tracking-[-0.035em] text-[#211D29]">
+                <p className="mt-3 text-[24px] font-bold leading-[1.25] tracking-[-0.035em] tabular-nums text-[var(--cf-text-primary)]">
                     {metrics.orders}
                 </p>
-                <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[11px] text-[#6F6A78]">
+                <p className="mt-auto border-t border-[var(--cf-border)] pt-3 text-[11px] text-[var(--cf-text-secondary)]">
                     Tercatat di database
                 </p>
             </article>
 
-            <article className="flex min-h-[178px] flex-col rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/[0.03] sm:p-5">
+            <article className="cf-card-surface flex min-h-[178px] flex-col p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
+                    <h2 className="text-[12.5px] font-medium text-[var(--cf-text-secondary)]">
                         Rata-rata Nilai Pesanan
                     </h2>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECE9FF] text-[#6D5BC7]">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F7EDE4] text-[#8D4B00]">
                         <ShoppingBag aria-hidden="true" className="h-4 w-4" />
                     </span>
                 </div>
-                <p className="mt-3 text-[24px] font-bold leading-[1.25] tracking-[-0.035em] text-[#211D29]">
-                    {formatRupiahValue(metrics.average)}
+                <p className="mt-3 break-words text-[clamp(1.25rem,2vw,1.5rem)] font-bold leading-[1.25] tracking-[-0.035em] tabular-nums text-[var(--cf-text-primary)]">
+                    {metrics.orders > 0 ? formatRupiahValue(metrics.average) : '—'}
                 </p>
-                <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[11px] text-[#6F6A78]">
+                <p className="mt-auto border-t border-[var(--cf-border)] pt-3 text-[11px] text-[var(--cf-text-secondary)]">
                     {metrics.orders > 0
                         ? 'Pendapatan dibagi pesanan selesai'
                         : 'Belum ada pesanan selesai'}
                 </p>
             </article>
 
-            <article className="flex min-h-[178px] flex-col rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/[0.03] sm:p-5">
+            <article className="cf-card-surface flex min-h-[178px] flex-col p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-[12.5px] font-medium text-[#5F5B68]">
+                    <h2 className="text-[12.5px] font-medium text-[var(--cf-text-secondary)]">
                         Rata-rata Rating
                     </h2>
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D3F8EA] text-[#118866]">
                         <ThumbsUp aria-hidden="true" className="h-4 w-4" />
                     </span>
                 </div>
-                <p className="mt-3 text-[24px] font-bold leading-[1.25] tracking-[-0.035em] text-[#211D29]">
+                <p className="mt-3 text-[24px] font-bold leading-[1.25] tracking-[-0.035em] text-[var(--cf-text-primary)]">
                     {metrics.satisfaction ?? '—'}
                     {metrics.satisfaction !== null && (
-                        <span className="ml-1 text-[12px] font-medium text-[#77727F]">
+                        <span className="ml-1 text-[12px] font-medium text-[var(--cf-text-secondary)]">
                             / 5.0
                         </span>
                     )}
                 </p>
-                <p className="mt-auto border-t border-[#F0EFF4] pt-3 text-[11px] text-[#6F6A78]">
+                <p className="mt-auto border-t border-[var(--cf-border)] pt-3 text-[11px] text-[var(--cf-text-secondary)]">
                     {metrics.reviewCount > 0
                         ? `${metrics.positive} dari ${metrics.reviewCount} ulasan bernilai 4–5 · ${branch.area}`
                         : 'Belum ada ulasan'}

@@ -26,9 +26,9 @@ export default function ReviewsIndex({ reviews, cafes, filters, ratingDistributi
         form.get(route('admin.reviews.index'), { preserveScroll: true, preserveState: true, replace: true });
     };
 
-    return <AdminLayout title="Reviews">
+    return <AdminLayout title="Ulasan">
         <div className="space-y-5">
-            <PageHeading eyebrow="Reputasi gerai" title="Reviews" description="Monitoring ulasan dan balasan tanpa identitas visitor. Konten yang ditahan setelah anonimisasi tidak ditampilkan." count={reviews.total} />
+            <PageHeading eyebrow="Reputasi gerai" title="Ulasan" description="Pemantauan ulasan dan balasan tanpa identitas pengunjung. Konten yang ditahan setelah anonimisasi tidak ditampilkan." count={reviews.total} />
             <section aria-label="Distribusi rating publik" className="grid gap-3 sm:grid-cols-5">{ratingDistribution.map((item) => <article key={item.rating} className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900"><div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><Star aria-hidden="true" className="h-4 w-4 fill-current" /><span className="text-sm font-bold">{item.rating}</span></div><p className="mt-2 text-2xl font-extrabold tabular-nums">{new Intl.NumberFormat('id-ID').format(item.count)}</p><p className="text-[11px] text-stone-500">ulasan terlihat</p></article>)}</section>
             <form onSubmit={submit} aria-busy={form.processing} className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2 xl:grid-cols-4">
                 <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Cari gerai atau teks terlihat<input value={form.data.search} onChange={(event) => form.setData('search', event.target.value)} maxLength={100} className={inputClass} /></label>

@@ -36,7 +36,7 @@ export default function GuestLayout({
 
     return (
         <div
-            className="guest-layout flex min-h-screen flex-col bg-[#F8F9FC] text-[#231F2B] antialiased transition-colors duration-200 dark:bg-stone-950 dark:text-stone-100"
+            className="guest-layout cf-auth-shell flex min-h-screen flex-col antialiased transition-colors duration-200"
             style={{
                 fontFamily: "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
             }}
@@ -46,7 +46,7 @@ export default function GuestLayout({
                 <div className="flex w-full items-center justify-between gap-4">
                     <Link
                         href="/"
-                        className="flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                        className="cf-focus-visible flex items-center gap-2.5 rounded-lg"
                     >
                         <img
                             src="/img/logo/logoamber.svg"
@@ -54,7 +54,7 @@ export default function GuestLayout({
                             className="h-9 w-9"
                         />
                         <div className="flex items-center gap-2">
-                            <span className="text-[20px] font-bold tracking-[-0.035em] text-[#56311F] dark:text-amber-300">
+                            <span className="cf-brand-text text-[20px] font-bold tracking-[-0.035em] dark:text-amber-300">
                                 CafeFinder
                             </span>
                             <span className="hidden rounded-full border border-amber-200/70 bg-amber-50/80 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-amber-400 sm:inline">
@@ -69,7 +69,7 @@ export default function GuestLayout({
 
                         <Link
                             href="/"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white px-3 py-1.5 text-[11.5px] font-medium text-stone-600 transition hover:bg-stone-50 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700 dark:hover:text-stone-100"
+                        className="cf-action-secondary cf-focus-visible inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium"
                         >
                             <Home aria-hidden="true" className="h-3.5 w-3.5" />
                             <span className="hidden sm:inline">Kembali ke Beranda</span>
@@ -121,7 +121,7 @@ export default function GuestLayout({
                     )}
 
                     {/* Card Container */}
-                    <div className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs sm:p-8 dark:border-stone-800 dark:bg-stone-900">
+                    <div className="cf-card-surface rounded-2xl p-6 sm:p-8">
                         {children}
                     </div>
                 </div>
@@ -130,7 +130,7 @@ export default function GuestLayout({
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-3 text-center text-[10.5px] text-stone-500 dark:text-stone-400">
                     <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                        Sesi terlindungi dengan standar enkripsi 256-bit TLS
+                        Jaga kerahasiaan kata sandi dan kode akses akun Anda.
                     </span>
                     <span className="hidden sm:inline">·</span>
                     <span>

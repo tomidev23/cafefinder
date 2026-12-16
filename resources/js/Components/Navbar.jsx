@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 import { Link, usePage } from '@inertiajs/react';
 
@@ -31,6 +31,7 @@ export default function Navbar() {
     const [open, setOpen] = useState(false);
     const [city, setCity] = useState(cities[0]);
     const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+    const menuToggleRef = useRef(null);
 
     const currentPath =
         url?.split('?')[0] ||
@@ -43,6 +44,23 @@ export default function Navbar() {
             ? window.location.hash || '#eksplorasi'
             : '#eksplorasi'
     );
+
+    useEffect(() => {
+        if (!open) {
+            return undefined;
+        }
+
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') {
+                setOpen(false);
+                menuToggleRef.current?.focus();
+            }
+        };
+
+        window.addEventListener('keydown', closeOnEscape);
+
+        return () => window.removeEventListener('keydown', closeOnEscape);
+    }, [open]);
 
     // ==========================================
     // SCROLL SPY - DETEKSI SECTION AKTIF
@@ -175,14 +193,14 @@ export default function Navbar() {
         const isActive = isLinkActive(link);
 
         if (mobile) {
-            return `block rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+            return `cf-focus-visible block min-h-11 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                 isActive
                     ? 'bg-amber-50 text-amber-950 font-semibold dark:bg-amber-950/60 dark:text-amber-300'
                     : 'text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800'
             }`;
         }
 
-        return `rounded-full px-3.5 py-2 font-medium transition ${
+        return `cf-focus-visible rounded-full px-3.5 py-2 font-medium transition ${
             isActive
                 ? 'bg-stone-900 text-white dark:bg-amber-700 dark:text-white'
                 : 'text-stone-600 hover:bg-stone-100 hover:text-stone-950 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-stone-100'
@@ -244,7 +262,7 @@ export default function Navbar() {
 
                         <Link
                             href="/"
-                            className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-lg font-bold tracking-tight text-stone-950 shadow-sm transition hover:border-stone-300 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-stone-700"
+                            className="cf-focus-visible flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-lg font-bold tracking-tight text-stone-950 shadow-sm transition hover:border-stone-300 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-stone-700"
                         >
                             <img
                                 src="/img/logo/logoamber.svg"
@@ -253,10 +271,10 @@ export default function Navbar() {
                             />
 
                             <div>
-                                <span className="font-bold text-[#56311F] dark:text-[#E8D7C8]">
+                                <span className="cf-brand-text font-bold dark:text-[#E8D7C8]">
                                     Cafe
                                 </span>
-                                <span className="text-[#56311F] dark:text-[#E8D7C8]">
+                                <span className="cf-brand-text dark:text-[#E8D7C8]">
                                     Finder
                                 </span>
                             </div>
@@ -266,7 +284,7 @@ export default function Navbar() {
                     </div>
 
                     {/* Navigation Links Desktop */}
-                    <nav className="hidden items-center gap-1 text-sm lg:flex">
+                    <nav aria-label="Navigasi utama" className="hidden items-center gap-1 text-sm lg:flex">
                         {links.map((link) =>
                             renderNavigationLink(link)
                         )}
@@ -282,7 +300,7 @@ export default function Navbar() {
                         {auth?.user ? (
                             <Link
                                 href={route('dashboard')}
-                                className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-900 shadow-sm transition hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-stone-700 dark:hover:bg-stone-800"
+                                className="cf-action-secondary cf-action-pill cf-focus-visible inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-semibold shadow-sm"
                             >
                                 <User className="h-4 w-4" />
 
@@ -291,20 +309,31 @@ export default function Navbar() {
                                 </span>
                             </Link>
                         ) : (
-                            <Link
-                                href={route('login')}
-                                className="rounded-full bg-amber-900 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-950 active:scale-[0.99] dark:bg-amber-700 dark:hover:bg-amber-600"
-                            >
-                                Masuk
-                            </Link>
+                            <>
+                                <Link
+                                    href={route('register')}
+                                    className="cf-action-secondary cf-focus-visible hidden min-h-10 items-center px-4 py-2 text-sm font-semibold sm:inline-flex"
+                                >
+                                    Daftar
+                                </Link>
+                                <Link
+                                    href={route('login')}
+                                    className="cf-action-primary cf-action-pill cf-focus-visible inline-flex min-h-10 items-center px-5 py-2 text-sm font-semibold"
+                                >
+                                    Masuk
+                                </Link>
+                            </>
                         )}
 
                         {/* Mobile Menu Toggle */}
                         <button
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 shadow-sm transition hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800 lg:hidden"
+                            ref={menuToggleRef}
+                            type="button"
+                            className="cf-action-secondary cf-action-pill cf-focus-visible inline-flex h-11 w-11 items-center justify-center shadow-sm lg:hidden"
                             onClick={() => setOpen(!open)}
-                            aria-label="Toggle Menu"
+                            aria-label={open ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
                             aria-expanded={open}
+                            aria-controls={open ? 'public-mobile-menu' : undefined}
                         >
                             {open ? (
                                 <X className="h-5 w-5" />
@@ -322,8 +351,10 @@ export default function Navbar() {
                     {cities.map((item) => (
                         <button
                             key={item}
+                            type="button"
                             onClick={() => setCity(item)}
-                            className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                            aria-pressed={city === item}
+                            className={`cf-focus-visible inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                                 city === item
                                     ? 'border-amber-900 bg-amber-900 text-white dark:border-amber-600 dark:bg-amber-700'
                                     : 'border-stone-200 bg-white text-stone-700 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-200'
@@ -338,26 +369,34 @@ export default function Navbar() {
 
             {/* Mobile Drawer Menu */}
             {open && (
-                <div className="border-t border-stone-200 bg-white px-4 py-4 shadow-lg lg:hidden dark:border-stone-800 dark:bg-stone-900">
+                <div id="public-mobile-menu" className="border-t border-stone-200 bg-white px-4 py-4 shadow-lg lg:hidden dark:border-stone-800 dark:bg-stone-900">
 
                     {/* Mobile Search */}
-                    <div className="mb-3 flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 dark:border-stone-800 dark:bg-stone-800">
-
-                        <Search className="h-4 w-4 shrink-0 text-stone-400 dark:text-stone-500" />
-
-                        <input
-                            type="text"
-                            placeholder="Cari kafe atau spot WFH..."
-                            className="w-full border-0 bg-transparent p-0 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-500"
-                        />
-                    </div>
+                    <a
+                        href={getDestination('#hero-cafe-search')}
+                        onClick={() => handleNavigation('#hero-cafe-search')}
+                        className="cf-action-secondary cf-focus-visible mb-3 flex min-h-11 items-center gap-2 px-3 py-2.5 text-sm"
+                    >
+                        <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        Cari kafe
+                    </a>
 
                     {/* Mobile Navigation */}
-                    <div className="space-y-1">
+                    <nav aria-label="Navigasi seluler" className="space-y-1">
                         {links.map((link) =>
                             renderNavigationLink(link, true)
                         )}
-                    </div>
+                    </nav>
+
+                    {!auth?.user && (
+                        <Link
+                            href={route('register')}
+                            onClick={() => setOpen(false)}
+                            className="cf-focus-visible mt-2 flex min-h-11 items-center rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#56311F] hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-stone-800"
+                        >
+                            Buat akun
+                        </Link>
+                    )}
 
                     {/* Mobile Theme Switcher */}
                     <div className="mt-4 border-t border-stone-200 pt-3 dark:border-stone-800">

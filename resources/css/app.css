@@ -10,9 +10,44 @@
 @layer base {
     :root {
         color-scheme: light;
+        --cf-brand-primary: #56311f;
+        --cf-brand-primary-hover: #432516;
+        --cf-brand-text: #56311f;
+        --cf-brand-secondary: #8d4b00;
+        --cf-brand-secondary-hover: #733d00;
+        --cf-background: #fafaf9;
+        --cf-surface: #ffffff;
+        --cf-surface-muted: #f5f5f4;
+        --cf-text-primary: #292524;
+        --cf-text-secondary: #57534e;
+        --cf-border: #e7e5e4;
+        --cf-focus-ring: #8d4b00;
+        --cf-success: #15803d;
+        --cf-warning: #b45309;
+        --cf-danger: #b91c1c;
+        --cf-information: #1d4ed8;
+        --cf-radius-control: 0.75rem;
+        --cf-radius-card: 1.25rem;
+        --cf-shadow-card: 0 1px 3px rgb(41 37 36 / 8%), 0 8px 24px rgb(41 37 36 / 5%);
+        --cf-space-section: 3rem;
+        --cf-homepage-background: radial-gradient(circle at top, rgb(180 83 9 / 10%), transparent 34%), linear-gradient(180deg, #fafaf9 0%, #ffffff 18%, #f5f5f4 100%);
     }
     html.dark {
         color-scheme: dark;
+        --cf-background: #0c0a09;
+        --cf-surface: #1c1917;
+        --cf-surface-muted: #141210;
+        --cf-text-primary: #f5f5f4;
+        --cf-text-secondary: #a8a29e;
+        --cf-brand-text: #e8d7c8;
+        --cf-border: #44403c;
+        --cf-focus-ring: #fbbf24;
+        --cf-success: #4ade80;
+        --cf-warning: #fbbf24;
+        --cf-danger: #f87171;
+        --cf-information: #93c5fd;
+        --cf-shadow-card: 0 1px 3px rgb(0 0 0 / 20%), 0 8px 24px rgb(0 0 0 / 15%);
+        --cf-homepage-background: radial-gradient(circle at top, rgb(180 83 9 / 18%), transparent 40%), linear-gradient(180deg, #141210 0%, #1c1917 40%, #0c0a09 100%);
     }
 
     html {
@@ -27,6 +62,95 @@
             transition-duration: 0.001ms !important;
             animation-duration: 0.001ms !important;
         }
+    }
+}
+
+.cf-homepage-shell {
+    background-color: var(--cf-background);
+    background-image: var(--cf-homepage-background);
+    color: var(--cf-text-primary);
+}
+
+.cf-public-shell,
+.cf-auth-shell {
+    background-color: var(--cf-background);
+    color: var(--cf-text-primary);
+}
+
+.cf-public-footer {
+    border-color: var(--cf-border);
+    background-color: var(--cf-surface);
+}
+
+.cf-brand-text {
+    color: var(--cf-brand-text);
+}
+
+.cf-action-primary {
+    border-radius: var(--cf-radius-control);
+    background-color: var(--cf-brand-primary);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgb(41 37 36 / 12%);
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.cf-action-pill {
+    border-radius: 9999px;
+}
+
+.cf-action-primary:hover {
+    background-color: var(--cf-brand-primary-hover);
+}
+
+.cf-action-primary:active {
+    transform: translateY(1px);
+}
+
+.cf-action-secondary {
+    border: 1px solid var(--cf-border);
+    border-radius: var(--cf-radius-control);
+    background-color: var(--cf-surface);
+    color: var(--cf-text-primary);
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.cf-action-secondary:hover {
+    background-color: var(--cf-surface-muted);
+}
+
+.cf-field-shell {
+    border: 1px solid var(--cf-border);
+    border-radius: var(--cf-radius-control);
+    background-color: var(--cf-surface);
+    color: var(--cf-text-primary);
+}
+
+.cf-field-shell:focus-within {
+    border-color: var(--cf-focus-ring);
+    box-shadow: 0 0 0 3px rgb(141 75 0 / 18%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--cf-focus-ring) 18%, transparent);
+}
+
+.cf-card-surface {
+    border: 1px solid var(--cf-border);
+    border-radius: var(--cf-radius-card);
+    background-color: var(--cf-surface);
+    box-shadow: var(--cf-shadow-card);
+}
+
+.cf-focus-visible:focus-visible {
+    outline: 2px solid var(--cf-focus-ring);
+    outline-offset: 2px;
+}
+
+.cf-status-success { color: var(--cf-success); }
+.cf-status-warning { color: var(--cf-warning); }
+.cf-status-danger { color: var(--cf-danger); }
+.cf-status-information { color: var(--cf-information); }
+
+@media (prefers-reduced-motion: reduce) {
+    .cf-motion-hover {
+        transform: none !important;
     }
 }
 

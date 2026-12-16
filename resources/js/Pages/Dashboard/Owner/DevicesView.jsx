@@ -36,6 +36,8 @@ function statusTone(status) {
 export default function DevicesView({ notify, onNavigate }) {
     const { hardwareDevices = [] } = useFrontendData('ownerOperations');
     const [showCreateForm, setShowCreateForm] = useState(false);
+    const [updatingDeviceIds, setUpdatingDeviceIds] = useState(() => new Set());
+    const [deletingDeviceIds, setDeletingDeviceIds] = useState(() => new Set());
 
     const deviceForm = useForm({
         name: '',
@@ -58,7 +60,12 @@ export default function DevicesView({ notify, onNavigate }) {
     };
 
     const handleToggleStatus = (device) => {
+        if (updatingDeviceIds.has(device.id)) {
+            return;
+        }
+
         const nextStatus = isOnlineStatus(device.status) ? 'offline' : 'online';
+        setUpdatingDeviceIds((current) => new Set(current).add(device.id));
         router.patch(
             route('owner.devices.status', device.id),
             { status: nextStatus },
@@ -66,16 +73,37 @@ export default function DevicesView({ notify, onNavigate }) {
                 preserveScroll: true,
                 onSuccess: () =>
                     notify?.(
-                        `Status ${device.name} diubah menjadi ${nextStatus}.`,
+                        `Penanda ${device.name} diubah menjadi ${nextStatus === 'online' ? 'aktif' : 'nonaktif'}.`,
                     ),
+                onError: () => notify?.('Status perangkat belum tersimpan. Coba lagi.'),
+                onFinish: () => setUpdatingDeviceIds((current) => {
+                    const next = new Set(current);
+                    next.delete(device.id);
+                    return next;
+                }),
             },
         );
     };
 
     const handleDeleteDevice = (device) => {
+        if (deletingDeviceIds.has(device.id)) {
+            return;
+        }
+
+        if (!window.confirm(`Hapus catatan perangkat “${device.name}” dari gerai?`)) {
+            return;
+        }
+
+        setDeletingDeviceIds((current) => new Set(current).add(device.id));
         router.delete(route('owner.devices.destroy', device.id), {
             preserveScroll: true,
-            onSuccess: () => notify?.(`Perangkat ${device.name} dihapus.`),
+            onSuccess: () => notify?.(`Catatan perangkat ${device.name} dihapus.`),
+            onError: () => notify?.('Catatan perangkat belum dapat dihapus. Coba lagi.'),
+            onFinish: () => setDeletingDeviceIds((current) => {
+                const next = new Set(current);
+                next.delete(device.id);
+                return next;
+            }),
         });
     };
 
@@ -84,7 +112,7 @@ export default function DevicesView({ notify, onNavigate }) {
             <OwnerPageHeader
                 eyebrow="Operasional Gerai / Perangkat"
                 title="Perangkat Terdaftar"
-                description="Kelola perangkat kasir, printer struk, dan koneksi hardware yang tersimpan untuk gerai ini."
+                description="Kelola catatan perangkat kasir, printer struk, dan jenis koneksinya. Status perangkat di sini bukan pemeriksaan koneksi otomatis."
                 actions={
                     <OwnerButton
                         type="button"
@@ -107,15 +135,19 @@ export default function DevicesView({ notify, onNavigate }) {
                     onSubmit={handleCreateDevice}
                     className="rounded-2xl border border-[#ECECF3] bg-white p-4 sm:p-5 space-y-4"
                 >
-                    <h2 className="text-[14px] font-semibold text-[#231F2B]">
+                            <h2 className="text-[14px] font-semibold text-[#231F2B]">
                         Daftarkan Perangkat Baru
                     </h2>
+                            <p className="text-xs leading-5 text-[#6F6A78]">
+                                Status aktif atau nonaktif adalah penanda operasional yang tersimpan, bukan heartbeat perangkat.
+                            </p>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         <div>
-                            <label className="block text-[11px] font-medium text-[#55515E] mb-1">
+                            <label htmlFor="owner-device-name" className="block text-[11px] font-medium text-[#55515E] mb-1">
                                 Nama Perangkat
                             </label>
                             <input
+                                id="owner-device-name"
                                 type="text"
                                 required
                                 placeholder="Misal: Printer Kasir Utama"
@@ -132,10 +164,11 @@ export default function DevicesView({ notify, onNavigate }) {
                             )}
                         </div>
                         <div>
-                            <label className="block text-[11px] font-medium text-[#55515E] mb-1">
+                            <label htmlFor="owner-device-type" className="block text-[11px] font-medium text-[#55515E] mb-1">
                                 Tipe
                             </label>
                             <select
+                                id="owner-device-type"
                                 value={deviceForm.data.device_type}
                                 onChange={(e) =>
                                     deviceForm.setData(
@@ -153,10 +186,11 @@ export default function DevicesView({ notify, onNavigate }) {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-[11px] font-medium text-[#55515E] mb-1">
+                            <label htmlFor="owner-device-connectivity" className="block text-[11px] font-medium text-[#55515E] mb-1">
                                 Koneksi
                             </label>
                             <input
+                                id="owner-device-connectivity"
                                 type="text"
                                 placeholder="Misal: Wi-Fi / USB"
                                 value={deviceForm.data.connectivity}
@@ -170,10 +204,11 @@ export default function DevicesView({ notify, onNavigate }) {
                             />
                         </div>
                         <div>
-                            <label className="block text-[11px] font-medium text-[#55515E] mb-1">
+                            <label htmlFor="owner-device-serial" className="block text-[11px] font-medium text-[#55515E] mb-1">
                                 Nomor Seri
                             </label>
                             <input
+                                id="owner-device-serial"
                                 type="text"
                                 placeholder="Opsional"
                                 value={deviceForm.data.serial_number}
@@ -187,18 +222,19 @@ export default function DevicesView({ notify, onNavigate }) {
                             />
                         </div>
                         <div>
-                            <label className="block text-[11px] font-medium text-[#55515E] mb-1">
+                            <label htmlFor="owner-device-status" className="block text-[11px] font-medium text-[#55515E] mb-1">
                                 Status Awal
                             </label>
                             <select
+                                id="owner-device-status"
                                 value={deviceForm.data.status}
                                 onChange={(e) =>
                                     deviceForm.setData('status', e.target.value)
                                 }
                                 className="w-full rounded-xl border border-[#E6E3EA] px-3 py-2 text-[12px] text-[#231F2B] focus:border-[#8D4B00] focus:outline-none"
                             >
-                                <option value="online">Online</option>
-                                <option value="offline">Offline</option>
+                                <option value="online">Ditandai aktif</option>
+                                <option value="offline">Ditandai nonaktif</option>
                             </select>
                         </div>
                     </div>
@@ -237,7 +273,7 @@ export default function DevicesView({ notify, onNavigate }) {
                         return (
                             <article
                                 key={device.id}
-                                className="rounded-2xl border border-[#ECECF3] bg-white p-4 shadow-sm shadow-[#20263A]/[0.03]"
+                                className="cf-card-surface p-4"
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#F4F3F8] text-[#6F6A78]">
@@ -246,16 +282,9 @@ export default function DevicesView({ notify, onNavigate }) {
                                             className="h-4 w-4"
                                         />
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            handleToggleStatus(device)
-                                        }
-                                        className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition hover:opacity-80 ${statusTone(device.status)}`}
-                                        title="Klik untuk ubah status online/offline"
-                                    >
-                                        {device.status || 'offline'}
-                                    </button>
+                                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusTone(device.status)}`}>
+                                        {isOnlineStatus(device.status) ? 'Ditandai aktif' : 'Ditandai nonaktif'}
+                                    </span>
                                 </div>
                                 <h2 className="mt-3 text-[13px] font-semibold text-[#231F2B]">
                                     {device.name}
@@ -286,24 +315,30 @@ export default function DevicesView({ notify, onNavigate }) {
                                 <div className="mt-3 flex items-center justify-between border-t border-[#F0EFF4] pt-3">
                                     <button
                                         type="button"
+                                        disabled={updatingDeviceIds.has(device.id)}
                                         onClick={() =>
                                             handleToggleStatus(device)
                                         }
-                                        className="text-[11px] font-medium text-[#8D4B00] hover:underline"
+                                        className="text-[11px] font-medium text-[#8D4B00] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:opacity-50"
+                                        aria-label={`${updatingDeviceIds.has(device.id) ? 'Memperbarui status' : isOnlineStatus(device.status) ? 'Tandai nonaktif' : 'Tandai aktif'}: ${device.name}`}
                                     >
-                                        {isOnlineStatus(device.status)
-                                            ? 'Set Offline'
-                                            : 'Set Online'}
+                                        {updatingDeviceIds.has(device.id)
+                                            ? 'Menyimpan…'
+                                            : isOnlineStatus(device.status)
+                                              ? 'Tandai nonaktif'
+                                              : 'Tandai aktif'}
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={deletingDeviceIds.has(device.id)}
                                         onClick={() =>
                                             handleDeleteDevice(device)
                                         }
-                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline"
+                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:opacity-50"
+                                        aria-label={`${deletingDeviceIds.has(device.id) ? 'Menghapus catatan' : 'Hapus catatan'} perangkat ${device.name}`}
                                     >
                                         <Trash2 className="h-3 w-3" />
-                                        Hapus
+                                        {deletingDeviceIds.has(device.id) ? 'Menghapus…' : 'Hapus'}
                                     </button>
                                 </div>
                             </article>
@@ -311,7 +346,7 @@ export default function DevicesView({ notify, onNavigate }) {
                     })}
                 </section>
             ) : (
-                <div className="rounded-2xl border border-dashed border-[#E6E3EA] bg-white px-5 py-12 text-center text-[12px] text-[#77727F]">
+                <div className="cf-card-surface border-dashed px-5 py-12 text-center text-[12px] text-[var(--cf-text-secondary)]">
                     Belum ada perangkat yang tercatat di database. Klik
                     &ldquo;Tambah Perangkat&rdquo; untuk mendaftarkan hardware
                     gerai.

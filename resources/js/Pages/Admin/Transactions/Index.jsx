@@ -29,9 +29,9 @@ function Filters({ filters, cafes, paymentMethods }) {
 }
 
 export default function TransactionsIndex({ orders, cafes, filters, paymentSummary, paymentMethods }) {
-    return <AdminLayout title="Transactions">
+    return <AdminLayout title="Transaksi gerai">
         <div className="space-y-5">
-            <PageHeading eyebrow="Monitoring keuangan gerai" title="Transactions" description="Riwayat order dan pembayaran aktual lintas gerai, termasuk gerai arsip dan suspended." count={orders.total} />
+            <PageHeading eyebrow="Pemantauan keuangan gerai" title="Transaksi gerai" description="Riwayat pesanan dan pembayaran aktual lintas gerai, termasuk gerai arsip dan ditangguhkan." count={orders.total} />
             <div className="grid gap-3 sm:grid-cols-2"><SummaryCard label="Pembayaran berhasil pada periode" value={number(paymentSummary.count)} detail="Dihitung dari record payment berstatus paid berdasarkan paid_at." /><SummaryCard label="Nilai pembayaran tercatat" value={money(paymentSummary.amount)} detail="Nilai pembayaran milik gerai; bukan pendapatan platform CafeFinder." /></div>
             <Filters filters={filters} cafes={cafes} paymentMethods={paymentMethods} />
             <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900" aria-label="Daftar transaksi">

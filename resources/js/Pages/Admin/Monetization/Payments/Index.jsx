@@ -9,7 +9,7 @@ export default function Index({ payments, filters, period, statuses, application
         { name: 'application_status', label: 'Aplikasi subscription', type: 'select', options: applicationStatuses.map((value) => ({ value, label: statusText(value) })) },
         { name: 'method', label: 'Metode', type: 'select', options: methods.map((value) => ({ value, label: value === 'virtual_account' ? 'Virtual Account' : value.toUpperCase() })) },
     ];
-    return <AdminLayout title="Subscription Payments"><div className="space-y-5">
+    return <AdminLayout title="Pembayaran langganan"><div className="space-y-5">
         <PageHeading eyebrow="Payment ledger platform · read-only" title="Subscription payments" description={`Catatan payment subscription saja, terpisah dari POS dan order visitor. Rentang ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta.`} count={payments.total} />
         <FilterPanel action="admin.monetization.payments.index" filters={filters} fields={fields} exportType={['payments', 'receipts']} />
         <TableFrame empty={payments.data.length === 0} emptyTitle="Belum ada payment" emptyDetail="Payment attempt subscription yang tercatat pada ledger akan tampil di sini.">

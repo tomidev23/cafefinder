@@ -3,7 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { PageHeading } from '@/Components/Admin/MonitoringUI';
 
 export default function SettingsIndex({ groups, readOnly }) {
-    return <AdminLayout title="Settings">
+    return <AdminLayout title="Konfigurasi platform">
         <div className="space-y-6">
             <PageHeading eyebrow="Konfigurasi platform" title="Settings" description="Ringkasan konfigurasi non-sensitif yang aktif di backend. Perubahan konfigurasi tetap dilakukan melalui deployment yang terotorisasi." />
             <p role="note" className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200"><LockKeyhole aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />Halaman ini bersifat baca-saja. Secret, credential, isi .env, dan editor konfigurasi tidak tersedia.</p>

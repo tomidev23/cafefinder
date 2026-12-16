@@ -8,17 +8,17 @@ export default function BiHeader({ branch, onBranchChange, onExport }) {
         <section
             id="business-intelligence"
             aria-labelledby="business-intelligence-title"
-            className="scroll-mt-24 rounded-2xl border border-[#ECECF3] bg-white p-5 shadow-sm shadow-[#20263A]/3"
+            className="cf-card-surface scroll-mt-24 p-5"
         >
             <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h1
                         id="business-intelligence-title"
-                        className="text-[28px] font-bold leading-[1.15] tracking-[-0.04em] text-[#211D29] sm:text-[30px]"
+                        className="text-[28px] font-bold leading-[1.15] tracking-[-0.04em] text-[var(--cf-text-primary)] sm:text-[30px]"
                     >
                         Ringkasan Gerai
                     </h1>
-                    <p className="mt-2 max-w-2xl text-[13px] leading-5 text-[#6F6A78]">
+                    <p className="mt-2 max-w-2xl text-[13px] leading-5 text-[var(--cf-text-secondary)]">
                         Angka dihitung dari transaksi, pembayaran, menu, ulasan,
                         dan meja yang tersimpan di database.
                     </p>

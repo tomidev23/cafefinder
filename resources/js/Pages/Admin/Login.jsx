@@ -12,9 +12,9 @@ export default function AdminLogin({ status }) {
     };
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-stone-100 px-4 py-10 text-stone-900 dark:bg-stone-950 dark:text-stone-100 sm:px-6">
+        <main className="cf-auth-shell flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
             <Head title="Login Administrator" />
-            <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 lg:grid-cols-[1fr_1.05fr]">
+            <div className="cf-card-surface grid w-full max-w-5xl overflow-hidden rounded-[2rem] lg:grid-cols-[1fr_1.05fr]">
                 <section className="relative flex min-h-64 flex-col justify-between overflow-hidden bg-[#56311F] p-7 text-white sm:p-10 lg:min-h-[620px]">
                     <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full border-[38px] border-amber-100/10" />
                     <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full border-[38px] border-amber-100/10" />
@@ -57,7 +57,7 @@ export default function AdminLogin({ status }) {
                                 {form.errors.password && <p id="admin-password-error" role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">{form.errors.password}</p>}
                             </div>
 
-                            <button type="submit" disabled={form.processing} className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#56311F] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#432516] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 disabled:cursor-wait disabled:opacity-60">
+                            <button type="submit" disabled={form.processing} className="cf-action-primary cf-focus-visible group inline-flex min-h-12 w-full items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold disabled:cursor-wait disabled:opacity-60">
                                 {form.processing ? 'Memverifikasi…' : 'Masuk ke dashboard'}
                                 {!form.processing && <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
                             </button>
