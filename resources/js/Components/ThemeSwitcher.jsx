@@ -194,7 +194,7 @@ export default function ThemeSwitcher({
                         } ${
                             isSelected
                                 ? 'bg-white text-[#8D4B00] shadow-xs font-semibold dark:bg-stone-700 dark:text-amber-400'
-                                : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+                                : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
                         }`}
                     >
                         <Icon

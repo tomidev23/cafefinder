@@ -58,11 +58,11 @@ export default function Footer() {
                         <ul className="mt-3 space-y-2 text-sm text-stone-500 dark:text-stone-400">
                             <li className="flex min-h-11 flex-col justify-center px-1">
                                 <span>Kebijakan privasi</span>
-                                <span className="text-xs text-stone-400 dark:text-stone-500">Dokumen belum tersedia</span>
+                                <span className="text-xs text-stone-600 dark:text-stone-400">Dokumen belum tersedia</span>
                             </li>
                             <li className="flex min-h-11 flex-col justify-center px-1">
                                 <span>Syarat dan ketentuan</span>
-                                <span className="text-xs text-stone-400 dark:text-stone-500">Dokumen belum tersedia</span>
+                                <span className="text-xs text-stone-600 dark:text-stone-400">Dokumen belum tersedia</span>
                             </li>
                         </ul>
                     </div>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Activity, Banknote, Building2, CalendarDays, CircleDollarSign, ShoppingBag, Store, Users } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { money } from '@/Components/Admin/MonitoringUI';
+import { formatMoney as money } from '@/Components/Admin/formatMoney';
 
 const number = (value) => new Intl.NumberFormat('id-ID').format(Number(value) || 0);
 
@@ -20,7 +20,7 @@ function SectionHeading({ eyebrow, title, description }) {
 function Trend({ title, rows, format = number }) {
     const max = Math.max(1, ...rows.map((row) => Number(row.value)));
     return <section className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5 dark:border-stone-800 dark:bg-stone-900">
-        <div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-bold">{title}</h3><p className="mt-1 text-[11px] text-stone-500">Per hari · Asia/Jakarta</p></div><span className="rounded-lg bg-stone-100 px-2 py-1 text-[10px] font-semibold text-stone-500 dark:bg-stone-800">{rows.length} hari aktif</span></div>
+        <div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-bold">{title}</h3><p className="mt-1 text-[11px] text-stone-500">Per hari · Asia/Jakarta</p></div><span className="rounded-lg bg-stone-100 px-2 py-1 text-[10px] font-semibold text-stone-600 dark:bg-stone-800">{rows.length} hari aktif</span></div>
         {rows.length ? <div className="mt-5">
             <div className="relative flex h-36 items-end gap-1.5 border-b border-stone-200 pb-1 dark:border-stone-700" role="img" aria-label={`${title}, ${rows.length} titik data`}>
                 <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-stone-200 dark:border-stone-800" />
@@ -50,7 +50,7 @@ export default function Overview({ period, stats, growth, recentActivity }) {
         router.get(route('admin.index'), data, { preserveScroll: true, onStart: () => setLoading(true), onFinish: () => setLoading(false) });
     };
 
-    return <AdminLayout title="Overview Platform">
+    return <AdminLayout title="Ikhtisar platform">
         <div className="space-y-8" aria-busy={loading}>
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div><p className="text-sm text-stone-500 dark:text-stone-400">Ringkasan berdasarkan rekaman database</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Selamat datang di CafeFinder</h2><p className="mt-2 text-sm text-stone-500 dark:text-stone-400">Pantau skala dan aktivitas platform dalam satu tempat.</p></div>

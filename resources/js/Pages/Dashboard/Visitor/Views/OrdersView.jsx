@@ -350,7 +350,9 @@ export default function OrdersView({
 
         reviewForm.transform(({ order_id, ...data }) => (
             order_id ? { ...data, order_id } : data
-        )).post(route('visitor.reviews.store'), {
+        ));
+
+        reviewForm.post(route('visitor.reviews.store'), {
             preserveScroll: true,
             onStart: () => {
                 reviewRequestActive.current = true;
@@ -700,7 +702,7 @@ export default function OrdersView({
                                     />
                                     <div className="absolute top-3 left-3">
                                         {cafe.isOpen ? (
-                                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow-xs">
+                                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-700 text-white text-[11px] font-bold shadow-xs">
                                                 <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
                                                 {cafe.statusLabel}
                                             </span>
@@ -1016,7 +1018,7 @@ export default function OrdersView({
                                         {latestVerifiedReview.cafeArea ? ` — ${latestVerifiedReview.cafeArea}` : ''}
                                     </h3>
                                     {latestVerifiedReview.verified && (
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
                                             <CheckCircle2 className="h-3 w-3" />
                                             Ulasan Terverifikasi
                                         </span>
@@ -1030,7 +1032,7 @@ export default function OrdersView({
                                 </div>
                             </div>
 
-                            <p className="text-xs text-stone-400">
+                            <p className="text-xs text-stone-600">
                                 {reviewDate ? `Ditulis ${reviewDate}` : 'Ulasan terbaru Anda'}
                             </p>
 

@@ -330,6 +330,7 @@ export default function Login({
                         <div className="hidden h-5 w-px bg-stone-200 dark:bg-stone-800 sm:block" />
                         <Link
                             href="/"
+                            aria-label="Kembali ke beranda CafeFinder"
                             className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white px-3 py-1.5 text-[11.5px] font-medium text-stone-600 transition hover:bg-stone-50 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700 dark:hover:text-stone-100"
                         >
                             <Home aria-hidden="true" className="h-3.5 w-3.5" />
@@ -379,7 +380,7 @@ export default function Login({
                                         className={`block text-[10.5px] font-medium ${
                                             isActive
                                                 ? 'text-amber-800 dark:text-amber-400'
-                                                : 'text-stone-400 dark:text-stone-500'
+                                                : 'text-stone-600 dark:text-stone-400'
                                         }`}
                                     >
                                         {tab.subtitle}
@@ -500,7 +501,7 @@ export default function Login({
                         <ShieldCheck aria-hidden="true" className="h-4 w-4" />
                         Jaga kerahasiaan kata sandi dan PIN kasir Anda.
                     </span>
-                    <span className="text-stone-400 dark:text-stone-500">
+                    <span className="text-stone-600 dark:text-stone-400">
                         © {new Date().getFullYear()} CafeFinder Inc. Platform Kafe Artisanal Indonesia
                     </span>
                 </div>
@@ -839,7 +840,7 @@ function EmailForm({
                     <Monitor aria-hidden="true" className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
                     Staf kasir? Masuk ke Terminal Kasir POS
                 </button>
-                <span className="text-[10px] text-stone-400 dark:text-stone-500">
+                <span className="text-[10px] text-stone-600 dark:text-stone-400">
                     Jangan bagikan kredensial masuk.
                 </span>
             </div>

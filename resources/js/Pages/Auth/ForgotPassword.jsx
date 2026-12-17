@@ -110,6 +110,7 @@ export default function ForgotPassword({ status }) {
 
                         <Link
                             href="/"
+                            aria-label="Kembali ke beranda CafeFinder"
                             className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200/80 bg-white px-3 py-1.5 text-[11.5px] font-medium text-stone-600 transition hover:bg-stone-50 hover:text-stone-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700 dark:hover:text-stone-100"
                         >
                             <Home aria-hidden="true" className="h-3.5 w-3.5" />

@@ -22,9 +22,9 @@ export default function UserShow({ user, relationship, activity, recentActivity 
         ['Ulasan', activity.reviews, MessageSquareText],
     ];
 
-    return <AdminLayout title="Detail User">
+    return <AdminLayout title="Detail pengguna">
         <div className="space-y-5">
-            <Link href={route('admin.users.index')} className="inline-flex items-center gap-2 rounded-lg text-xs font-semibold text-stone-500 hover:text-amber-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 dark:hover:text-amber-300"><ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />Kembali ke Users</Link>
+            <Link href={route('admin.users.index')} className="inline-flex items-center gap-2 rounded-lg text-xs font-semibold text-stone-500 hover:text-amber-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 dark:hover:text-amber-300"><ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />Kembali ke pengguna</Link>
             <section className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 sm:p-7">
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex min-w-0 items-center gap-4"><span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-[#56311F] dark:bg-amber-950/40 dark:text-amber-300"><UserRound className="h-6 w-6" /></span><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-900 dark:text-amber-400">User #{user.id}</p><h2 className="mt-1 truncate text-xl font-extrabold sm:text-2xl">{user.name}</h2><p className="mt-1 truncate text-sm text-stone-500">{user.email ?? 'Identitas disamarkan untuk privasi'}</p></div></div>

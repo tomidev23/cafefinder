@@ -4,7 +4,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { EmptyState, localDateTime, money, paymentMethodLabel, StatusBadge, SummaryCard } from '@/Components/Admin/MonitoringUI';
 
 export default function TransactionShow({ order }) {
-    return <AdminLayout title={`Order ${order.orderCode}`}>
+    return <AdminLayout title={`Pesanan ${order.orderCode}`}>
         <div className="space-y-5">
             <Link href={route('admin.transactions.index')} className="inline-flex items-center gap-2 rounded-lg text-xs font-semibold text-stone-600 hover:text-amber-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 dark:text-stone-300 dark:hover:text-amber-300"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Kembali ke transaksi</Link>
             <header className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-900 dark:text-amber-400">Detail transaksi {order.type === 'pos' ? 'POS' : 'visitor'}</p><h2 className="mt-1 break-all text-2xl font-extrabold tracking-tight">{order.orderCode}</h2><p className="mt-2 text-sm text-stone-500">{order.cafe.name} · {localDateTime(order.orderedAt)}</p>{order.cashier && <p className="mt-1 text-xs text-stone-500">Cashier: {order.cashier}</p>}</div><StatusBadge value={order.status} /></header>

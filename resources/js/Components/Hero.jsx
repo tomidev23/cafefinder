@@ -202,7 +202,10 @@ export default function Hero({
                 .catch((error) => {
                     if (!controller.signal.aborted) {
                         setSearchResults([]);
-                        setSearchError(error.message || 'Pencarian kafe belum dapat dimuat.');
+                        const isNetworkError = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
+                        setSearchError(isNetworkError
+                            ? 'Pencarian kafe belum dapat dimuat. Periksa koneksi lalu coba lagi.'
+                            : error.message || 'Pencarian kafe belum dapat dimuat.');
                     }
                 })
                 .finally(() => {
@@ -453,6 +456,7 @@ export default function Hero({
                                                 id="hero-cafe-search"
                                                 ref={searchInputRef}
                                                 type="text"
+                                                role="combobox"
                                                 value={searchQuery}
                                                 aria-label="Cari nama kafe, area, catatan, atau menu"
                                                 aria-controls={showDropdown && searchQuery.trim().length > 0 ? 'hero-search-results' : undefined}
@@ -558,7 +562,7 @@ export default function Hero({
                                                     }`}
                                                 >
                                                     <span>{chip.label}</span>
-                                                    <span className={`text-[10px] ${on ? 'text-amber-200' : 'text-stone-400 dark:text-stone-500'}`}>
+                                                    <span className={`text-[10px] ${on ? 'text-amber-200' : 'text-stone-600 dark:text-stone-400'}`}>
                                                         ({count === null ? '—' : count})
                                                     </span>
                                                 </button>
@@ -662,7 +666,7 @@ export default function Hero({
                                                 <p role="status" className="text-xs text-stone-600 dark:text-stone-400">
                                                     Tidak ditemukan kafe dengan kata kunci &quot;<strong className="text-stone-900 dark:text-stone-200">{searchQuery}</strong>&quot;.
                                                 </p>
-                                                <p className="mt-1 text-[11px] text-stone-400 dark:text-stone-500">
+                                                <p className="mt-1 text-[11px] text-stone-600 dark:text-stone-400">
                                                     Coba cari area populer seperti: Batam Center, Nagoya, Penuin, atau Sukajadi.
                                                 </p>
                                             </div>

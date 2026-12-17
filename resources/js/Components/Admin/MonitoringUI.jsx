@@ -1,4 +1,7 @@
 import { Link } from '@inertiajs/react';
+import { formatMoney } from '@/Components/Admin/formatMoney';
+
+export const money = formatMoney;
 
 const statusLabels = { completed: 'Selesai', served: 'Disajikan', pending: 'Menunggu', pending_payment: 'Menunggu pembayaran', trialing: 'Trial aktif', active: 'Aktif', past_due: 'Masa tenggang', expired: 'Kedaluwarsa', held: 'Ditahan', cancelled: 'Dibatalkan', canceled: 'Dibatalkan', confirmed: 'Dikonfirmasi', rejected: 'Ditolak', paid: 'Berhasil', successful: 'Berhasil', failed: 'Gagal', refunded: 'Dikembalikan', partially_refunded: 'Pengembalian sebagian', unpaid: 'Belum dibayar', open: 'Berlangsung', closed: 'Ditutup', issued: 'Diterbitkan', voided: 'Dibatalkan', reconciliation_required: 'Perlu rekonsiliasi', applied: 'Diterapkan', scheduled_application: 'Menunggu periode efektif', pending_application: 'Menunggu penerapan', not_applied: 'Belum diterapkan', creating: 'Menyiapkan pembayaran', scheduled: 'Terjadwal', inactive: 'Nonaktif', draft: 'Draft', paused: 'Dijeda', ended: 'Berakhir' };
 const paymentMethodLabels = { cash: 'Tunai', cash_on_site: 'Tunai di gerai', qris: 'QRIS', card: 'Kartu', virtual_account: 'Virtual Account' };
@@ -73,17 +76,6 @@ export function Pagination({ paginator, label }) {
 
 export function EmptyState({ title, detail }) {
     return <div className="px-6 py-16 text-center"><h3 className="text-sm font-bold">{title}</h3><p className="mt-1 text-xs text-stone-500">{detail}</p></div>;
-}
-
-export function money(value) {
-    const normalized = String(value ?? '0.00');
-    const match = normalized.match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/);
-
-    if (!match) return 'Rp 0,00';
-
-    const [, sign, whole, fraction = ''] = match;
-    const grouped = new Intl.NumberFormat('id-ID').format(BigInt(whole));
-    return `Rp ${sign}${grouped},${fraction.padEnd(2, '0')}`;
 }
 
 export function localDateTime(value) {

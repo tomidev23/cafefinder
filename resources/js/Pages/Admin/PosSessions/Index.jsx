@@ -16,7 +16,7 @@ export default function PosSessionsIndex({ sessions, cafes, filters, summary }) 
 
     return <AdminLayout title="Sesi POS">
         <div className="space-y-5">
-            <PageHeading eyebrow="Operasional kasir" title="POS Sessions" description="Riwayat shift dan ringkasan kas berdasarkan order serta payment yang tercatat." count={sessions.total} />
+            <PageHeading eyebrow="Operasional kasir" title="Sesi POS" description="Riwayat sif dan ringkasan kas berdasarkan pesanan serta pembayaran yang tercatat." count={sessions.total} />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><SummaryCard label="Shift" value={number(summary.shifts)} detail={`${number(summary.open)} berlangsung · ${number(summary.closed)} ditutup`} /><SummaryCard label="Transaksi dibayar" value={number(summary.transactions)} /><SummaryCard label="Nilai penjualan" value={money(summary.salesAmount)} detail="Payment paid pada transaksi POS selesai." /><SummaryCard label="Tunai · expected cash shift aktif" value={money(summary.cashAmount)} detail={`Expected pada shift aktif: ${money(summary.expectedOpenCash)}`} /></div>
             <form onSubmit={submit} aria-busy={form.processing} className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2 xl:grid-cols-4">
                 <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">Cari gerai atau kasir<input value={form.data.search} onChange={(event) => form.setData('search', event.target.value)} maxLength={100} placeholder="Nama gerai / kasir" className={inputClass} /></label>

@@ -145,8 +145,6 @@ function DashboardSearch({
                     }}
                     placeholder="Cari bagian dashboard..."
                     autoComplete="off"
-                    aria-expanded={isOpen && Boolean(normalizedQuery)}
-                    aria-controls={`${inputId}-results`}
                     className="h-9 w-full rounded-xl border border-[#E4E7F1] bg-[#F6F8FE] pl-10 pr-3.5 text-[12.5px] text-[#292632] placeholder:text-[#6F6A78] focus:border-[#B9A18B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8D4B00]/15"
                 />
             </form>
@@ -332,7 +330,7 @@ export default function OwnerLayout({ children }) {
             }}
         >
          <header className="sticky top-0 z-40 min-h-19 border-b border-[var(--cf-border)] bg-[var(--cf-surface)]/95 backdrop-blur-md">
-    <div className="flex min-h-19 items-center gap-3 px-4 sm:px-6 lg:gap-4 lg:px-8 xl:px-9">
+    <div className="flex min-w-0 min-h-19 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:gap-4 lg:px-8 xl:px-9 max-[360px]:flex-wrap max-[360px]:gap-y-2">
                     <Link
                         href="/dashboard/owner"
                         className="flex shrink-0 items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] focus-visible:ring-offset-2"
@@ -352,7 +350,7 @@ export default function OwnerLayout({ children }) {
                         </div>
                     </Link>
 
-                    <div className="hidden items-center gap-2 rounded-lg border border-[#E7E8F0] bg-[#F9FAFC] px-2.5 py-1.5 md:flex">
+                    <div className="hidden items-center gap-2 rounded-lg border border-[#E7E8F0] bg-[#F9FAFC] px-2.5 py-1.5 xl:flex">
                         <Store className="h-3.5 w-3.5 text-[#8D4B00]" />
                         <span className="text-[12px] font-medium text-[#373240]">
                             {cafeProfile?.name || 'Profil kafe belum diatur'}
@@ -364,38 +362,38 @@ export default function OwnerLayout({ children }) {
                     </div>
 
                     <DashboardSearch
-                        className="hidden w-55 shrink-0 md:block lg:w-62.5 xl:w-70"
+                        className="hidden w-55 shrink-0 xl:block xl:w-70"
                         dashboardTargets={navigationSearchTargets}
                         onNavigate={openDashboardTarget}
                     />
 
-                    <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                         <ThemeSwitcher
                             variant="dropdown"
-                            className="shrink-0"
+                            className="hidden shrink-0 sm:block"
                         />
 
                         <Link
                             href={route('pos')}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#56311F] px-3 py-2 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#432516] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#56311F] p-0 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#432516] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3 sm:py-2"
                             title="Buka Terminal Kasir POS"
                         >
                             <Monitor className="h-4 w-4" />
-                            <span className="hidden sm:inline">Terminal POS</span>
+                            <span className="sr-only sm:not-sr-only">Terminal POS</span>
                         </Link>
 
                         <a
                             href="/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="hidden items-center gap-1.5 rounded-lg border border-[#E8E9F1] bg-white px-2.5 py-2 text-[12.5px] font-medium text-[#4B4653] transition hover:bg-[#F7F8FD] hover:text-[#231F2B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] lg:inline-flex"
+                            className="hidden items-center gap-1.5 rounded-lg border border-[#E8E9F1] bg-white px-2.5 py-2 text-[12.5px] font-medium text-[#4B4653] transition hover:bg-[#F7F8FD] hover:text-[#231F2B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] xl:inline-flex"
                             title="Lihat Tampilan Web Kafe Publik"
                         >
                             <ExternalLink className="h-3.5 w-3.5 text-[#6F6A78]" />
                             <span>Web Publik</span>
                         </a>
 
-                        <Popover className="relative shrink-0">
+                        <Popover className="relative hidden shrink-0 sm:block">
                             <PopoverButton
                                 aria-label="Notifikasi"
                                 className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E8E9F1] bg-white text-[#4B4653] transition hover:bg-[#F7F8FD] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00]"

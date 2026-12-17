@@ -10,7 +10,7 @@ export default function Index({ payments, filters, period, statuses, application
         { name: 'method', label: 'Metode', type: 'select', options: methods.map((value) => ({ value, label: value === 'virtual_account' ? 'Virtual Account' : value.toUpperCase() })) },
     ];
     return <AdminLayout title="Pembayaran langganan"><div className="space-y-5">
-        <PageHeading eyebrow="Payment ledger platform · read-only" title="Subscription payments" description={`Catatan payment subscription saja, terpisah dari POS dan order visitor. Rentang ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta.`} count={payments.total} />
+        <PageHeading eyebrow="Ledger pembayaran platform · hanya-baca" title="Pembayaran langganan" description={`Catatan pembayaran langganan saja, terpisah dari POS dan pesanan pengunjung. Rentang ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta.`} count={payments.total} />
         <FilterPanel action="admin.monetization.payments.index" filters={filters} fields={fields} exportType={['payments', 'receipts']} />
         <TableFrame empty={payments.data.length === 0} emptyTitle="Belum ada payment" emptyDetail="Payment attempt subscription yang tercatat pada ledger akan tampil di sini.">
             <table className="w-full min-w-[1000px] text-left"><thead><tr><TableHead>Payment / invoice</TableHead><TableHead>Gerai / paket</TableHead><TableHead>Nominal ledger</TableHead><TableHead>Status payment</TableHead><TableHead>Status penerapan</TableHead><TableHead>Waktu</TableHead><TableHead /></tr></thead><tbody>{payments.data.map((payment) => <tr key={payment.id} className="border-t border-stone-100 dark:border-stone-800">

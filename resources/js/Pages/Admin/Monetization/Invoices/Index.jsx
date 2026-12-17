@@ -9,7 +9,7 @@ export default function Index({ invoices, filters, period, statuses }) {
         { name: 'plan', label: 'Snapshot paket', type: 'select', options: [{ value: 'starter', label: 'Starter' }, { value: 'growth', label: 'Growth' }, { value: 'pro', label: 'Pro' }] },
     ];
     return <AdminLayout title="Invoice langganan"><div className="space-y-5">
-        <PageHeading eyebrow="Billing platform · read-only" title="Subscription invoices" description={`Snapshot harga dan pajak invoice; periode terbit ${period?.from ?? '—'}–${period?.to ?? '—'} (${period?.timezone ?? 'Asia/Jakarta'}). Ini bukan invoice order gerai.`} count={invoices.total} />
+        <PageHeading eyebrow="Penagihan platform · hanya-baca" title="Invoice langganan" description={`Snapshot harga dan pajak invoice; periode terbit ${period?.from ?? '—'}–${period?.to ?? '—'} (${period?.timezone ?? 'Asia/Jakarta'}). Ini bukan invoice pesanan gerai.`} count={invoices.total} />
         <FilterPanel action="admin.monetization.invoices.index" filters={filters} fields={fields} exportType="invoices" />
         <TableFrame empty={invoices.data.length === 0} emptyTitle="Belum ada invoice" emptyDetail="Invoice subscription yang benar-benar diterbitkan akan muncul di sini.">
             <table className="w-full min-w-[950px] text-left"><thead><tr><TableHead>Invoice</TableHead><TableHead>Gerai / paket</TableHead><TableHead>Periode tagihan</TableHead><TableHead>Nilai snapshot</TableHead><TableHead>Status / aplikasi</TableHead><TableHead>Terbit</TableHead><TableHead /></tr></thead><tbody>{invoices.data.map((invoice) => <tr key={invoice.id} className="border-t border-stone-100 dark:border-stone-800">

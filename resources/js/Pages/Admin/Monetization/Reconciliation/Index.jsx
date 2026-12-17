@@ -14,7 +14,7 @@ export default function Index({ issues, scheduledApplications, webhookEvents, fi
         { name: 'reason', label: 'Reason code', type: 'select', options: reasons.map((value) => ({ value, label: value.replaceAll('_', ' ') })) },
     ];
     return <AdminLayout title="Pemantauan rekonsiliasi"><div className="space-y-5">
-        <PageHeading eyebrow="Kontrol operasional pembayaran · read-only" title="Reconciliation monitoring" description={`Periode ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta. Pending application pada periode mendatang adalah status normal.`} />
+        <PageHeading eyebrow="Kontrol operasional pembayaran · hanya-baca" title="Pemantauan rekonsiliasi" description={`Periode ${period?.from ?? '—'}–${period?.to ?? '—'} Asia/Jakarta. Penerapan tertunda pada periode mendatang adalah status normal.`} />
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">{readOnlyNotice}</p>
         <FilterPanel action="admin.monetization.reconciliation.index" filters={filters} fields={fields} />
         <section className="space-y-3"><div><h2 className="text-sm font-bold">Pembayaran yang perlu perhatian</h2><p className="mt-1 text-[11px] text-stone-500">Status provider atau aplikasi tidak konsisten, atau pembayaran terverifikasi telah melewati waktu penerapan.</p></div><PaymentTable rows={issues} emptyTitle="Tidak ada anomali pembayaran" emptyDetail="Tidak ditemukan pembayaran yang memenuhi kondisi perhatian pada periode terpilih." /><Pagination paginator={issues} label="kasus" /></section>

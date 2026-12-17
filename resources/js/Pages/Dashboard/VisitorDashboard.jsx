@@ -289,7 +289,10 @@ export default function VisitorDashboard({
             })
             .catch((error) => {
                 if (!controller.signal.aborted && sequence === searchSequence.current) {
-                    setSearchError(error.message || 'Pencarian cafe belum dapat dimuat.');
+                    const isNetworkError = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
+                    setSearchError(isNetworkError
+                        ? 'Pencarian cafe belum dapat dimuat. Periksa koneksi lalu coba lagi.'
+                        : error.message || 'Pencarian cafe belum dapat dimuat.');
                     setSearchedCafes([]);
                 }
             })
@@ -598,7 +601,7 @@ export default function VisitorDashboard({
                             </Link>
 
                             {/* Search bar adapting to active tab */}
-                            <div className="relative hidden md:flex items-center w-64 lg:w-80">
+                            <div className="relative hidden xl:flex items-center w-64 lg:w-80">
                                 <Search className="absolute left-3.5 h-4 w-4 text-stone-400" />
                                     <form onSubmit={submitCafeSearch} className="relative w-full">
                                         <input
@@ -615,7 +618,7 @@ export default function VisitorDashboard({
                         </div>
 
                         {/* Navigation Links with Active Tab Underline */}
-                        <nav aria-label="Navigasi pengunjung" className="hidden lg:flex items-center gap-7 text-sm">
+                        <nav aria-label="Navigasi pengunjung" className="hidden xl:flex items-center gap-7 text-sm">
                             <button
                                 type="button"
                                 onClick={() => changeTab('discovery')}
@@ -772,7 +775,7 @@ export default function VisitorDashboard({
                     </div>
 
                     {/* Mobile Tab Bar */}
-                    <nav aria-label="Navigasi pengunjung" className="flex lg:hidden items-center gap-1 border-t border-stone-100 px-2 py-2 overflow-x-auto text-xs">
+                    <nav aria-label="Navigasi pengunjung" className="flex xl:hidden items-center gap-1 border-t border-stone-100 px-2 py-2 overflow-x-auto text-xs">
                         {[
                             ['discovery', 'Jelajahi'],
                             ['leaderboard', 'Peringkat'],
@@ -793,7 +796,7 @@ export default function VisitorDashboard({
                             </button>
                         ))}
                     </nav>
-                    <form onSubmit={submitCafeSearch} className="relative px-4 pb-3 md:hidden">
+                    <form onSubmit={submitCafeSearch} className="relative px-4 pb-3 xl:hidden">
                         <Search aria-hidden="true" className="absolute left-7 top-3 h-4 w-4 text-stone-400" />
                         <label className="sr-only" htmlFor="visitor-mobile-search">Cari cafe</label>
                         <input
@@ -978,7 +981,7 @@ export default function VisitorDashboard({
 
                     </div>
 
-                    <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-400">
+                    <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-600">
                         <span>© {new Date().getFullYear()} CafeFinder. Temukan kafe dan kelola aktivitas kunjungan Anda.</span>
                     </div>
                 </div>

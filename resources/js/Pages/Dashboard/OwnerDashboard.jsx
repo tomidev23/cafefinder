@@ -5,6 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 import OwnerSidebar from '@/Components/Owner/OwnerSidebar';
 import { useFrontendData, buildMetrics, formatRupiah } from '@/utils/frontendData';
 import BiHeader from './Owner/BiHeader';
+import CapacityHeatmapCard from './Owner/CapacityHeatmapCard';
 import HourlyRushCard from './Owner/HourlyRushCard';
 import RetentionCard from './Owner/RetentionCard';
 import StatCards from './Owner/StatCards';

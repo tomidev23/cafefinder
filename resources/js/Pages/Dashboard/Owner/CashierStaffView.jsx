@@ -490,6 +490,7 @@ export default function CashierStaffView({
                                 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8B8694]"
                             />
                             <input
+                                aria-label="Cari staf kasir"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder="Cari nama kasir, email, ID..."
@@ -497,6 +498,7 @@ export default function CashierStaffView({
                             />
                         </div>
                         <select
+                            aria-label="Filter status staf kasir"
                             value={statusFilter}
                             onChange={(event) => setStatusFilter(event.target.value)}
                             className="h-9 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9.5px] font-medium text-[#55515E] focus:border-[#A88B70] focus:outline-none"
@@ -506,6 +508,7 @@ export default function CashierStaffView({
                             <option>Tidak ada sesi POS</option>
                         </select>
                         <select
+                            aria-label="Filter shift staf kasir"
                             value={shiftFilter}
                             onChange={(event) => setShiftFilter(event.target.value)}
                             className="h-9 rounded-lg border border-[#E2E5EF] bg-white px-2.5 text-[9.5px] font-medium text-[#55515E] focus:border-[#A88B70] focus:outline-none"

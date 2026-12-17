@@ -244,12 +244,12 @@ function Champion({ cafe, intent = null }) {
                     {rating !== null ? (
                         <div className="shrink-0 text-right">
                             <p className="text-xl font-extrabold text-amber-900"><Rating value={rating} /></p>
-                            <p className="text-[11px] font-medium text-stone-400">Rating Kopi</p>
+                            <p className="text-[11px] font-medium text-stone-600">Rating Kopi</p>
                         </div>
                     ) : (
                         <div className="shrink-0 text-right">
                             <p className="text-sm font-bold text-amber-900">Baru terdata</p>
-                            <p className="text-[11px] font-medium text-stone-400">Menunggu ulasan</p>
+                            <p className="text-[11px] font-medium text-stone-600">Menunggu ulasan</p>
                         </div>
                     )}
                 </div>

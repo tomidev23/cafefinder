@@ -255,19 +255,19 @@ export default function Navbar() {
             {/* Wrapper Full Width */}
             <div className="w-full px-4 py-3 sm:px-6 lg:px-10">
 
-                <div className="flex items-center justify-between gap-3 lg:gap-4">
+                <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3 lg:gap-4 max-[360px]:flex-wrap max-[360px]:gap-y-2">
 
                     {/* Logo & City Selector */}
                     <div className="flex items-center gap-3">
 
                         <Link
                             href="/"
-                            className="cf-focus-visible flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-lg font-bold tracking-tight text-stone-950 shadow-sm transition hover:border-stone-300 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-stone-700"
+                            className="cf-focus-visible flex min-w-0 items-center gap-2 rounded-full border border-stone-200 bg-white px-2.5 py-2 text-base font-bold tracking-tight text-stone-950 shadow-sm transition hover:border-stone-300 sm:px-3.5 sm:text-lg dark:border-stone-800 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-stone-700"
                         >
                             <img
                                 src="/img/logo/logoamber.svg"
                                 alt="logo CafeFinder"
-                                className="h-10 w-10"
+                                className="h-8 w-8 sm:h-10 sm:w-10"
                             />
 
                             <div>
@@ -284,14 +284,14 @@ export default function Navbar() {
                     </div>
 
                     {/* Navigation Links Desktop */}
-                    <nav aria-label="Navigasi utama" className="hidden items-center gap-1 text-sm lg:flex">
+                    <nav aria-label="Navigasi utama" className="hidden items-center gap-1 text-sm xl:flex">
                         {links.map((link) =>
                             renderNavigationLink(link)
                         )}
                     </nav>
 
                     {/* Theme Switcher & Auth */}
-                    <div className="flex items-center gap-2 sm:gap-2.5">
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5 max-[360px]:ml-auto">
 
                         {/* Theme Switcher */}
                         <ThemeSwitcher className="hidden sm:inline-flex" />
@@ -318,7 +318,7 @@ export default function Navbar() {
                                 </Link>
                                 <Link
                                     href={route('login')}
-                                    className="cf-action-primary cf-action-pill cf-focus-visible inline-flex min-h-10 items-center px-5 py-2 text-sm font-semibold"
+                                    className="cf-action-primary cf-action-pill cf-focus-visible inline-flex min-h-10 items-center px-3 py-2 text-sm font-semibold sm:px-5"
                                 >
                                     Masuk
                                 </Link>
@@ -329,7 +329,7 @@ export default function Navbar() {
                         <button
                             ref={menuToggleRef}
                             type="button"
-                            className="cf-action-secondary cf-action-pill cf-focus-visible inline-flex h-11 w-11 items-center justify-center shadow-sm lg:hidden"
+                            className="cf-action-secondary cf-action-pill cf-focus-visible inline-flex h-11 w-11 items-center justify-center shadow-sm xl:hidden"
                             onClick={() => setOpen(!open)}
                             aria-label={open ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
                             aria-expanded={open}
@@ -369,7 +369,7 @@ export default function Navbar() {
 
             {/* Mobile Drawer Menu */}
             {open && (
-                <div id="public-mobile-menu" className="border-t border-stone-200 bg-white px-4 py-4 shadow-lg lg:hidden dark:border-stone-800 dark:bg-stone-900">
+                <div id="public-mobile-menu" className="border-t border-stone-200 bg-white px-4 py-4 shadow-lg xl:hidden dark:border-stone-800 dark:bg-stone-900">
 
                     {/* Mobile Search */}
                     <a

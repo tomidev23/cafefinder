@@ -140,19 +140,19 @@ export default function AdminLayout({ children, title = 'Super Admin' }) {
                 </aside>
 
                 <main className="min-w-0 flex-1">
-                    <header className="sticky top-0 z-30 border-b border-[var(--cf-border)] bg-[var(--cf-surface)]/95 px-4 py-3 backdrop-blur sm:px-7">
-                        <div className="flex min-h-11 items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
+                    <header className="sticky top-0 z-30 border-b border-[var(--cf-border)] bg-[var(--cf-surface)]/95 px-3 py-3 backdrop-blur sm:px-7">
+                        <div className="flex min-w-0 min-h-11 items-center justify-between gap-2 sm:gap-3">
+                            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                                 <button ref={mobileNavigationButton} type="button" onClick={() => mobileNavigationOpen ? closeMobileNavigation() : setMobileNavigationOpen(true)} aria-expanded={mobileNavigationOpen} aria-controls="admin-mobile-navigation" aria-label={mobileNavigationOpen ? 'Tutup navigasi' : 'Buka navigasi'} className="cf-focus-visible inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-secondary)] lg:hidden">
                                     {mobileNavigationOpen ? <X aria-hidden="true" className="h-4 w-4" /> : <Menu aria-hidden="true" className="h-4 w-4" />}
                                 </button>
-                                <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[var(--cf-brand-secondary)]">CafeFinder · Super Admin</p><h1 className="mt-0.5 truncate text-base font-bold sm:text-lg">{title}</h1></div>
+                                <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[var(--cf-brand-secondary)]">CafeFinder · Super Admin</p><h1 className="mt-0.5 truncate text-base font-bold sm:text-lg">{title}</h1></div>
                             </div>
-                            <div className="flex items-center gap-2.5 sm:gap-3">
+                            <div className="flex items-center gap-1.5 sm:gap-3">
                                 <div className="hidden text-right sm:block"><p className="max-w-48 truncate text-sm font-semibold">{name}</p><p className="text-[11px] text-[var(--cf-text-secondary)]">Administrator platform</p></div>
-                                <Link href={route('admin.two-factor.security')} aria-label="Pengaturan keamanan akun" title="Keamanan akun" className="cf-focus-visible inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)]"><Settings aria-hidden="true" className="h-4 w-4" /></Link>
+                                <Link href={route('admin.two-factor.security')} aria-label="Pengaturan keamanan akun" title="Keamanan akun" className="cf-focus-visible hidden h-10 w-10 items-center justify-center rounded-xl border border-[var(--cf-border)] text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] sm:inline-flex"><Settings aria-hidden="true" className="h-4 w-4" /></Link>
                                 <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--cf-brand-primary)] text-xs font-bold text-white">{initials}</span>
-                                <Link href={route('admin.logout')} method="post" as="button" aria-label="Keluar" className="cf-focus-visible inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--cf-border)] px-3 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)]"><LogOut aria-hidden="true" className="h-4 w-4" /><span className="hidden md:inline">Keluar</span></Link>
+                                <Link href={route('admin.logout')} method="post" as="button" aria-label="Keluar" className="cf-focus-visible inline-flex h-10 items-center gap-1 rounded-xl border border-[var(--cf-border)] px-2 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] sm:gap-2 sm:px-3"><LogOut aria-hidden="true" className="h-4 w-4" /><span className="hidden md:inline">Keluar</span></Link>
                             </div>
                         </div>
                         {mobileNavigationOpen && <nav ref={mobileNavigation} id="admin-mobile-navigation" aria-label="Navigasi Super Admin" className="mt-4 max-h-[70vh] overflow-y-auto border-t border-[var(--cf-border)] pt-4 lg:hidden"><Brand /><div className="mt-4"><Navigation pathname={pathname} onNavigate={closeMobileNavigation} /></div></nav>}

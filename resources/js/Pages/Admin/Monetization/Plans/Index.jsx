@@ -4,7 +4,7 @@ import { idr, PageHeading, TableFrame, TableHead, Cell, StatusBadge } from '@/Co
 export default function Index({ plans, currency, priceMeaning }) {
     const priceCount = plans.reduce((count, plan) => count + plan.prices.length, 0);
     return <AdminLayout title="Paket dan harga"><div className="space-y-5">
-        <PageHeading eyebrow="Katalog backend · read-only" title="Plans & Pricing" description={`${priceMeaning} Currency: ${currency}. Harga belum termasuk pajak.`} count={priceCount} />
+        <PageHeading eyebrow="Katalog backend · hanya-baca" title="Paket dan harga" description={`${priceMeaning} Mata uang: ${currency}. Harga belum termasuk pajak.`} count={priceCount} />
         <div className="grid gap-4 xl:grid-cols-3">{plans.map((plan) => <article key={plan.id} className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900">
             <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-wider text-amber-900">{plan.eyebrow}</p><h2 className="mt-1 text-lg font-extrabold">{plan.name}</h2></div><StatusBadge value={plan.status} /></div>
             <p className="mt-2 text-xs leading-5 text-stone-500">{plan.description}</p>

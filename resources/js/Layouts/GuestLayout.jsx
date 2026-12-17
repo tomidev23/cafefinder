@@ -69,7 +69,8 @@ export default function GuestLayout({
 
                         <Link
                             href="/"
-                        className="cf-action-secondary cf-focus-visible inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium"
+                            aria-label="Kembali ke beranda CafeFinder"
+                            className="cf-action-secondary cf-focus-visible inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium"
                         >
                             <Home aria-hidden="true" className="h-3.5 w-3.5" />
                             <span className="hidden sm:inline">Kembali ke Beranda</span>
