@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\CafePromotionStatus;
+use App\Enums\MediaPurpose;
+use App\Enums\MediaStatus;
 use App\Enums\SubscriptionFeatureCode;
 use App\Models\Cafe;
 use App\Models\CafePromotion;
@@ -41,7 +43,7 @@ class CafePromotionService
     public function ownerIndex(Cafe $cafe, int $page = 1): array
     {
         $promotions = CafePromotion::query()->where('cafe_id', $cafe->id)
-            ->with('creator:id,name')
+            ->with(['creator:id,name', 'mediaAsset:id,cafe_id,purpose,status,width,height'])
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(15, ['*'], 'page', max(1, $page));
         $promotionIds = $promotions->getCollection()->modelKeys();
@@ -624,7 +626,36 @@ class CafePromotionService
             'pauseReason' => $promotion->pause_reason_code,
             'statusHistory' => $statusHistory,
             'createdAt' => $promotion->created_at?->timezone('Asia/Jakarta')->toIso8601String(),
+            'imageUrl' => $this->ownerMediaUrl($promotion),
+            'imageWidth' => $this->ownerMediaDimension($promotion, 'width'),
+            'imageHeight' => $this->ownerMediaDimension($promotion, 'height'),
         ];
+    }
+
+    private function ownerMediaUrl(CafePromotion $promotion): ?string
+    {
+        $asset = $promotion->mediaAsset;
+        if ($asset === null
+            || (int) $asset->cafe_id !== (int) $promotion->cafe_id
+            || $asset->purpose !== MediaPurpose::PROMOTION
+            || $asset->status !== MediaStatus::READY) {
+            return null;
+        }
+
+        return route('owner.promotions.media.show', ['promotion' => $promotion->getKey()], absolute: false);
+    }
+
+    private function ownerMediaDimension(CafePromotion $promotion, string $dimension): ?int
+    {
+        $asset = $promotion->mediaAsset;
+        if ($asset === null
+            || (int) $asset->cafe_id !== (int) $promotion->cafe_id
+            || $asset->purpose !== MediaPurpose::PROMOTION
+            || $asset->status !== MediaStatus::READY) {
+            return null;
+        }
+
+        return $dimension === 'width' ? $asset->width : $asset->height;
     }
 
     /** @return array<string, int> */

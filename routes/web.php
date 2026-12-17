@@ -13,8 +13,10 @@ use App\Http\Controllers\Admin\ReviewsController;
 use App\Http\Controllers\Admin\TransactionsController;
 use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UsersController;
+use App\Http\Controllers\Media\CafeProfileImageController;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CafePromotionController;
+use App\Http\Controllers\Owner\CafePromotionImageController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\OperatingHoursController;
@@ -55,6 +57,11 @@ Route::get('/', function () {
 Route::get('/pricing', function (SubscriptionCatalog $catalog) {
     return Inertia::render('Pricing', ['plans' => $catalog->publicPlans()]);
 })->name('pricing');
+
+Route::get('/media/cafes/{cafe}/profile/{mediaAsset}', [CafeProfileImageController::class, 'show'])
+    ->whereNumber('cafe')
+    ->whereUlid('mediaAsset')
+    ->name('media.cafe-profile.show');
 
 Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function () {
 
@@ -316,6 +323,11 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/', [CafePromotionController::class, 'index'])->name('index');
         Route::post('/', [CafePromotionController::class, 'store'])->middleware('throttle:subscription-actions')->name('store');
         Route::get('/{promotion}', [CafePromotionController::class, 'show'])->whereNumber('promotion')->name('show');
+        Route::get('/{promotion}/media', [CafePromotionImageController::class, 'show'])->whereNumber('promotion')->name('media.show');
+        Route::post('/{promotion}/media', [CafePromotionImageController::class, 'store'])
+            ->whereNumber('promotion')->middleware('throttle:cafe-promotion-media')->name('media.store');
+        Route::delete('/{promotion}/media', [CafePromotionImageController::class, 'destroy'])
+            ->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('media.destroy');
         Route::patch('/{promotion}', [CafePromotionController::class, 'update'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('update');
         Route::post('/{promotion}/schedule', [CafePromotionController::class, 'schedule'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('schedule');
         Route::post('/{promotion}/activate', [CafePromotionController::class, 'activate'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('activate');
@@ -324,6 +336,7 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::post('/{promotion}/cancel', [CafePromotionController::class, 'cancel'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('cancel');
     });
     Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
+        ->middleware('throttle:cafe-profile-media')
         ->name('owner.cafe.update');
     Route::post('/owner/menu', [CafeProfileController::class, 'storeMenuItem'])
         ->name('owner.menu.store');

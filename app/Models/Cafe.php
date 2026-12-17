@@ -49,6 +49,12 @@ class Cafe extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsTo<MediaAsset, $this> */
+    public function profileMedia(): BelongsTo
+    {
+        return $this->belongsTo(MediaAsset::class, 'profile_media_id');
+    }
+
     public function cashiers(): HasMany
     {
         return $this->hasMany(User::class, 'cafe_id')

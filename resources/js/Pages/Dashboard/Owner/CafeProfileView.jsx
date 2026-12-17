@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import OperatingHoursView from './OperatingHoursView';
 import {
@@ -70,15 +70,59 @@ export default function CafeProfileView({
     const [deletingMenuId, setDeletingMenuId] = useState(null);
     const [deletingTableId, setDeletingTableId] = useState(null);
     const [pendingDeletion, setPendingDeletion] = useState(null);
+    const [selectedImagePreview, setSelectedImagePreview] = useState(null);
     const deletionInFlight = useRef(false);
+    const imagePreviewObjectUrl = useRef(null);
+    const imageInputRef = useRef(null);
+    const imageUploadSucceeded = useRef(false);
+    const imageUploadRejected = useRef(false);
+
+    useEffect(() => () => {
+        if (imagePreviewObjectUrl.current) {
+            URL.revokeObjectURL(imagePreviewObjectUrl.current);
+        }
+    }, []);
+
+    const clearImageSelection = () => {
+        if (imagePreviewObjectUrl.current) {
+            URL.revokeObjectURL(imagePreviewObjectUrl.current);
+            imagePreviewObjectUrl.current = null;
+        }
+        setSelectedImagePreview(null);
+        profileForm.setData('image', null);
+        if (imageInputRef.current) {
+            imageInputRef.current.value = '';
+        }
+    };
 
     const handleSaveProfile = (event) => {
         event.preventDefault();
+        imageUploadSucceeded.current = false;
+        imageUploadRejected.current = false;
         profileForm.post(route('owner.cafe.update'), {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                imageUploadSucceeded.current = true;
+                clearImageSelection();
+                profileForm.setData(
+                    'image_url',
+                    page?.props?.cafeProfile?.image_url ?? page?.props?.cafeProfile?.image ?? cafeProfile?.image_url ?? cafeProfile?.image ?? '',
+                );
                 notify?.('Profil kafe berhasil disimpan ke database.');
+            },
+            onError: (errors) => {
+                imageUploadRejected.current = true;
+                if (errors.image || errors.image_url) {
+                    clearImageSelection();
+                }
+            },
+            onFinish: () => {
+                if (!imageUploadSucceeded.current && !imageUploadRejected.current) {
+                    clearImageSelection();
+                }
+                imageUploadSucceeded.current = false;
+                imageUploadRejected.current = false;
             },
         });
     };
@@ -332,24 +376,54 @@ export default function CafeProfileView({
                     </div>
 
                     <div className="md:col-span-2">
-                        <label className="block text-xs font-semibold text-[#4A4552] mb-1.5">Foto Kafe (Upload atau URL)</label>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label htmlFor="owner-cafe-image" className="block text-xs font-semibold text-[#4A4552] mb-1.5">Foto Kafe</label>
+                        <p className="mb-3 text-xs text-[#6F6A78]">Pilih JPEG, PNG, atau WebP. Gambar akan diproses sebelum ditampilkan.</p>
+                        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                             <input
+                                id="owner-cafe-image"
+                                ref={imageInputRef}
                                 type="file"
-                                aria-label="Unggah foto kafe"
-                                accept="image/*"
-                                onChange={(e) => profileForm.setData('image', e.target.files?.[0] ?? null)}
+                                accept="image/jpeg,image/png,image/webp"
+                                disabled={profileForm.processing}
+                                aria-invalid={Boolean(profileForm.errors.image)}
+                                aria-describedby={profileForm.errors.image ? 'owner-cafe-image-error' : 'owner-cafe-image-help'}
+                                onChange={(event) => {
+                                    const file = event.target.files?.[0] ?? null;
+                                    if (imagePreviewObjectUrl.current) {
+                                        URL.revokeObjectURL(imagePreviewObjectUrl.current);
+                                        imagePreviewObjectUrl.current = null;
+                                    }
+                                    const previewUrl = file ? URL.createObjectURL(file) : null;
+                                    imagePreviewObjectUrl.current = previewUrl;
+                                    setSelectedImagePreview(previewUrl);
+                                    profileForm.setData('image', file);
+                                }}
                                 className="w-full rounded-xl border border-stone-200 px-3 py-2 text-xs text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#56311F]"
                             />
-                            <input
+                            <div id="owner-cafe-image-help" className="space-y-2">
+                                {profileForm.data.image_url && (
+                                    <input
                                 type="text"
-                                aria-label="URL foto kafe"
+                                        aria-label="Alamat gambar tersimpan"
+                                        readOnly
                                 value={profileForm.data.image_url}
-                                onChange={(e) => profileForm.setData('image_url', e.target.value)}
-                                placeholder="Atau tempel URL foto kafe..."
-                                className="w-full rounded-xl border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:border-[#56311F] focus:ring-0"
-                            />
+                                        className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs text-stone-600"
+                                    />
+                                )}
+                                <p className="text-xs text-stone-500">Alamat gambar lama tetap dipertahankan. Gambar baru harus diunggah melalui form ini.</p>
+                            </div>
                         </div>
+                        {profileForm.errors.image && <p id="owner-cafe-image-error" role="alert" aria-live="polite" className="mt-2 text-xs text-rose-600">{profileForm.errors.image}</p>}
+                        {profileForm.errors.image_url && <p role="alert" aria-live="polite" className="mt-2 text-xs text-rose-600">{profileForm.errors.image_url}</p>}
+                        {profileForm.processing && <p role="status" aria-live="polite" className="mt-2 text-xs text-[#6F6A78]">Gambar sedang diperiksa dan diproses…</p>}
+                        {(selectedImagePreview || cafeProfile?.image_url || cafeProfile?.image) && (
+                            <img
+                                src={selectedImagePreview ?? cafeProfile?.image_url ?? cafeProfile?.image}
+                                alt={`Foto profil ${cafeProfile?.name ?? 'kafe'}`}
+                                className="mt-3 h-36 w-48 rounded-xl border border-stone-200 bg-stone-50 object-cover"
+                                onError={(event) => { event.currentTarget.classList.add('hidden'); }}
+                            />
+                        )}
                     </div>
                 </div>
 

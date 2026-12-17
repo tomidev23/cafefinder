@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarClock, LoaderCircle, Megaphone, Plus, RefreshCw } from 'lucide-react';
 import { jsonRequest } from '@/utils/jsonRequest';
+import PromotionMediaEditor from './PromotionMediaEditor';
 
 const emptyForm = {
     title: '',
@@ -313,7 +314,7 @@ export default function CafePromotionsView({ notify = () => {} }) {
                         {editingId ? 'Ubah draft promosi' : 'Buat draft promosi'}
                     </h2>
                     <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                        Media belum tersedia; promosi saat ini menggunakan teks dan tujuan internal gerai.
+                        Simpan draft terlebih dahulu untuk menambahkan satu gambar utama opsional. Gambar tidak mengubah jadwal atau mengaktifkan promosi.
                     </p>
                 </div>
                 <label className="text-sm font-medium text-stone-700 dark:text-stone-200">
@@ -391,6 +392,25 @@ export default function CafePromotionsView({ notify = () => {} }) {
                                     <p className="mt-1 line-clamp-2 text-sm text-stone-600 dark:text-stone-300">
                                         {promotion.description || 'Tanpa deskripsi.'}
                                     </p>
+                                    {promotion.status === 'draft' ? (
+                                        <PromotionMediaEditor
+                                            promotion={promotion}
+                                            onUpdated={() => load(page)}
+                                            notify={notify}
+                                        />
+                                    ) : promotion.imageUrl ? (
+                                        <figure className="mt-4 max-w-xs">
+                                            <img
+                                                src={promotion.imageUrl}
+                                                alt={`Gambar tersimpan untuk promosi ${promotion.title}`}
+                                                width={promotion.imageWidth || 320}
+                                                height={promotion.imageHeight || 200}
+                                                loading="lazy"
+                                                className="aspect-[16/10] w-full rounded-lg border border-stone-200 bg-stone-50 object-cover dark:border-stone-700 dark:bg-stone-950"
+                                            />
+                                            <figcaption className="mt-1 text-xs text-stone-500">Pratinjau owner; penayangan publik belum tersedia.</figcaption>
+                                        </figure>
+                                    ) : null}
                                     {promotion.destinationMenuItemName && (
                                         <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
                                             Tujuan menu: {promotion.destinationMenuItemName}

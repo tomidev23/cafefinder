@@ -35,4 +35,10 @@ class CafePromotion extends Model
     {
         return $this->belongsTo(User::class, 'created_by');
     }
+
+    /** @return BelongsTo<MediaAsset, $this> */
+    public function mediaAsset(): BelongsTo
+    {
+        return $this->belongsTo(MediaAsset::class, 'media_asset_id');
+    }
 }

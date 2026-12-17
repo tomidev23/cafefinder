@@ -47,6 +47,22 @@ return [
             'report' => false,
         ],
 
+        'media' => [
+            'driver' => 'local',
+            'root' => env('MEDIA_STORAGE_PATH', storage_path('app/media')),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+        ],
+
+        'media-staging' => [
+            'driver' => 'local',
+            'root' => env('MEDIA_STAGING_PATH', storage_path('app/private/media-staging')),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

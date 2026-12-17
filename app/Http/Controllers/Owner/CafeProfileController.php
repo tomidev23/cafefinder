@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\User;
 use App\Services\CafePromotionService;
+use App\Services\Media\CafeProfileMediaService;
+use App\Services\Media\MediaUploadFailed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,7 @@ class CafeProfileController extends Controller
     /**
      * Update or create the authenticated owner's cafe profile.
      */
-    public function updateProfile(Request $request): RedirectResponse
+    public function updateProfile(Request $request, CafeProfileMediaService $profileMedia): RedirectResponse
     {
         $owner = $this->authorizeOwner($request);
 
@@ -37,8 +39,13 @@ class CafeProfileController extends Controller
             'long_table' => ['boolean'],
             'smoking' => ['boolean'],
             'mushola' => ['boolean'],
-            'image' => ['nullable', 'image', 'max:2048'],
+            'image' => ['nullable', 'file', 'max:2048'],
             'image_url' => ['nullable', 'string', 'max:500'],
+            'object_key' => ['prohibited'],
+            'disk' => ['prohibited'],
+            'path' => ['prohibited'],
+            'storage_path' => ['prohibited'],
+            'profile_media_id' => ['prohibited'],
         ]);
 
         $cafe = $this->resolveOwnerCafe($owner);
@@ -46,6 +53,12 @@ class CafeProfileController extends Controller
 
         $latitude = $validated['latitude'] ?? $cafe->latitude;
         $longitude = $validated['longitude'] ?? $cafe->longitude;
+
+        if (array_key_exists('image_url', $validated) && $validated['image_url'] !== $cafe->image) {
+            throw ValidationException::withMessages([
+                'image_url' => 'URL gambar baru tidak diterima. Gunakan unggah gambar agar file dapat diperiksa dan diproses dengan aman.',
+            ]);
+        }
 
         if ($latitude === null || $longitude === null) {
             throw ValidationException::withMessages([
@@ -57,10 +70,14 @@ class CafeProfileController extends Controller
         $imagePath = $cafe->image ?? '/images/cafe-placeholder.svg';
 
         if ($request->hasFile('image')) {
-            $storedPath = $request->file('image')->store('cafes', 'public');
-            $imagePath = '/storage/'.$storedPath;
-        } elseif (! empty($validated['image_url'])) {
-            $imagePath = $validated['image_url'];
+            try {
+                $profileMedia->replace($cafe, $owner, $request->file('image'));
+            } catch (MediaUploadFailed $exception) {
+                throw ValidationException::withMessages(['image' => $exception->getMessage()]);
+            }
+
+            $cafe->refresh();
+            $imagePath = $cafe->image;
         }
 
         $attributes = [
