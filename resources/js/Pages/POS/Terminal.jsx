@@ -1004,8 +1004,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                         <>
                                             <img
                                                 src={product.image}
+                                                srcSet={product.imageSrcSet || undefined}
+                                                sizes="(max-width: 767px) 45vw, 30vw"
+                                                width={product.imageWidth ?? undefined}
+                                                height={product.imageHeight ?? undefined}
                                                 alt=""
                                                 onError={(event) => {
+                                                    event.currentTarget.removeAttribute('srcset');
                                                     event.currentTarget.hidden = true;
                                                     event.currentTarget.nextElementSibling?.removeAttribute('hidden');
                                                 }}

@@ -435,7 +435,12 @@ export default function OrdersView({
                         <div className="flex items-center gap-4">
                             <img
                                 src={selectedCafe.image}
+                                srcSet={selectedCafe.image_srcset || undefined}
+                                sizes="80px"
                                 alt={selectedCafe.name}
+                                width={selectedCafe.image_width ?? undefined}
+                                height={selectedCafe.image_height ?? undefined}
+                                loading="lazy"
                                 className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover border border-[#EFEAE3] shrink-0"
                             />
                             <div className="space-y-1">
@@ -691,12 +696,17 @@ export default function OrdersView({
                                 <div className="relative h-48 w-full bg-stone-200 overflow-hidden">
                                     <img
                                         src={cafe.image || cafe.image_url || '/images/cafe-placeholder.svg'}
+                                        srcSet={cafe.image_srcset || undefined}
+                                        sizes="(max-width: 767px) 100vw, 33vw"
                                         alt={cafe.name}
+                                        width={cafe.image_width ?? undefined}
+                                        height={cafe.image_height ?? undefined}
                                         loading="lazy"
                                         className="h-full w-full object-cover transition duration-300 hover:scale-105"
                                         onError={(event) => {
                                             if (event.currentTarget.dataset.fallbackApplied) return;
                                             event.currentTarget.dataset.fallbackApplied = 'true';
+                                            event.currentTarget.removeAttribute('srcset');
                                             event.currentTarget.src = '/images/cafe-placeholder.svg';
                                         }}
                                     />

@@ -2,14 +2,18 @@
 
 namespace App\Services\Cafe;
 
+use App\Enums\MediaPurpose;
+use App\Enums\MediaStatus;
 use App\Enums\SubscriptionFeatureCode;
 use App\Models\Cafe;
 use App\Models\User;
 use App\Services\CafePromotionService;
+use App\Services\Media\MediaVariantProjection;
 use App\Services\ReviewVisibility;
 use App\Services\SubscriptionEntitlementService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +25,7 @@ class PublicCafePageData
         private readonly ReviewVisibility $reviews,
         private readonly SubscriptionEntitlementService $entitlements,
         private readonly CafePromotionService $promotions,
+        private readonly MediaVariantProjection $mediaVariants,
     ) {}
 
     /** @return array<string, mixed> */
@@ -53,8 +58,17 @@ class PublicCafePageData
                     'id', 'owner_id', 'slug', 'name', 'area', 'address', 'latitude', 'longitude', 'maps_url',
                     'rating', 'reviews_count', 'wifi_speed', 'wifi_rating', 'price_min', 'price_max',
                     'coworking', 'long_table', 'smoking', 'mushola', 'is_open', 'note', 'image',
+                    'profile_media_id',
                 ])
-                ->with('owner:id,deactivated_at,email_verified_at')
+                ->with([
+                    'owner:id,deactivated_at,email_verified_at',
+                    'profileMedia' => fn ($query) => $query
+                        ->where('purpose', MediaPurpose::CAFE_PROFILE->value)
+                        ->where('status', MediaStatus::READY->value),
+                    'profileMedia.variants' => fn ($query) => $query
+                        ->where('status', MediaStatus::READY->value)
+                        ->select(['id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+                ])
                 ->whereIn('id', array_keys($spotlightSelections))
                 ->get()
                 ->keyBy('id');
@@ -259,9 +273,17 @@ class PublicCafePageData
                 'id', 'owner_id', 'slug', 'name', 'area', 'address', 'latitude', 'longitude', 'maps_url',
                 'rating', 'reviews_count', 'wifi_speed', 'wifi_rating', 'price_min', 'price_max',
                 'coworking', 'long_table', 'smoking', 'mushola', 'is_open', 'note', 'image',
-                'verification_status', 'archived_at', 'suspended_at',
+                'verification_status', 'archived_at', 'suspended_at', 'profile_media_id',
             ])
-            ->with('owner:id,deactivated_at,email_verified_at')
+            ->with([
+                'owner:id,deactivated_at,email_verified_at',
+                'profileMedia' => fn ($query) => $query
+                    ->where('purpose', MediaPurpose::CAFE_PROFILE->value)
+                    ->where('status', MediaStatus::READY->value),
+                'profileMedia.variants' => fn ($query) => $query
+                    ->where('status', MediaStatus::READY->value)
+                    ->select(['id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+            ])
             ->whereNull('archived_at')
             ->whereNull('suspended_at')
             ->where('verification_status', 'approved')
@@ -276,8 +298,14 @@ class PublicCafePageData
     /** @return array{menuItems: list<array<string, mixed>>, tables: list<array<string, mixed>>} */
     public function orderCatalog(Cafe $cafe): array
     {
-        $menuItems = DB::table('menu_items')
+        $menuRecords = DB::table('menu_items')
             ->leftJoin('menu_categories', $this->categoryJoin->apply(...))
+            ->leftJoin('media_assets as menu_media', function (JoinClause $join): void {
+                $join->on('menu_media.id', '=', 'menu_items.image_media_id')
+                    ->on('menu_media.cafe_id', '=', 'menu_items.cafe_id')
+                    ->where('menu_media.purpose', MediaPurpose::MENU_ITEM->value)
+                    ->where('menu_media.status', MediaStatus::READY->value);
+            })
             ->where('menu_items.cafe_id', $cafe->id)
             ->where('menu_items.in_stock', true)
             ->whereNull('menu_items.archived_at')
@@ -285,24 +313,44 @@ class PublicCafePageData
             ->orderBy('menu_items.name')
             ->get([
                 'menu_items.id', 'menu_items.name', 'menu_items.description', 'menu_items.price',
-                'menu_items.serving_temperature', 'menu_items.barista_recommendation',
+                'menu_items.serving_temperature', 'menu_items.barista_recommendation', 'menu_items.image',
                 'menu_categories.name as category_name',
+                'menu_media.id as managed_image_media_id',
+                'menu_media.width as managed_image_width',
+                'menu_media.height as managed_image_height',
             ])
-            ->values()
-            ->map(fn (object $item, int $index): array => [
-                'id' => (string) $item->id,
-                'name' => $item->name,
-                'category' => $item->category_name ?? 'Signature',
-                'price' => (float) $item->price,
-                'description' => $item->description ?: 'Racikan spesial dari barista '.$cafe->name.'.',
-                'tags' => array_values(array_filter([
-                    $item->barista_recommendation ? 'Best Seller' : null,
-                    $item->category_name,
-                ])),
-                'temp' => ucfirst((string) ($item->serving_temperature ?? 'Hot')),
-                'qty' => $index === 0 ? 1 : 0,
-            ])
-            ->all();
+            ->values();
+        $menuVariantMap = $this->mediaVariants->variantsFor($menuRecords->pluck('managed_image_media_id'));
+        $menuItems = $menuRecords->map(fn (object $item, int $index): array => [
+            'id' => (string) $item->id,
+            'name' => $item->name,
+            'image' => $item->managed_image_media_id !== null
+                ? route('media.menu-item.show', [
+                    'menuItem' => $item->id,
+                    'mediaAsset' => $item->managed_image_media_id,
+                ], absolute: false)
+                : $item->image,
+            'imageSrcSet' => $item->managed_image_media_id !== null
+                ? $this->mediaVariants->srcSet(
+                    'media.menu-item.show',
+                    ['menuItem' => $item->id, 'mediaAsset' => $item->managed_image_media_id],
+                    MediaPurpose::MENU_ITEM,
+                    (int) $item->managed_image_width,
+                    $menuVariantMap[$item->managed_image_media_id] ?? [],
+                )
+                : null,
+            'imageWidth' => $item->managed_image_width,
+            'imageHeight' => $item->managed_image_height,
+            'category' => $item->category_name ?? 'Signature',
+            'price' => (float) $item->price,
+            'description' => $item->description ?: 'Racikan spesial dari barista '.$cafe->name.'.',
+            'tags' => array_values(array_filter([
+                $item->barista_recommendation ? 'Best Seller' : null,
+                $item->category_name,
+            ])),
+            'temp' => ucfirst((string) ($item->serving_temperature ?? 'Hot')),
+            'qty' => $index === 0 ? 1 : 0,
+        ])->all();
 
         $tables = DB::table('cafe_tables')
             ->join('table_zones', 'table_zones.id', '=', 'cafe_tables.zone_id')
@@ -339,9 +387,17 @@ class PublicCafePageData
                 'id', 'owner_id', 'slug', 'name', 'area', 'address', 'latitude', 'longitude', 'maps_url',
                 'rating', 'reviews_count', 'wifi_speed', 'wifi_rating', 'price_min', 'price_max',
                 'coworking', 'long_table', 'smoking', 'mushola', 'is_open', 'note', 'image',
-                'verification_status', 'archived_at', 'suspended_at',
+                'verification_status', 'archived_at', 'suspended_at', 'profile_media_id',
             ])
-            ->with('owner:id,deactivated_at,email_verified_at')
+            ->with([
+                'owner:id,deactivated_at,email_verified_at',
+                'profileMedia' => fn ($query) => $query
+                    ->where('purpose', MediaPurpose::CAFE_PROFILE->value)
+                    ->where('status', MediaStatus::READY->value),
+                'profileMedia.variants' => fn ($query) => $query
+                    ->where('status', MediaStatus::READY->value)
+                    ->select(['id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+            ])
             ->whereNull('archived_at')
             ->whereNull('suspended_at')
             ->where('verification_status', 'approved')

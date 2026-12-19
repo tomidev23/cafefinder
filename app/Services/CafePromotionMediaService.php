@@ -68,6 +68,7 @@ class CafePromotionMediaService
                     'height' => $pending->height,
                     'status' => MediaStatus::READY,
                 ]);
+                $this->mediaStorage->registerVariants($asset, $pending);
 
                 $lockedPromotion->forceFill(['media_asset_id' => $asset->getKey()])->save();
 

@@ -26,6 +26,22 @@ export default function PromotionalPlacements({ placements = [] }) {
                     {placements.map((promotion) => (
                         <article key={promotion.id} className="cf-card-surface flex min-h-52 flex-col justify-between p-5">
                             <div>
+                                {promotion.media?.src && (
+                                    <img
+                                        src={promotion.media.src}
+                                        srcSet={promotion.media.srcSet || undefined}
+                                        sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
+                                        alt={promotion.media.alt || `Gambar promosi ${promotion.title}`}
+                                        width={promotion.media.width || undefined}
+                                        height={promotion.media.height || undefined}
+                                        loading="lazy"
+                                        className="mb-4 aspect-[16/9] w-full rounded-xl object-cover"
+                                        onError={(event) => {
+                                            event.currentTarget.removeAttribute('srcset');
+                                            event.currentTarget.hidden = true;
+                                        }}
+                                    />
+                                )}
                                 <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                                     {promotion.label}
                                 </span>

@@ -67,12 +67,17 @@ export default function LeaderboardView({
                             </span>
                             <img
                                 src={cafe.image || cafe.image_url || '/images/cafe-placeholder.svg'}
+                                srcSet={cafe.image_srcset || undefined}
+                                sizes="80px"
                                 alt=""
+                                width={cafe.image_width ?? undefined}
+                                height={cafe.image_height ?? undefined}
                                 loading="lazy"
                                 className="hidden h-16 w-20 shrink-0 rounded-xl bg-stone-100 object-cover sm:block"
                                 onError={(event) => {
                                     if (event.currentTarget.dataset.fallbackApplied) return;
                                     event.currentTarget.dataset.fallbackApplied = 'true';
+                                    event.currentTarget.removeAttribute('srcset');
                                     event.currentTarget.src = '/images/cafe-placeholder.svg';
                                 }}
                             />

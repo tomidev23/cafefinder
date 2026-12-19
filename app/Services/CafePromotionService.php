@@ -10,8 +10,10 @@ use App\Models\Cafe;
 use App\Models\CafePromotion;
 use App\Models\PlatformAuditLog;
 use App\Models\User;
+use App\Services\Media\MediaVariantProjection;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -28,7 +30,10 @@ class CafePromotionService
         'cafe_not_approved', 'cafe_closed', 'owner_unverified', 'destination_unavailable',
     ];
 
-    public function __construct(private readonly CafePromotionSlotResolver $slots) {}
+    public function __construct(
+        private readonly CafePromotionSlotResolver $slots,
+        private readonly MediaVariantProjection $mediaVariants,
+    ) {}
 
     public function ownerCafe(User $owner): Cafe
     {
@@ -43,7 +48,13 @@ class CafePromotionService
     public function ownerIndex(Cafe $cafe, int $page = 1): array
     {
         $promotions = CafePromotion::query()->where('cafe_id', $cafe->id)
-            ->with(['creator:id,name', 'mediaAsset:id,cafe_id,purpose,status,width,height'])
+            ->with([
+                'creator:id,name',
+                'mediaAsset:id,cafe_id,purpose,status,width,height',
+                'mediaAsset.variants' => fn ($query) => $query
+                    ->where('status', MediaStatus::READY->value)
+                    ->select(['id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+            ])
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(15, ['*'], 'page', max(1, $page));
         $promotionIds = $promotions->getCollection()->modelKeys();
@@ -269,6 +280,12 @@ class CafePromotionService
             ->join('cafes', 'cafes.id', '=', 'promotions.cafe_id')
             ->join('users as owners', 'owners.id', '=', 'cafes.owner_id')
             ->leftJoin('menu_items', 'menu_items.id', '=', 'promotions.destination_menu_item_id')
+            ->leftJoin('media_assets as promotion_media', function (JoinClause $join): void {
+                $join->on('promotion_media.id', '=', 'promotions.media_asset_id')
+                    ->on('promotion_media.cafe_id', '=', 'promotions.cafe_id')
+                    ->where('promotion_media.purpose', MediaPurpose::PROMOTION->value)
+                    ->where('promotion_media.status', MediaStatus::READY->value);
+            })
             ->where('promotions.status', CafePromotionStatus::ACTIVE->value)
             ->where('promotions.starts_at', '<=', $now)
             ->where('promotions.ends_at', '>', $now)
@@ -297,6 +314,8 @@ class CafePromotionService
             'promotions.destination_menu_item_id', 'promotions.activated_at',
             'cafes.name as cafe_name', 'cafes.slug as cafe_slug', 'cafes.area as cafe_area',
             'menu_items.name as menu_name', 'menu_items.id as menu_id',
+            'promotion_media.id as media_id', 'promotion_media.width as media_width',
+            'promotion_media.height as media_height',
         ];
         $rows = $orderedQuery()->offset($dailyOffset)->limit($candidateWindow)->get($selectColumns);
         if ($rows->count() < $candidateWindow) {
@@ -339,7 +358,16 @@ class CafePromotionService
                 'title' => $row->title,
                 'description' => $row->description,
                 'menuName' => $row->menu_name,
-                'media' => null,
+                'media' => $row->media_id === null ? null : [
+                    'mediaAssetId' => (string) $row->media_id,
+                    'src' => route('media.promotion.show', [
+                        'promotion' => (int) $row->id,
+                        'mediaAsset' => $row->media_id,
+                    ], absolute: false),
+                    'width' => (int) $row->media_width,
+                    'height' => (int) $row->media_height,
+                    'alt' => $row->title,
+                ],
                 'label' => $isTrial ? 'Promosi trial' : 'Promosi berbayar',
                 'destination' => '/dashboard/visitor?tab=orders&cafe='.urlencode((string) $row->cafe_slug)
                     .($row->menu_id ? '&menu='.(int) $row->menu_id : ''),
@@ -353,7 +381,32 @@ class CafePromotionService
         $rotation = (int) now()->timezone((string) config('subscriptions.display_timezone', 'Asia/Jakarta'))->format('Ymd') % count($eligible);
         $rotated = array_merge(array_slice($eligible, $rotation), array_slice($eligible, 0, $rotation));
 
-        return array_slice($rotated, 0, max(1, min(12, $limit)));
+        $placements = array_slice($rotated, 0, max(1, min(12, $limit)));
+        $mediaAssetIds = collect($placements)
+            ->pluck('media.mediaAssetId')
+            ->filter()
+            ->values();
+        $variantsByMedia = $this->mediaVariants->variantsFor($mediaAssetIds);
+
+        foreach ($placements as &$placement) {
+            if (! is_array($placement['media'])) {
+                continue;
+            }
+
+            $media = $placement['media'];
+            $media['srcSet'] = $this->mediaVariants->srcSet(
+                'media.promotion.show',
+                ['promotion' => $placement['id'], 'mediaAsset' => $media['mediaAssetId']],
+                MediaPurpose::PROMOTION,
+                $media['width'],
+                $variantsByMedia[$media['mediaAssetId']] ?? [],
+            );
+            unset($media['mediaAssetId']);
+            $placement['media'] = $media;
+        }
+        unset($placement);
+
+        return $placements;
     }
 
     /** Process one bounded slice of cafes and return the next cursor. */
@@ -627,6 +680,7 @@ class CafePromotionService
             'statusHistory' => $statusHistory,
             'createdAt' => $promotion->created_at?->timezone('Asia/Jakarta')->toIso8601String(),
             'imageUrl' => $this->ownerMediaUrl($promotion),
+            'imageSrcSet' => $this->ownerMediaSrcSet($promotion),
             'imageWidth' => $this->ownerMediaDimension($promotion, 'width'),
             'imageHeight' => $this->ownerMediaDimension($promotion, 'height'),
         ];
@@ -656,6 +710,33 @@ class CafePromotionService
         }
 
         return $dimension === 'width' ? $asset->width : $asset->height;
+    }
+
+    private function ownerMediaSrcSet(CafePromotion $promotion): ?string
+    {
+        $asset = $promotion->mediaAsset;
+        if ($asset === null
+            || (int) $asset->cafe_id !== (int) $promotion->cafe_id
+            || $asset->purpose !== MediaPurpose::PROMOTION
+            || $asset->status !== MediaStatus::READY) {
+            return null;
+        }
+
+        $variants = $asset->relationLoaded('variants')
+            ? $asset->variants->map(fn ($variant): array => [
+                'type' => $variant->variant_type,
+                'width' => (int) $variant->width,
+                'height' => (int) $variant->height,
+            ])->all()
+            : [];
+
+        return $this->mediaVariants->srcSet(
+            'owner.promotions.media.show',
+            ['promotion' => $promotion->getKey()],
+            MediaPurpose::PROMOTION,
+            (int) $asset->width,
+            $variants,
+        );
     }
 
     /** @return array<string, int> */

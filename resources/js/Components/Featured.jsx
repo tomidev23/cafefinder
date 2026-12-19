@@ -102,6 +102,10 @@ export default function Featured({
                                                 }
                                                 fallbackSrc={FALLBACK_IMAGE}
                                                 alt={c.name}
+                                                srcSet={c.image_srcset}
+                                                sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                                                width={c.image_width ?? undefined}
+                                                height={c.image_height ?? undefined}
                                                 className="h-52 w-full object-cover transition duration-300 hover:scale-105"
                                             />
                                             <span className="absolute left-3 top-3 rounded-full border border-white/40 bg-stone-950/80 px-3 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">

@@ -13,5 +13,7 @@ final readonly class PendingMediaObject
         public int $sizeBytes,
         public int $width,
         public int $height,
+        /** @var list<PendingMediaVariant> */
+        public array $variants = [],
     ) {}
 }

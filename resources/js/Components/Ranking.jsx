@@ -107,7 +107,7 @@ function SideCard({ cafe, rank, intent = null }) {
 
                 {/* Cover Image */}
                 <div className="relative mt-3 overflow-hidden rounded-2xl">
-                    <Img src={cafe.image || cafe.image_url || FALLBACK_IMAGE} fallbackSrc={FALLBACK_IMAGE} alt={cafe.name} className="h-40 w-full object-cover" />
+                    <Img src={cafe.image || cafe.image_url || FALLBACK_IMAGE} srcSet={cafe.image_srcset} sizes="(max-width: 767px) 100vw, 50vw" width={cafe.image_width ?? undefined} height={cafe.image_height ?? undefined} fallbackSrc={FALLBACK_IMAGE} alt={cafe.name} className="h-40 w-full object-cover" />
                 </div>
 
                 {/* Details */}
@@ -229,7 +229,7 @@ function Champion({ cafe, intent = null }) {
 
                 {/* Cover Image */}
                 <div className="relative overflow-hidden rounded-3xl">
-                    <Img src={cafe.image || cafe.image_url || FALLBACK_IMAGE} fallbackSrc={FALLBACK_IMAGE} alt={cafe.name} className="h-56 w-full object-cover transition duration-300 hover:scale-105" />
+                    <Img src={cafe.image || cafe.image_url || FALLBACK_IMAGE} srcSet={cafe.image_srcset} sizes="(max-width: 767px) 100vw, 50vw" width={cafe.image_width ?? undefined} height={cafe.image_height ?? undefined} fallbackSrc={FALLBACK_IMAGE} alt={cafe.name} className="h-56 w-full object-cover transition duration-300 hover:scale-105" />
                     <span className="absolute left-3 top-3 rounded-full bg-amber-950/80 px-3 py-1 text-xs font-semibold text-amber-300 backdrop-blur-md">
                         🏆 Top Choice
                     </span>
@@ -440,6 +440,10 @@ export default function Ranking({ selectedIntent = null, cafes = [] }) {
                                                 src={cafe.image || cafe.image_url || FALLBACK_IMAGE}
                                                 fallbackSrc={FALLBACK_IMAGE}
                                                 alt={cafe.name}
+                                                srcSet={cafe.image_srcset}
+                                                sizes="64px"
+                                                width={cafe.image_width ?? undefined}
+                                                height={cafe.image_height ?? undefined}
                                                 className="h-16 w-16 shrink-0 rounded-xl object-cover"
                                             />
                                             <div className="min-w-0 flex-1">

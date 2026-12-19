@@ -206,12 +206,17 @@ export default function DiscoveryView({
                                     <div className="relative h-48 shrink-0 bg-stone-100 sm:h-auto sm:w-40 lg:w-48">
                                         <img
                                             src={image}
+                                            srcSet={cafe.image_srcset || undefined}
+                                            sizes="(max-width: 639px) 100vw, (max-width: 1279px) 40vw, 24rem"
                                             alt={cafe.name || 'Foto kafe'}
+                                            width={cafe.image_width ?? undefined}
+                                            height={cafe.image_height ?? undefined}
                                             loading="lazy"
                                             className="h-full min-h-40 w-full object-cover"
                                             onError={(event) => {
                                                 if (event.currentTarget.dataset.fallbackApplied) return;
                                                 event.currentTarget.dataset.fallbackApplied = 'true';
+                                                event.currentTarget.removeAttribute('srcset');
                                                 event.currentTarget.src = '/images/cafe-placeholder.svg';
                                             }}
                                         />

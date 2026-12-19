@@ -2,13 +2,40 @@
 
 namespace App\Services\Cafe;
 
+use App\Enums\MediaPurpose;
+use App\Enums\MediaStatus;
 use App\Models\Cafe;
+use App\Models\MediaAsset;
+use App\Services\Media\MediaVariantProjection;
 
 class CafeCardPresenter
 {
+    public function __construct(private readonly MediaVariantProjection $mediaVariants) {}
+
     /** @return array<string, mixed> */
     public function present(Cafe $cafe): array
     {
+        $profileMedia = $cafe->relationLoaded('profileMedia') ? $cafe->profileMedia : null;
+        $isManagedProfile = $profileMedia instanceof MediaAsset
+            && (int) $profileMedia->cafe_id === (int) $cafe->getKey()
+            && $profileMedia->purpose === MediaPurpose::CAFE_PROFILE
+            && $profileMedia->status === MediaStatus::READY;
+        $variantRows = $isManagedProfile && $profileMedia->relationLoaded('variants')
+            ? $profileMedia->variants->map(fn ($variant): array => [
+                'type' => $variant->variant_type,
+                'width' => (int) $variant->width,
+                'height' => (int) $variant->height,
+            ])->all()
+            : [];
+        $imageSrcSet = $isManagedProfile
+            ? $this->mediaVariants->srcSet(
+                'media.cafe-profile.show',
+                ['cafe' => $cafe->getKey(), 'mediaAsset' => $profileMedia->getKey()],
+                MediaPurpose::CAFE_PROFILE,
+                (int) $profileMedia->width,
+                $variantRows,
+            )
+            : null;
         $priceRange = null;
 
         if ($cafe->price_min !== null && $cafe->price_max !== null && $cafe->price_max > 0) {
@@ -44,6 +71,9 @@ class CafeCardPresenter
             'price_range' => $priceRange,
             'image' => $cafe->image,
             'image_url' => $cafe->image,
+            'image_srcset' => $imageSrcSet,
+            'image_width' => $isManagedProfile ? (int) $profileMedia->width : null,
+            'image_height' => $isManagedProfile ? (int) $profileMedia->height : null,
             'lat' => $cafe->lat,
             'lng' => $cafe->lng,
             'maps_url' => $cafe->maps_url,

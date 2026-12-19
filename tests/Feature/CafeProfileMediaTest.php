@@ -714,7 +714,7 @@ PHP;
     private function uploadedJpegWithOrientation(int $width, int $height, int $orientation): UploadedFile
     {
         $jpeg = $this->imageBytes('jpeg', $width, $height);
-        $tiff = "II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00".chr($orientation)."\x00\x00\x00\x00\x00\x00";
+        $tiff = "II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00".chr($orientation)."\x00\x00\x00\x00\x00\x00\x00";
         $payload = "Exif\x00\x00".$tiff;
         $segment = "\xff\xe1".pack('n', strlen($payload) + 2).$payload;
         $bytes = substr($jpeg, 0, 2).$segment.substr($jpeg, 2);

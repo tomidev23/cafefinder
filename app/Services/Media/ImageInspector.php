@@ -234,7 +234,8 @@ class ImageInspector
 
         $entryCount = unpack($shortFormat.'value', substr($tiff, $directoryOffset, 2))['value'];
         $entriesOffset = $directoryOffset + 2;
-        if ($entryCount > intdiv($length - $entriesOffset, 12)) {
+        if ($entriesOffset > $length - 4
+            || $entryCount > intdiv($length - $entriesOffset - 4, 12)) {
             $this->reject('Metadata orientasi JPEG tidak valid.');
         }
 

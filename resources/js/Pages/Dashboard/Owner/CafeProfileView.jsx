@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import OwnerButton from '@/Components/Owner/OwnerButton';
 import OwnerModal from '@/Components/Owner/OwnerModal';
+import MenuItemMediaEditor from './MenuItemMediaEditor';
 
 export default function CafeProfileView({
     view = 'all',
@@ -58,6 +59,7 @@ export default function CafeProfileView({
         serving_temperature: 'hot',
         barista_recommendation: false,
         in_stock: true,
+        image: null,
     });
 
     const tableForm = useForm({
@@ -74,6 +76,8 @@ export default function CafeProfileView({
     const deletionInFlight = useRef(false);
     const imagePreviewObjectUrl = useRef(null);
     const imageInputRef = useRef(null);
+    const menuImageInputRef = useRef(null);
+    const [menuImagePreview, setMenuImagePreview] = useState(null);
     const imageUploadSucceeded = useRef(false);
     const imageUploadRejected = useRef(false);
 
@@ -82,6 +86,22 @@ export default function CafeProfileView({
             URL.revokeObjectURL(imagePreviewObjectUrl.current);
         }
     }, []);
+
+    useEffect(() => () => {
+        if (menuImagePreview) {
+            URL.revokeObjectURL(menuImagePreview);
+        }
+    }, [menuImagePreview]);
+
+    const selectMenuImage = (file) => {
+        setMenuImagePreview(file ? URL.createObjectURL(file) : null);
+        menuForm.setData('image', file ?? null);
+        menuForm.clearErrors('image');
+    };
+
+    const refreshMenuItems = () => new Promise((resolve) => {
+        router.reload({ only: ['menuItems'], preserveScroll: true, onFinish: resolve });
+    });
 
     const clearImageSelection = () => {
         if (imagePreviewObjectUrl.current) {
@@ -130,9 +150,15 @@ export default function CafeProfileView({
     const handleAddMenu = (event) => {
         event.preventDefault();
         menuForm.post(route('owner.menu.store'), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 menuForm.reset('name', 'price', 'description', 'barista_recommendation');
+                menuForm.setData('image', null);
+                setMenuImagePreview(null);
+                if (menuImageInputRef.current) {
+                    menuImageInputRef.current.value = '';
+                }
                 notify?.('Menu baru berhasil ditambahkan.');
             },
         });
@@ -419,9 +445,13 @@ export default function CafeProfileView({
                         {(selectedImagePreview || cafeProfile?.image_url || cafeProfile?.image) && (
                             <img
                                 src={selectedImagePreview ?? cafeProfile?.image_url ?? cafeProfile?.image}
+                                srcSet={selectedImagePreview ? undefined : cafeProfile?.image_srcset || undefined}
+                                sizes="192px"
                                 alt={`Foto profil ${cafeProfile?.name ?? 'kafe'}`}
+                                width={cafeProfile?.image_width ?? undefined}
+                                height={cafeProfile?.image_height ?? undefined}
                                 className="mt-3 h-36 w-48 rounded-xl border border-stone-200 bg-stone-50 object-cover"
-                                onError={(event) => { event.currentTarget.classList.add('hidden'); }}
+                                onError={(event) => { event.currentTarget.removeAttribute('srcset'); event.currentTarget.classList.add('hidden'); }}
                             />
                         )}
                     </div>
@@ -526,6 +556,34 @@ export default function CafeProfileView({
                             className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:border-[#56311F] focus:ring-0"
                         />
 
+                        <div className="space-y-2">
+                            <label htmlFor="owner-menu-image" className="block text-xs font-semibold text-[var(--cf-text-primary)]">
+                                Foto menu <span className="font-normal text-[var(--cf-text-secondary)]">(opsional)</span>
+                            </label>
+                            <input
+                                ref={menuImageInputRef}
+                                id="owner-menu-image"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                disabled={menuForm.processing}
+                                aria-describedby={menuForm.errors.image ? 'owner-menu-image-error' : 'owner-menu-image-help'}
+                                aria-invalid={Boolean(menuForm.errors.image)}
+                                onChange={(event) => selectMenuImage(event.target.files?.[0] ?? null)}
+                                className="block w-full min-w-0 text-xs text-[var(--cf-text-secondary)] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-2.5 file:py-1.5 file:font-semibold file:text-[var(--cf-brand-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-focus-ring)] disabled:opacity-60"
+                            />
+                            <p id="owner-menu-image-help" className="text-[11px] leading-4 text-[var(--cf-text-secondary)]">
+                                JPEG, PNG, atau WebP maksimal 2 MiB. Foto diproses saat menu disimpan.
+                            </p>
+                            {menuForm.errors.image && <p id="owner-menu-image-error" role="alert" className="text-xs text-[var(--cf-danger)]">{menuForm.errors.image}</p>}
+                            {menuImagePreview && (
+                                <img
+                                    src={menuImagePreview}
+                                    alt={`Pratinjau foto untuk menu ${menuForm.data.name || 'baru'}`}
+                                    className="aspect-[4/3] w-28 rounded-lg border border-[var(--cf-border)] bg-white object-contain"
+                                />
+                            )}
+                        </div>
+
                         <div className="flex items-center justify-between gap-2">
                             <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
                                 <input
@@ -542,7 +600,7 @@ export default function CafeProfileView({
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white hover:bg-[#432516] disabled:opacity-50 transition"
                             >
                                 <Plus className="h-3.5 w-3.5" />
-                                Tambah Menu
+                                {menuForm.processing ? (menuForm.data.image ? 'Memproses foto…' : 'Menyimpan…') : 'Tambah Menu'}
                             </button>
                         </div>
                     </form>
@@ -555,8 +613,8 @@ export default function CafeProfileView({
                     ) : (
                         <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                             {menuItems.map((item) => (
-                                <div key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 p-3">
-                                    <div className="min-w-0">
+                                <div key={item.id} className="flex items-start justify-between gap-3 rounded-2xl border border-stone-200 p-3">
+                                    <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
                                             <p className="truncate text-xs font-bold text-stone-900">{item.name}</p>
                                             {item.barista_recommendation ? (
@@ -568,6 +626,11 @@ export default function CafeProfileView({
                                         <p className="text-[11px] text-stone-500">
                                             {item.category} • Rp {Number(item.price || 0).toLocaleString('id-ID')}
                                         </p>
+                                        <MenuItemMediaEditor
+                                            item={item}
+                                            onUpdated={refreshMenuItems}
+                                            notify={notify}
+                                        />
                                     </div>
                                     <button
                                         type="button"

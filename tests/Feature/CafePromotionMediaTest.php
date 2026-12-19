@@ -5,11 +5,16 @@ namespace Tests\Feature;
 use App\Enums\CafePromotionStatus;
 use App\Enums\MediaPurpose;
 use App\Enums\MediaStatus;
+use App\Enums\SubscriptionStatus;
 use App\Models\Cafe;
 use App\Models\CafePromotion;
 use App\Models\MediaAsset;
+use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
+use App\Models\SubscriptionPlanPrice;
 use App\Models\User;
 use App\Services\CafePromotionService;
+use Database\Seeders\SubscriptionPlanCatalogSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -158,6 +163,25 @@ class CafePromotionMediaTest extends TestCase
                 route('owner.promotions.media.store', $promotion), ['image' => $image],
             )->assertUnprocessable()->assertJsonValidationErrors('image');
         }
+
+        $this->assertNull($promotion->fresh()->media_asset_id);
+        $this->assertDatabaseCount('media_assets', 0);
+    }
+
+    public function test_truncated_exif_ifd_without_next_directory_pointer_is_rejected(): void
+    {
+        [$owner, , $promotion] = $this->ownerCafePromotion();
+        $jpeg = $this->imageBytes('jpeg', 40, 20);
+        $orientationEntry = pack('v', 0x0112).pack('v', 3).pack('V', 1).pack('v', 6).pack('v', 0);
+        $tiff = 'II'.pack('v', 42).pack('V', 8).pack('v', 1).$orientationEntry;
+        $payload = "Exif\x00\x00".$tiff;
+        $segment = "\xff\xe1".pack('n', strlen($payload) + 2).$payload;
+        $malformed = substr($jpeg, 0, 2).$segment.substr($jpeg, 2);
+
+        $this->withHeaders(['Accept' => 'application/json'])->actingAs($owner)->post(
+            route('owner.promotions.media.store', $promotion),
+            ['image' => $this->uploadedBytes($malformed, 'truncated-exif.jpg', 'image/jpeg')],
+        )->assertUnprocessable()->assertJsonValidationErrors('image');
 
         $this->assertNull($promotion->fresh()->media_asset_id);
         $this->assertDatabaseCount('media_assets', 0);
@@ -356,6 +380,72 @@ class CafePromotionMediaTest extends TestCase
         $this->assertSame($activeAssetId, $promotion->fresh()->media_asset_id);
     }
 
+    public function test_eligible_public_placement_delivers_image_and_text_only_promotions_remain_supported(): void
+    {
+        $this->seed(SubscriptionPlanCatalogSeeder::class);
+        config([
+            'subscriptions.entitlements_enabled' => true,
+            'subscriptions.features.promotional_slots' => true,
+        ]);
+        [$owner, $cafe, $promotion] = $this->ownerCafePromotion([
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now()->addDay(),
+        ]);
+        $cafe->forceFill(['is_open' => true])->save();
+        $growth = SubscriptionPlan::query()->where('slug', 'growth')->firstOrFail();
+        $monthlyPrice = SubscriptionPlanPrice::query()
+            ->where('subscription_plan_id', $growth->id)
+            ->where('billing_interval', 'monthly')
+            ->firstOrFail();
+        Subscription::factory()->for($cafe)->for($monthlyPrice, 'price')->create([
+            'status' => SubscriptionStatus::ACTIVE,
+            'current_period_starts_at' => now()->subDay(),
+            'current_period_ends_at' => now()->addMonth(),
+        ]);
+        $this->upload($owner, $promotion, 'jpeg', $this->uploadedImage('jpeg', 1200, 600));
+        $this->assertSame(CafePromotionStatus::DRAFT, $promotion->fresh()->status);
+
+        app(CafePromotionService::class)->activate($promotion->fresh(), $owner);
+        $placements = app(CafePromotionService::class)->publicPlacements();
+        $this->assertCount(1, $placements);
+        $this->assertSame($promotion->id, $placements[0]['id']);
+        $this->assertSame($promotion->title, $placements[0]['media']['alt']);
+        $this->assertSame(1200, $placements[0]['media']['width']);
+        $this->assertStringContainsString('thumbnail', $placements[0]['media']['srcSet']);
+
+        auth()->logout();
+        $imageResponse = $this->get($placements[0]['media']['src'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, public');
+        $promotionEtag = $imageResponse->headers->get('ETag');
+        $this->assertIsString($promotionEtag);
+        $this->withHeaders(['If-None-Match' => $promotionEtag])
+            ->get($placements[0]['media']['src'])
+            ->assertStatus(304);
+
+        [$textOwner, $textCafe, $textOnly] = $this->ownerCafePromotion([
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now()->addDay(),
+        ]);
+        $textCafe->forceFill(['is_open' => true])->save();
+        Subscription::factory()->for($textCafe)->for($monthlyPrice, 'price')->create([
+            'status' => SubscriptionStatus::ACTIVE,
+            'current_period_starts_at' => now()->subDay(),
+            'current_period_ends_at' => now()->addMonth(),
+        ]);
+        app(CafePromotionService::class)->activate($textOnly, $textOwner);
+        $textPlacements = app(CafePromotionService::class)->publicPlacements();
+        $textPlacement = collect($textPlacements)->firstWhere('id', $textOnly->id);
+        $this->assertIsArray($textPlacement);
+        $this->assertNull($textPlacement['media']);
+
+        app(CafePromotionService::class)->pause($promotion->fresh(), $owner);
+        $this->withHeaders(['If-None-Match' => $promotionEtag])
+            ->get($placements[0]['media']['src'])
+            ->assertNotFound();
+    }
+
     public function test_failed_storage_write_preserves_the_current_image_reference(): void
     {
         [$owner, , $promotion] = $this->ownerCafePromotion();
@@ -551,7 +641,7 @@ class CafePromotionMediaTest extends TestCase
     private function uploadedJpegWithOrientation(int $width, int $height, int $orientation): UploadedFile
     {
         $jpeg = $this->imageBytes('jpeg', $width, $height);
-        $tiff = "II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00".chr($orientation)."\x00\x00\x00\x00\x00\x00";
+        $tiff = "II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00".chr($orientation)."\x00\x00\x00\x00\x00\x00\x00";
         $payload = "Exif\x00\x00".$tiff;
         $segment = "\xff\xe1".pack('n', strlen($payload) + 2).$payload;
 

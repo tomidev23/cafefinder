@@ -402,6 +402,8 @@ export default function CafePromotionsView({ notify = () => {} }) {
                                         <figure className="mt-4 max-w-xs">
                                             <img
                                                 src={promotion.imageUrl}
+                                                srcSet={promotion.imageSrcSet || undefined}
+                                                sizes="(max-width: 639px) 100vw, 24rem"
                                                 alt={`Gambar tersimpan untuk promosi ${promotion.title}`}
                                                 width={promotion.imageWidth || 320}
                                                 height={promotion.imageHeight || 200}

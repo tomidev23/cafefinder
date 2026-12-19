@@ -105,7 +105,7 @@ export default function PromotionMediaEditor({ promotion, onUpdated, notify }) {
                         Gambar utama promosi <span className="font-normal text-[var(--cf-text-secondary)]">(opsional)</span>
                     </label>
                     <p id={`promotion-image-help-${promotion.id}`} className="mt-1 text-xs leading-5 text-[var(--cf-text-secondary)]">
-                        JPEG, PNG, atau WebP maksimal 2 MiB. Gambar diproses sebelum disimpan. Penayangan gambar kepada pengunjung belum tersedia.
+                    JPEG, PNG, atau WebP maksimal 2 MiB. Gambar diproses sebelum disimpan dan tampil jika promosi memenuhi syarat publik yang berlaku.
                     </p>
                 </div>
                 <input
@@ -144,6 +144,8 @@ export default function PromotionMediaEditor({ promotion, onUpdated, notify }) {
                     <figure className="min-w-0">
                         <img
                             src={promotion.imageUrl}
+                            srcSet={promotion.imageSrcSet || undefined}
+                            sizes="(max-width: 639px) 100vw, 14rem"
                             alt={`Gambar tersimpan untuk promosi ${promotion.title}`}
                             width={promotion.imageWidth || 320}
                             height={promotion.imageHeight || 200}

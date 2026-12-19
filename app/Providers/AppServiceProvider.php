@@ -50,27 +50,21 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by($request->ip()),
             Limit::perMinute(120)->by('application'),
         ]);
-        RateLimiter::for('cafe-profile-media', function (Request $request) {
+        RateLimiter::for('media-uploads', function (Request $request) {
             if (! $request->files->has('image')) {
                 return Limit::none();
             }
 
             $ownerId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
-
-            return [
-                Limit::perMinute(5)->by('cafe-profile-media:owner:'.$ownerId),
-                Limit::perMinute(20)->by('cafe-profile-media:ip:'.($request->ip() ?? 'unknown')),
-            ];
-        });
-        RateLimiter::for('cafe-promotion-media', function (Request $request) {
-            $ownerId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
             $cafeId = (string) (Cafe::query()->where('owner_id', $ownerId)->value('id') ?? 'unknown');
 
             return [
-                Limit::perMinute(5)->by('cafe-promotion-media:owner:'.$ownerId.':cafe:'.$cafeId),
-                Limit::perMinute(20)->by('cafe-promotion-media:ip:'.($request->ip() ?? 'unknown')),
+                Limit::perMinute(5)->by('media-upload:owner:'.$ownerId.':cafe:'.$cafeId),
+                Limit::perMinute(20)->by('media-upload:ip:'.($request->ip() ?? 'unknown')),
             ];
         });
+        RateLimiter::for('menu-media-delivery', fn (Request $request) => Limit::perMinute(240)
+            ->by('menu-media-delivery:'.$request->ip()));
         RateLimiter::for('admin-actions', fn (Request $request) => Limit::perMinute(10)
             ->by('admin-actions:'.($request->user()?->getAuthIdentifier() ?? 'guest').':'.$request->ip()));
         RateLimiter::for('admin-two-factor', fn (Request $request) => Limit::perMinute(5)

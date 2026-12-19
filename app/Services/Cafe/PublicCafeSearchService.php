@@ -2,11 +2,14 @@
 
 namespace App\Services\Cafe;
 
+use App\Enums\MediaPurpose;
+use App\Enums\MediaStatus;
 use App\Enums\SubscriptionFeatureCode;
 use App\Models\Cafe;
 use App\Services\SubscriptionEntitlementService;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use stdClass;
@@ -310,11 +313,11 @@ class PublicCafeSearchService
         })->filter(fn (?Cafe $cafe): bool => $cafe instanceof Cafe)->values();
 
         return [
-            'cafes' => $cafes->map(function (Cafe $cafe): Cafe {
+            'cafes' => $this->loadProfileMedia($cafes->map(function (Cafe $cafe): Cafe {
                 $cafe->offsetUnset('_distance_raw');
 
                 return $cafe;
-            })->values(),
+            })->values()),
             'current_page' => $page,
             'per_page' => $perPage,
             'has_more' => $hasMore,
@@ -328,7 +331,7 @@ class PublicCafeSearchService
     private function pageFromRows(Collection $rows, array $filters, int $page, int $perPage): array
     {
         $hasMore = $rows->count() > $perPage;
-        $cafes = $rows->take($perPage);
+        $cafes = $this->loadProfileMedia($rows->take($perPage));
         if (isset($filters['from_lat'], $filters['from_lng'])) {
             $cafes = $cafes->map(function (Cafe $cafe) use ($filters): Cafe {
                 $distance = $this->distanceMeters($cafe, (float) $filters['from_lat'], (float) $filters['from_lng']);
@@ -347,6 +350,29 @@ class PublicCafeSearchService
             'per_page' => $perPage,
             'has_more' => $hasMore,
         ];
+    }
+
+    /** @param Collection<int, Cafe> $cafes
+     * @return EloquentCollection<int, Cafe>
+     */
+    private function loadProfileMedia(Collection $cafes): EloquentCollection
+    {
+        $cafeRecords = EloquentCollection::make($cafes->values()->all());
+        if ($cafeRecords->isEmpty()) {
+            return $cafeRecords;
+        }
+
+        $cafeRecords->load([
+            'profileMedia' => fn ($query) => $query
+                ->where('purpose', MediaPurpose::CAFE_PROFILE->value)
+                ->where('status', MediaStatus::READY->value)
+                ->select(['id', 'cafe_id', 'purpose', 'status', 'width', 'height']),
+            'profileMedia.variants' => fn ($query) => $query
+                ->where('status', MediaStatus::READY->value)
+                ->select(['id', 'cafe_id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+        ]);
+
+        return $cafeRecords;
     }
 
     /** @param Collection<int, array<string, mixed>> $priorityByCafe */
@@ -568,6 +594,7 @@ class PublicCafeSearchService
             'cafes.latitude', 'cafes.longitude', 'cafes.maps_url', 'cafes.rating', 'cafes.reviews_count',
             'cafes.wifi_speed', 'cafes.wifi_rating', 'cafes.price_min', 'cafes.price_max', 'cafes.coworking',
             'cafes.long_table', 'cafes.smoking', 'cafes.mushola', 'cafes.is_open', 'cafes.note', 'cafes.image',
+            'cafes.profile_media_id',
         ];
     }
 }

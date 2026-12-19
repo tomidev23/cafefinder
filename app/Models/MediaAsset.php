@@ -7,6 +7,7 @@ use App\Enums\MediaStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -64,10 +65,18 @@ class MediaAsset extends Model
                 $isCurrentPromotionMedia = DB::table('cafe_promotions')
                     ->where('media_asset_id', $asset->getKey())
                     ->exists();
+                $isCurrentMenuImage = DB::table('menu_items')
+                    ->where('image_media_id', $asset->getKey())
+                    ->exists();
 
-                if ($isCurrentCafeProfile || $isCurrentPromotionMedia) {
+                if ($isCurrentCafeProfile || $isCurrentPromotionMedia || $isCurrentMenuImage) {
                     throw new LogicException('Current media cannot be retired before its reference is replaced.');
                 }
+
+                DB::table('media_asset_variants')
+                    ->where('media_asset_id', $asset->getKey())
+                    ->where('status', MediaStatus::READY->value)
+                    ->update(['status' => MediaStatus::RETIRED->value, 'updated_at' => now()]);
             }
 
             if ($asset->isDirty('replaced_by_id') && $asset->status !== MediaStatus::RETIRED) {
@@ -92,5 +101,11 @@ class MediaAsset extends Model
     public function replacedBy(): BelongsTo
     {
         return $this->belongsTo(self::class, 'replaced_by_id');
+    }
+
+    /** @return HasMany<MediaAssetVariant, $this> */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(MediaAssetVariant::class);
     }
 }

@@ -2,9 +2,11 @@
 
 namespace App\Services\Cafe;
 
+use App\Enums\MediaPurpose;
 use App\Enums\PosPermission;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\Media\MediaVariantProjection;
 use App\Services\ReviewVisibility;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
@@ -18,6 +20,7 @@ class OwnerDashboardPageData
         private readonly CafeCardPresenter $cards,
         private readonly CafeMenuCategoryJoin $categoryJoin,
         private readonly ReviewVisibility $reviews,
+        private readonly MediaVariantProjection $mediaVariants,
     ) {}
 
     /** @return array<string, mixed> */
@@ -25,15 +28,38 @@ class OwnerDashboardPageData
     {
         $reviewVisibility = $this->reviews;
         $cafe = $user?->role === UserRole::OWNER_CAFFE->value ? $this->cafeContext->forUser($user) : null;
+        if ($cafe !== null) {
+            $cafe->load([
+                'profileMedia' => fn ($query) => $query
+                    ->where('purpose', MediaPurpose::CAFE_PROFILE->value)
+                    ->where('status', 'ready'),
+                'profileMedia.variants' => fn ($query) => $query
+                    ->where('status', 'ready')
+                    ->select(['id', 'media_asset_id', 'variant_type', 'width', 'height', 'status']),
+            ]);
+        }
         $cafeId = $cafe?->id;
         $menuItems = $cafeId
             ? DB::table('menu_items')
                 ->leftJoin('menu_categories', $this->categoryJoin->apply(...))
+                ->leftJoin('media_assets as menu_media', function (JoinClause $join): void {
+                    $join->on('menu_media.id', '=', 'menu_items.image_media_id')
+                        ->on('menu_media.cafe_id', '=', 'menu_items.cafe_id')
+                        ->where('menu_media.purpose', 'menu_item')
+                        ->where('menu_media.status', 'ready');
+                })
                 ->where('menu_items.cafe_id', $cafeId)
                 ->orderBy('menu_items.name')
-                ->select('menu_items.*', 'menu_categories.name as category_name')
+                ->select(
+                    'menu_items.*',
+                    'menu_categories.name as category_name',
+                    'menu_media.id as managed_image_media_id',
+                    'menu_media.width as managed_image_width',
+                    'menu_media.height as managed_image_height',
+                )
                 ->get()
             : collect();
+        $menuVariantMap = $this->mediaVariants->variantsFor($menuItems->pluck('managed_image_media_id'));
         $categories = $cafeId
             ? DB::table('menu_categories')->where('cafe_id', $cafeId)->orderBy('name')->get()
             : collect();
@@ -360,9 +386,34 @@ class OwnerDashboardPageData
                 (array) $order,
                 ['id', 'order_code', 'status', 'ordered_at', 'total_amount'],
             ))->values()->all(),
-            'menuItems' => $menuItems->values()->map(function (object $item): array {
+            'menuItems' => $menuItems->values()->map(function (object $item) use ($menuVariantMap): array {
+                $menuItem = Arr::except((array) $item, [
+                    'image_media_id',
+                    'managed_image_media_id',
+                    'managed_image_width',
+                    'managed_image_height',
+                ]);
+                $menuItem['image'] = $item->managed_image_media_id !== null
+                    ? route('media.menu-item.show', [
+                        'menuItem' => $item->id,
+                        'mediaAsset' => $item->managed_image_media_id,
+                    ], absolute: false)
+                    : $item->image;
+                $menuItem['image_width'] = $item->managed_image_width;
+                $menuItem['image_height'] = $item->managed_image_height;
+                $menuItem['image_managed'] = $item->managed_image_media_id !== null;
+                $menuItem['image_srcset'] = $item->managed_image_media_id !== null
+                    ? $this->mediaVariants->srcSet(
+                        'media.menu-item.show',
+                        ['menuItem' => $item->id, 'mediaAsset' => $item->managed_image_media_id],
+                        MediaPurpose::MENU_ITEM,
+                        (int) $item->managed_image_width,
+                        $menuVariantMap[$item->managed_image_media_id] ?? [],
+                    )
+                    : null;
+
                 return [
-                    ...((array) $item),
+                    ...$menuItem,
                     'category' => $item->category_name ?? 'Menu',
                 ];
             })->all(),

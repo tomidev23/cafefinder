@@ -58,6 +58,7 @@ class CafeProfileMediaService
                     'height' => $pending->height,
                     'status' => MediaStatus::READY,
                 ]);
+                $this->mediaStorage->registerVariants($asset, $pending);
 
                 $lockedCafe->forceFill([
                     'profile_media_id' => $asset->getKey(),

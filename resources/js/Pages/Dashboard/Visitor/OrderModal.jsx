@@ -180,8 +180,34 @@ export default function OrderModal({ isOpen, onClose, cafe, onOrderComplete, isA
                             )}
                             <div className="space-y-3">
                                 {catalog.loading ? null : items.length ? items.map((item) => (
-                                    <article key={item.id} className="flex items-center justify-between gap-4 rounded-2xl border border-stone-200 p-4">
-                                        <div><h3 className="text-sm font-semibold text-stone-900">{item.name}</h3><p className="mt-1 text-xs text-stone-500">{money(item.price)}</p></div>
+                                    <article key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 p-3 sm:gap-4 sm:p-4">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-stone-100 sm:h-16 sm:w-16">
+                                                {item.image ? (
+                                                    <>
+                                                        <img
+                                                            src={item.image}
+                                                            srcSet={item.imageSrcSet || undefined}
+                                                            sizes="64px"
+                                                            alt={`Foto menu ${item.name}`}
+                                                            width="64"
+                                                            height="64"
+                                                            loading="lazy"
+                                                            onError={(event) => {
+                                                                event.currentTarget.removeAttribute('srcset');
+                                                                event.currentTarget.hidden = true;
+                                                                event.currentTarget.nextElementSibling?.removeAttribute('hidden');
+                                                            }}
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                        <div hidden className="flex h-full w-full items-center justify-center text-stone-400">
+                                                            <Coffee aria-hidden="true" className="h-6 w-6" />
+                                                        </div>
+                                                    </>
+                                                ) : <Coffee aria-hidden="true" className="m-auto h-6 w-6 translate-y-4 text-stone-400" />}
+                                            </div>
+                                            <div className="min-w-0"><h3 className="truncate text-sm font-semibold text-stone-900">{item.name}</h3><p className="mt-1 text-xs text-stone-500">{money(item.price)}</p></div>
+                                        </div>
                                         <div className="flex items-center gap-3">
                                             <button type="button" aria-label={`Kurangi ${item.name}`} onClick={() => update(item.id, -1)} disabled={item.qty === 0} className="rounded-lg border p-2 disabled:opacity-40"><Minus className="h-4 w-4" /></button>
                                             <span aria-live="polite" className="w-5 text-center text-sm font-bold">{item.qty}</span>

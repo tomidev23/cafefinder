@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CafePromotionService;
 use App\Services\Media\CafeProfileMediaService;
 use App\Services\Media\MediaUploadFailed;
+use App\Services\MenuItemMediaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,7 +108,7 @@ class CafeProfileController extends Controller
     /**
      * Store a new menu item for the owner's cafe.
      */
-    public function storeMenuItem(Request $request): RedirectResponse
+    public function storeMenuItem(Request $request, MenuItemMediaService $menuMedia): RedirectResponse
     {
         $owner = $this->authorizeOwner($request);
         $cafe = $this->resolveOwnerCafe($owner);
@@ -122,7 +123,27 @@ class CafeProfileController extends Controller
             'serving_temperature' => ['nullable', 'in:hot,ice,warm'],
             'barista_recommendation' => ['boolean'],
             'in_stock' => ['boolean'],
+            'image' => ['nullable', 'file', 'max:2048'],
+            'cafe_id' => ['prohibited'],
+            'menu_item_id' => ['prohibited'],
+            'image_media_id' => ['prohibited'],
+            'media_asset_id' => ['prohibited'],
+            'purpose' => ['prohibited'],
+            'object_key' => ['prohibited'],
+            'disk' => ['prohibited'],
+            'path' => ['prohibited'],
+            'media_path' => ['prohibited'],
         ]);
+
+        if ($request->hasFile('image')) {
+            try {
+                $menuMedia->createWithImage($owner, $cafe, $validated, $request->file('image'));
+            } catch (MediaUploadFailed $exception) {
+                throw ValidationException::withMessages(['image' => $exception->getMessage()]);
+            }
+
+            return back()->with('status', "Menu \"{$validated['name']}\" dan fotonya berhasil disimpan.");
+        }
 
         $categorySlug = Str::slug($validated['category']) ?: 'menu';
         $categoryId = DB::table('menu_categories')

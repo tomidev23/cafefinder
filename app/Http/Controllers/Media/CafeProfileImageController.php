@@ -9,17 +9,22 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\MediaAsset;
+use App\Models\MediaAssetVariant;
+use App\Services\Media\MediaImageDelivery;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class CafeProfileImageController extends Controller
 {
-    public function show(Request $request, int $cafe, string $mediaAsset): StreamedResponse|Response
-    {
+    public function show(
+        Request $request,
+        int $cafe,
+        string $mediaAsset,
+        MediaImageDelivery $delivery,
+        ?string $variant = null,
+    ): StreamedResponse|Response {
         $cafeRecord = Cafe::query()
             ->whereKey($cafe)
             ->where('profile_media_id', $mediaAsset)
@@ -48,48 +53,41 @@ class CafeProfileImageController extends Controller
 
         abort_unless($asset && $asset->disk === config('media.disk'), 404);
 
-        try {
-            $disk = Storage::disk($asset->disk);
-            $exists = $disk->exists($asset->object_key);
-        } catch (Throwable $exception) {
-            Log::warning('Current cafe profile media could not be delivered.', [
-                'cafe_id' => $cafeRecord->getKey(),
-                'media_id' => $asset->getKey(),
-                'exception' => $exception::class,
-            ]);
+        $object = [
+            'disk' => $asset->disk,
+            'object_key' => $asset->object_key,
+            'size_bytes' => $asset->size_bytes,
+            'identity' => 'media:'.$asset->getKey(),
+            'last_modified' => CarbonImmutable::parse($asset->created_at),
+        ];
 
-            abort(503);
+        if ($variant !== null) {
+            $variantRecord = MediaAssetVariant::query()
+                ->where('media_asset_id', $asset->getKey())
+                ->where('cafe_id', $cafeRecord->getKey())
+                ->where('variant_type', $variant)
+                ->where('status', MediaStatus::READY->value)
+                ->where('disk', config('media.disk'))
+                ->first();
+            abort_unless($variantRecord instanceof MediaAssetVariant, 404);
+            $object = [
+                'disk' => $variantRecord->disk,
+                'object_key' => $variantRecord->object_key,
+                'size_bytes' => $variantRecord->size_bytes,
+                'identity' => 'variant:'.$variantRecord->getKey(),
+                'last_modified' => CarbonImmutable::parse($variantRecord->created_at),
+            ];
         }
 
-        abort_unless($exists, 404);
-
-        try {
-            $stream = $disk->readStream($asset->object_key);
-        } catch (Throwable $exception) {
-            Log::warning('Current cafe profile media stream could not be opened.', [
-                'cafe_id' => $cafeRecord->getKey(),
-                'media_id' => $asset->getKey(),
-                'exception' => $exception::class,
-            ]);
-
-            abort(503);
-        }
-
-        abort_unless(is_resource($stream), 404);
-
-        return response()->stream(function () use ($stream): void {
-            try {
-                fpassthru($stream);
-            } finally {
-                fclose($stream);
-            }
-        }, 200, [
-            'Content-Type' => 'image/webp',
-            'Content-Length' => (string) $asset->size_bytes,
-            'Content-Disposition' => 'inline; filename="cafe-profile-'.$asset->getKey().'.webp"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'X-Content-Type-Options' => 'nosniff',
-            'Referrer-Policy' => 'no-referrer',
-        ]);
+        return $delivery->response(
+            $request,
+            $object['disk'],
+            $object['object_key'],
+            $object['size_bytes'],
+            $object['identity'],
+            $object['last_modified'],
+            $viewer === null && $isPubliclyEligible,
+            'cafe-profile-'.$asset->getKey().'.webp',
+        );
     }
 }

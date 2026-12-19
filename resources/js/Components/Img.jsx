@@ -1,8 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-export default function Img({ src, alt, className = '', fallbackSrc = null }) {
+export default function Img({
+    src,
+    srcSet,
+    sizes,
+    alt,
+    className = '',
+    fallbackSrc = null,
+    width,
+    height,
+    loading = 'lazy',
+    fetchPriority,
+}) {
     const [failed, setFailed] = useState(false);
+    const [fallbackApplied, setFallbackApplied] = useState(false);
     const [currentSrc, setCurrentSrc] = useState(src);
+
+    useEffect(() => {
+        setFailed(false);
+        setFallbackApplied(false);
+        setCurrentSrc(src);
+    }, [src]);
 
     if (failed || (!src && !fallbackSrc)) {
         return (
@@ -17,11 +35,17 @@ export default function Img({ src, alt, className = '', fallbackSrc = null }) {
     return (
         <img
             src={currentSrc || fallbackSrc}
+            srcSet={fallbackApplied ? undefined : srcSet}
+            sizes={sizes}
             alt={alt}
-            loading="lazy"
+            width={width}
+            height={height}
+            loading={loading}
+            fetchPriority={fetchPriority}
             onError={() => {
                 if (fallbackSrc && currentSrc !== fallbackSrc) {
                     setCurrentSrc(fallbackSrc);
+                    setFallbackApplied(true);
                     return;
                 }
 

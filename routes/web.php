@@ -14,11 +14,13 @@ use App\Http\Controllers\Admin\TransactionsController;
 use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UsersController;
 use App\Http\Controllers\Media\CafeProfileImageController;
+use App\Http\Controllers\Media\MenuItemImageController;
 use App\Http\Controllers\Owner\CafeProfileController;
 use App\Http\Controllers\Owner\CafePromotionController;
 use App\Http\Controllers\Owner\CafePromotionImageController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
+use App\Http\Controllers\Owner\MenuItemMediaController;
 use App\Http\Controllers\Owner\OperatingHoursController;
 use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
@@ -58,10 +60,25 @@ Route::get('/pricing', function (SubscriptionCatalog $catalog) {
     return Inertia::render('Pricing', ['plans' => $catalog->publicPlans()]);
 })->name('pricing');
 
-Route::get('/media/cafes/{cafe}/profile/{mediaAsset}', [CafeProfileImageController::class, 'show'])
+Route::get('/media/cafes/{cafe}/profile/{mediaAsset}/{variant?}', [CafeProfileImageController::class, 'show'])
     ->whereNumber('cafe')
     ->whereUlid('mediaAsset')
+    ->whereIn('variant', ['thumbnail', 'standard'])
     ->name('media.cafe-profile.show');
+
+Route::get('/media/menu-items/{menuItem}/{mediaAsset}/{variant?}', [MenuItemImageController::class, 'show'])
+    ->whereNumber('menuItem')
+    ->whereUlid('mediaAsset')
+    ->whereIn('variant', ['thumbnail', 'standard'])
+    ->middleware('throttle:menu-media-delivery')
+    ->name('media.menu-item.show');
+
+Route::get('/media/promotions/{promotion}/{mediaAsset}/{variant?}', [CafePromotionImageController::class, 'publicShow'])
+    ->whereNumber('promotion')
+    ->whereUlid('mediaAsset')
+    ->whereIn('variant', ['thumbnail', 'standard'])
+    ->middleware('throttle:menu-media-delivery')
+    ->name('media.promotion.show');
 
 Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function () {
 
@@ -323,9 +340,10 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/', [CafePromotionController::class, 'index'])->name('index');
         Route::post('/', [CafePromotionController::class, 'store'])->middleware('throttle:subscription-actions')->name('store');
         Route::get('/{promotion}', [CafePromotionController::class, 'show'])->whereNumber('promotion')->name('show');
-        Route::get('/{promotion}/media', [CafePromotionImageController::class, 'show'])->whereNumber('promotion')->name('media.show');
+        Route::get('/{promotion}/media/{variant?}', [CafePromotionImageController::class, 'show'])
+            ->whereNumber('promotion')->whereIn('variant', ['thumbnail', 'standard'])->name('media.show');
         Route::post('/{promotion}/media', [CafePromotionImageController::class, 'store'])
-            ->whereNumber('promotion')->middleware('throttle:cafe-promotion-media')->name('media.store');
+            ->whereNumber('promotion')->middleware('throttle:media-uploads')->name('media.store');
         Route::delete('/{promotion}/media', [CafePromotionImageController::class, 'destroy'])
             ->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('media.destroy');
         Route::patch('/{promotion}', [CafePromotionController::class, 'update'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('update');
@@ -336,10 +354,15 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::post('/{promotion}/cancel', [CafePromotionController::class, 'cancel'])->whereNumber('promotion')->middleware('throttle:subscription-actions')->name('cancel');
     });
     Route::patch('/owner/cafe', [CafeProfileController::class, 'updateProfile'])
-        ->middleware('throttle:cafe-profile-media')
+        ->middleware('throttle:media-uploads')
         ->name('owner.cafe.update');
     Route::post('/owner/menu', [CafeProfileController::class, 'storeMenuItem'])
+        ->middleware('throttle:media-uploads')
         ->name('owner.menu.store');
+    Route::post('/owner/menu/{id}/media', [MenuItemMediaController::class, 'store'])
+        ->whereNumber('id')->middleware('throttle:media-uploads')->name('owner.menu.media.store');
+    Route::delete('/owner/menu/{id}/media', [MenuItemMediaController::class, 'destroy'])
+        ->whereNumber('id')->name('owner.menu.media.destroy');
     Route::delete('/owner/menu/{id}', [CafeProfileController::class, 'destroyMenuItem'])
         ->name('owner.menu.destroy');
     Route::post('/owner/tables', [CafeProfileController::class, 'storeTable'])
