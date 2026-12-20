@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Coffee, Heart, MapPin, RotateCcw, Search, Star } from 'lucide-react';
+import { Heart, MapPin, RotateCcw, Search, Star } from 'lucide-react';
 
 const distanceOptions = [1000, 3000, 5000, 10000];
 

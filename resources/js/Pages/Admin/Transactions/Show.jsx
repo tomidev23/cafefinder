@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { ArrowLeft, ReceiptText } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { EmptyState, localDateTime, money, paymentMethodLabel, StatusBadge, SummaryCard } from '@/Components/Admin/MonitoringUI';
+import { EmptyState, localDateTime, money, StatusBadge, SummaryCard } from '@/Components/Admin/MonitoringUI';
 
 export default function TransactionShow({ order }) {
     return <AdminLayout title={`Pesanan ${order.orderCode}`}>

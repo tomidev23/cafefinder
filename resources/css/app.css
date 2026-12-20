@@ -143,11 +143,6 @@
     outline-offset: 2px;
 }
 
-.cf-status-success { color: var(--cf-success); }
-.cf-status-warning { color: var(--cf-warning); }
-.cf-status-danger { color: var(--cf-danger); }
-.cf-status-information { color: var(--cf-information); }
-
 @media (prefers-reduced-motion: reduce) {
     .cf-motion-hover {
         transform: none !important;

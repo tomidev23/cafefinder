@@ -1,4 +1,4 @@
-import { X, Receipt, Download, Printer, CheckCircle2, QrCode } from 'lucide-react';
+import { X, Receipt, Printer, CheckCircle2 } from 'lucide-react';
 
 export default function ReceiptModal({ isOpen, onClose, order }) {
     if (!isOpen) return null;

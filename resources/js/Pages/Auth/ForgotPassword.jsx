@@ -10,7 +10,6 @@ import {
     ShieldAlert,
     ShieldCheck,
     Store,
-    UserRound,
 } from 'lucide-react';
 import InputError from '@/Components/InputError';
 import ThemeSwitcher from '@/Components/ThemeSwitcher';

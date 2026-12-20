@@ -11,7 +11,6 @@ import {
     ThumbsUp,
     MessageSquare,
     Send,
-    ShieldCheck
 } from 'lucide-react';
 
 const pageFromUrl = (key) => {

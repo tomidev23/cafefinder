@@ -4,12 +4,10 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 
 import {
-    MapPin,
     Menu,
     Search,
     User,
     X,
-    ChevronDown,
 } from 'lucide-react';
 
 import ThemeSwitcher from '@/Components/ThemeSwitcher';

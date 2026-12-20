@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Clock, MapPin } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { jsonRequest } from '@/utils/jsonRequest';
 import VisitorDialog from './VisitorDialog';
 
