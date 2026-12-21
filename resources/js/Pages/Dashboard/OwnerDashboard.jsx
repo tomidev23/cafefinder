@@ -20,6 +20,7 @@ const loadReviewsView = () => import('./Owner/ReviewsView');
 const loadReservationManagementView = () => import('./Owner/ReservationManagementView');
 const loadCafePromotionsView = () => import('./Owner/CafePromotionsView');
 const loadOwnerModal = () => import('@/Components/Owner/OwnerModal');
+const loadPaymentSettingsView = () => import('./Owner/PaymentSettingsView');
 
 const ownerViewTitles = {
     profile: 'Profil & Setup Kafe',
@@ -32,6 +33,7 @@ const ownerViewTitles = {
     cashierStaff: 'Kelola Staf Kasir & POS',
     reservations: 'Reservasi Gerai',
     promotions: 'Promosi Visibilitas',
+    payments: 'Pengaturan Pembayaran',
 };
 
 const ownerViewIds = Object.keys(ownerViewTitles);
@@ -75,6 +77,7 @@ export default function OwnerDashboard({
     tablesList = [],
     operatingHours = [],
     menuItems: databaseMenuItems = [],
+    merchantPaymentSettings = null,
 }) {
     const {
         branches = {},
@@ -367,6 +370,15 @@ export default function OwnerDashboard({
                             componentProps={{ notify: showToast }}
                             loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
                             errorMessage="Promosi gerai belum dapat dimuat."
+                        />
+                    )}
+
+                    {activeView === 'payments' && (
+                        <LazyComponent
+                            load={loadPaymentSettingsView}
+                            componentProps={{ settings: merchantPaymentSettings, cafeName: cafeProfile?.name || branch.storeName, flashStatus }}
+                            loadingFallback={<div role="status" className="min-h-96 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-900" />}
+                            errorMessage="Pengaturan pembayaran belum dapat dimuat."
                         />
                     )}
 

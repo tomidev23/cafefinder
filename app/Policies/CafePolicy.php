@@ -24,6 +24,19 @@ class CafePolicy
         return $this->isAssignedCashier($user, $cafe) && $user->effectivePosPermissions() !== [];
     }
 
+    public function manageMerchantPaymentSettings(User $user, Cafe $cafe): bool
+    {
+        return $user->role === UserRole::OWNER_CAFFE->value
+            && $user->deactivated_at === null
+            && $user->hasVerifiedEmail()
+            && (string) $cafe->owner_id === (string) $user->getKey();
+    }
+
+    public function viewMerchantQrisPreview(User $user, Cafe $cafe): bool
+    {
+        return $this->manageMerchantPaymentSettings($user, $cafe);
+    }
+
     public function usePosPermission(User $user, Cafe $cafe, string $permission): bool
     {
         return $this->isAssignedCashier($user, $cafe)

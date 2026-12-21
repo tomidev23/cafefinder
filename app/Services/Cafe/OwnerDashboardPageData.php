@@ -7,6 +7,7 @@ use App\Enums\PosPermission;
 use App\Enums\UserRole;
 use App\Models\User;
 use App\Services\Media\MediaVariantProjection;
+use App\Services\MerchantQrisSettingsPresenter;
 use App\Services\ReviewVisibility;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Arr;
@@ -21,6 +22,7 @@ class OwnerDashboardPageData
         private readonly CafeMenuCategoryJoin $categoryJoin,
         private readonly ReviewVisibility $reviews,
         private readonly MediaVariantProjection $mediaVariants,
+        private readonly MerchantQrisSettingsPresenter $merchantQrisSettings,
     ) {}
 
     /** @return array<string, mixed> */
@@ -366,6 +368,7 @@ class OwnerDashboardPageData
 
         return [
             'cafeProfile' => $cafe ? [...$this->cards->present($cafe), 'store_code' => $cafe->store_code] : null,
+            'merchantPaymentSettings' => $cafe ? $this->merchantQrisSettings->forCafe($cafe) : null,
             'operatingHours' => $cafeId
                 ? DB::table('cafe_operating_hours')->where('cafe_id', $cafeId)
                     ->orderBy('weekday')->get(['weekday', 'opens_at', 'closes_at'])->map(fn (object $hours): array => [

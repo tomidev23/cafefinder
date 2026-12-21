@@ -9,6 +9,7 @@ import {
     Monitor,
     Megaphone,
     Printer,
+    QrCode,
     Settings,
     Star,
     Store,
@@ -46,6 +47,7 @@ export const ownerNavigationGroups = [
         items: [
             { view: 'reviews', label: 'Ulasan & Reputasi', icon: Star },
             { view: 'promotions', label: 'Promosi Visibilitas', icon: Megaphone },
+            { view: 'payments', label: 'Pengaturan Pembayaran', icon: QrCode },
             { view: 'subscription', routeName: 'owner.subscription.dashboard', label: 'Subscription & Billing', icon: CreditCard },
         ],
     },

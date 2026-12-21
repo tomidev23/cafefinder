@@ -63,6 +63,18 @@ return [
             'report' => true,
         ],
 
+        'merchant-qris' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/merchant-qris'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+            'permissions' => [
+                'file' => ['private' => 0600],
+                'dir' => ['private' => 0700],
+            ],
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

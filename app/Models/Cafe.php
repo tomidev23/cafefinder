@@ -73,6 +73,18 @@ class Cafe extends Model
         return $this->hasMany(CafePromotion::class);
     }
 
+    /** @return HasMany<CafeMerchantPaymentProfile, $this> */
+    public function merchantPaymentProfiles(): HasMany
+    {
+        return $this->hasMany(CafeMerchantPaymentProfile::class);
+    }
+
+    /** @return HasMany<MerchantQrisInstrument, $this> */
+    public function merchantQrisInstruments(): HasMany
+    {
+        return $this->hasMany(MerchantQrisInstrument::class);
+    }
+
     /**
      * The accessors to append to the model's array form.
      *

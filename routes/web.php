@@ -21,6 +21,7 @@ use App\Http\Controllers\Owner\CafePromotionImageController;
 use App\Http\Controllers\Owner\CashierStaffController;
 use App\Http\Controllers\Owner\DeviceController;
 use App\Http\Controllers\Owner\MenuItemMediaController;
+use App\Http\Controllers\Owner\MerchantQrisSettingsController;
 use App\Http\Controllers\Owner\OperatingHoursController;
 use App\Http\Controllers\Owner\ReservationManagementController;
 use App\Http\Controllers\Owner\ScheduleController;
@@ -306,6 +307,19 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         ->name('owner.cashiers.destroy');
 
     Route::post('/owner/cafe/archive', [CafeProfileController::class, 'archive'])->name('owner.cafe.archive');
+    Route::get('/owner/payment-settings', function () {
+        abort_unless(Auth::user()?->role === UserRole::OWNER_CAFFE->value, 403);
+
+        return redirect()->route('dashboard.role', ['role' => 'owner', 'view' => 'payments']);
+    })->name('owner.payment-settings');
+    Route::post('/owner/payment-settings/qris/instruments', [MerchantQrisSettingsController::class, 'store'])
+        ->middleware(['throttle:media-uploads', 'password.confirm'])->name('owner.payment-settings.qris.store');
+    Route::post('/owner/payment-settings/qris/instruments/{instrument}/activate', [MerchantQrisSettingsController::class, 'activate'])
+        ->whereUlid('instrument')->middleware(['throttle:subscription-actions', 'password.confirm'])->name('owner.payment-settings.qris.activate');
+    Route::delete('/owner/payment-settings/qris/instruments/{instrument}', [MerchantQrisSettingsController::class, 'revoke'])
+        ->whereUlid('instrument')->middleware(['throttle:subscription-actions', 'password.confirm'])->name('owner.payment-settings.qris.revoke');
+    Route::get('/owner/payment-settings/qris/instruments/{instrument}/preview', [MerchantQrisSettingsController::class, 'preview'])
+        ->whereUlid('instrument')->middleware('throttle:menu-media-delivery')->name('owner.payment-settings.qris.preview');
     Route::middleware('can:manage-subscription')->prefix('owner/subscription')->name('owner.subscription.')->group(function (): void {
         Route::get('/dashboard', SubscriptionDashboardController::class)->name('dashboard');
         Route::get('/', [SubscriptionLifecycleController::class, 'show'])->name('show');
