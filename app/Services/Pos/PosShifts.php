@@ -2,8 +2,8 @@
 
 namespace App\Services\Pos;
 
-use App\Enums\PosPermission;
 use App\Enums\CafeVerificationStatus;
+use App\Enums\PosPermission;
 use App\Models\Cafe;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
@@ -93,6 +93,11 @@ class PosShifts
                 return $this->summary($session);
             }
 
+            $obligations = DB::table('order_obligations')->where('pos_session_id', $id)->where('cafe_id', $cafe->id);
+            abort_if((clone $obligations)->whereNull('finalized_at')->exists()
+                || DB::table('order_funding_entries')->whereIn('order_id', $obligations->select('order_id'))->whereNotNull('exception_reason')->exists(),
+                409, 'Rekonsiliasi pembayaran shift sebelum menutup shift.');
+
             $closed = $this->assigned($cashier, $cafe)->where('id', $id)->where('status', 'open')->update([
                 'status' => 'closed',
                 'closing_amount' => PosMoney::decimal($counted),
@@ -135,7 +140,14 @@ class PosShifts
 
         $opening = PosMoney::minorUnits((string) $session->opening_float);
         $counted = $session->closing_amount === null ? null : PosMoney::minorUnits((string) $session->closing_amount);
-        $expected = $opening + $cash;
+        $funding = DB::table('order_funding_entries as e')->join('order_obligations as o', 'o.order_id', '=', 'e.order_id')
+            ->where('o.pos_session_id', $session->id)->where('o.cafe_id', $session->cafe_id);
+        $drawerDelta = (int) (clone $funding)->sum('e.drawer_delta_minor');
+        $final = (clone $funding)->whereNotNull('o.finalized_at');
+        $sales += (int) (clone $funding)->sum('e.applied_minor');
+        $count += (clone $final)->distinct()->count('o.order_id');
+        $expected = $opening + $cash + $drawerDelta;
+        $cash += (int) (clone $funding)->where('e.source', 'cash')->sum('e.applied_minor');
 
         return [
             'id' => (int) $session->id,

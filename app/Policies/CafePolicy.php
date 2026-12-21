@@ -2,8 +2,9 @@
 
 namespace App\Policies;
 
-use App\Enums\UserRole;
 use App\Enums\CafeVerificationStatus;
+use App\Enums\PosPermission;
+use App\Enums\UserRole;
 use App\Models\Cafe;
 use App\Models\User;
 
@@ -27,6 +28,16 @@ class CafePolicy
     {
         return $this->isAssignedCashier($user, $cafe)
             && in_array($permission, $user->effectivePosPermissions(), true);
+    }
+
+    public function verifyMerchantPayment(User $user, Cafe $cafe): bool
+    {
+        if ($user->role === UserRole::OWNER_CAFFE->value) {
+            return $this->viewPos($user, $cafe);
+        }
+
+        return $this->isAssignedCashier($user, $cafe)
+            && in_array(PosPermission::VERIFY_MERCHANT_PAYMENT->value, $user->effectivePosPermissions(), true);
     }
 
     private function isAssignedCashier(User $user, Cafe $cafe): bool

@@ -5,6 +5,7 @@ namespace App\Enums;
 enum PosPermission: string
 {
     case TRANSACTIONS = 'transactions';
+    case VERIFY_MERCHANT_PAYMENT = 'verify_merchant_payment';
     case RECEIPT = 'receipt';
     case DISCOUNTS = 'discounts';
     case CASH_DRAWER = 'cash_drawer';
