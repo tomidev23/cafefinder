@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.28)
+project(cafefinder_qr_reader LANGUAGES CXX)
+
+if(NOT DEFINED ZXING_SOURCE_DIR OR NOT EXISTS "${ZXING_SOURCE_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "ZXING_SOURCE_DIR must point to the verified ZXing-C++ v3.2.2 source archive contents")
+endif()
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ZXING_WRITERS OFF CACHE STRING "" FORCE)
+set(ZXING_READERS ON CACHE BOOL "" FORCE)
+set(ZXING_C_API OFF CACHE BOOL "" FORCE)
+set(ZXING_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ZXING_BLACKBOX_TESTS OFF CACHE BOOL "" FORCE)
+set(ZXING_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(ZXING_DEPENDENCIES LOCAL CACHE STRING "" FORCE)
+add_subdirectory("${ZXING_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/zxing")
+
+add_executable(cafefinder-qris-reader worker.cpp)
+target_compile_features(cafefinder-qris-reader PRIVATE cxx_std_20)
+target_link_libraries(cafefinder-qris-reader PRIVATE ZXing::ZXing)
+target_compile_options(cafefinder-qris-reader PRIVATE -fstack-protector-strong -D_FORTIFY_SOURCE=2)
+target_link_options(cafefinder-qris-reader PRIVATE -static -Wl,-z,relro,-z,now -Wl,--build-id=none)
+install(TARGETS cafefinder-qris-reader RUNTIME DESTINATION bin)

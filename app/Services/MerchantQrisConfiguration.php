@@ -20,7 +20,10 @@ class MerchantQrisConfiguration
 {
     private const DISK = 'merchant-qris';
 
-    public function __construct(private readonly ImageInspector $inspector) {}
+    public function __construct(
+        private readonly ImageInspector $inspector,
+        private readonly MerchantQrisQrDecoder $qrDecoder,
+    ) {}
 
     /** @param array{merchantProfileId: ?string, providerLabel: ?string, registeredMerchantName: ?string, outletLabel: ?string, merchantIdentifier: ?string} $identity */
     public function uploadCandidate(Cafe $cafe, User $owner, UploadedFile $upload, array $identity): MerchantQrisInstrument
@@ -35,7 +38,14 @@ class MerchantQrisConfiguration
         if (! $decodedImage instanceof \GdImage) {
             throw ValidationException::withMessages(['image' => 'Gambar tidak dapat didekode secara utuh. Unggah file raster yang valid.']);
         }
-        imagedestroy($decodedImage);
+
+        try {
+            $qrDecoding = $this->qrDecoder->decode($bytes, $decodedImage, $inspection->width, $inspection->height);
+        } catch (RuntimeException $exception) {
+            throw ValidationException::withMessages(['image' => $exception->getMessage()]);
+        } finally {
+            imagedestroy($decodedImage);
+        }
 
         $instrumentId = (string) Str::ulid();
         $extension = match ($inspection->mimeType) {
@@ -49,7 +59,7 @@ class MerchantQrisConfiguration
         $imageHash = hash('sha256', $bytes);
 
         try {
-            return DB::transaction(function () use ($cafe, $owner, $identity, $inspection, $instrumentId, $objectKey, $imageHash): MerchantQrisInstrument {
+            return DB::transaction(function () use ($cafe, $owner, $identity, $inspection, $instrumentId, $objectKey, $imageHash, $qrDecoding): MerchantQrisInstrument {
                 $lockedOwner = User::query()
                     ->whereKey($owner->getKey())
                     ->where('role', 'owner')
@@ -111,7 +121,10 @@ class MerchantQrisConfiguration
                     'width' => $inspection->width,
                     'height' => $inspection->height,
                     'image_sha256' => $imageHash,
-                    'payload_sha256' => null,
+                    'payload_sha256' => $qrDecoding['payloadSha256'],
+                    'qr_decoding_status' => $qrDecoding['status'] === 'decoded' ? 'decoded' : 'pending',
+                    'qr_decoded_at' => $qrDecoding['status'] === 'decoded' ? now() : null,
+                    'qr_decoder_version' => $qrDecoding['decoderVersion'],
                     'structural_validation_status' => 'pending',
                     'configuration_status' => 'candidate',
                     'uploaded_by' => $lockedOwner->getKey(),
@@ -123,6 +136,8 @@ class MerchantQrisConfiguration
                     'mime_type' => $inspection->mimeType,
                     'size_bytes' => $inspection->sizeBytes,
                     'image_sha256' => $imageHash,
+                    'qr_decoding_status' => $qrDecoding['status'] === 'decoded' ? 'decoded' : 'pending',
+                    'qr_decoder_version' => $qrDecoding['decoderVersion'],
                     'structural_validation_status' => 'pending',
                     'ownership_status' => 'unverified',
                     'provider_authorization_status' => 'unproven',

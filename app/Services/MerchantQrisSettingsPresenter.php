@@ -51,9 +51,10 @@ class MerchantQrisSettingsPresenter
             'messages' => [
                 'configuration' => 'Konfigurasi ini hanya menyimpan QRIS merchant. Pembayaran QRIS belum tersedia.',
                 'ownership' => 'Kepemilikan merchant belum diverifikasi secara independen.',
-                'structure' => 'Validasi struktur payload QR belum tersedia pada instalasi ini.',
+                'structure' => 'QRIS yang berhasil didekode belum divalidasi terhadap spesifikasi QRIS resmi.',
                 'providerAuthorization' => 'Izin provider untuk menampilkan ulang QRIS ini belum dibuktikan.',
             ],
+            'qrDecoderConfigured' => (bool) config('merchant_qris.decoder.enabled', false),
         ];
     }
 
@@ -74,6 +75,9 @@ class MerchantQrisSettingsPresenter
             'revokedAt' => $instrument->revoked_at?->toISOString(),
             'previewUrl' => route('owner.payment-settings.qris.preview', ['instrument' => $instrument->getKey()], absolute: false),
             'structuralValidationStatus' => $instrument->structural_validation_status,
+            'qrDecodingStatus' => $instrument->qr_decoding_status,
+            'qrDecoderVersion' => $instrument->qr_decoder_version,
+            'qrDecodedAt' => $instrument->qr_decoded_at?->toISOString(),
             'ownershipStatus' => $profile?->ownership_status ?? 'unverified',
             'providerAuthorizationStatus' => $profile?->provider_authorization_status ?? 'unproven',
             'providerLabel' => $profile?->provider_label,

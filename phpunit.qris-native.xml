@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         failOnRisky="true"
+         failOnWarning="true"
+>
+    <testsuites>
+        <testsuite name="Native QR decoder integration">
+            <file>tests/Feature/MerchantQrisNativeDecoderIntegrationTest.php</file>
+            <file>tests/Feature/MerchantQrisDecoderProcessControlTest.php</file>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_KEY" value="base64:Q2FmZUZpbmRlci1zeW50aGV0aWMtbmF0aXZlLXRlc3Q=" force="true"/>
+        <env name="APP_URL" value="http://localhost:8000" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <env name="FILESYSTEM_DISK" value="local" force="true"/>
+        <env name="LOG_CHANNEL" value="stderr" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="MERCHANT_QRIS_DECODER_ENABLED" value="true" force="true"/>
+        <env name="QRIS_NATIVE_TEST_REQUIRED" value="1" force="true"/>
+    </php>
+</phpunit>

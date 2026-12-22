@@ -20,6 +20,7 @@ class MerchantQrisInstrument extends Model
             'width' => 'integer',
             'height' => 'integer',
             'instrument_version' => 'integer',
+            'qr_decoded_at' => 'datetime',
             'activated_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];

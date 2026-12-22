@@ -60,7 +60,9 @@ class MerchantQrisSettingsTest extends TestCase
 
         $instrument = MerchantQrisInstrument::query()->firstOrFail();
         $this->assertSame('candidate', $instrument->configuration_status);
+        $this->assertSame('pending', $instrument->qr_decoding_status);
         $this->assertSame('pending', $instrument->structural_validation_status);
+        $this->assertNull($instrument->payload_sha256);
         $this->assertSame(hash('sha256', $originalBytes), $instrument->image_sha256);
         $this->assertSame('unverified', $instrument->merchantProfile->ownership_status);
         $this->assertSame('unproven', $instrument->merchantProfile->provider_authorization_status);
@@ -83,6 +85,37 @@ class MerchantQrisSettingsTest extends TestCase
                 ->where('merchantPaymentSettings.paymentIssuanceEnabled', false)
                 ->where('merchantPaymentSettings.cashPaymentsAvailable', true)
                 ->where('merchantPaymentSettings.current', null));
+    }
+
+    public function test_enabled_decoder_failure_rejects_replacement_and_preserves_current_instrument(): void
+    {
+        [$owner, $cafe] = $this->ownerCafe();
+        $current = $this->uploadCandidate($owner, $cafe, [
+            'merchantProfileId' => null,
+            'providerLabel' => 'Provider Fiktif',
+            'registeredMerchantName' => 'Kedai Fiktif',
+            'outletLabel' => null,
+            'merchantIdentifier' => null,
+        ]);
+        app(MerchantQrisConfiguration::class)->activate($cafe, $owner, $current);
+        $currentBytes = Storage::disk('merchant-qris')->get($current->object_key);
+
+        config([
+            'merchant_qris.decoder.enabled' => true,
+            'merchant_qris.decoder.worker_path' => '/tmp/cafefinder-missing-qris-decoder',
+        ]);
+        $this->confirmPassword($owner);
+        $this->actingAs($owner)->post(route('owner.payment-settings.qris.store'), [
+            'image' => $this->image('replacement.png'),
+            'providerLabel' => 'Provider Fiktif',
+            'registeredMerchantName' => 'Kedai Fiktif Baru',
+            'ownerDeclaration' => true,
+        ])->assertSessionHasErrors('image');
+
+        $this->assertSame(1, MerchantQrisInstrument::query()->count());
+        $this->assertSame('current', $current->fresh()->configuration_status);
+        $this->assertSame('pending', $current->fresh()->qr_decoding_status);
+        $this->assertSame($currentBytes, Storage::disk('merchant-qris')->get($current->object_key));
     }
 
     public function test_non_owner_roles_cannot_open_owner_qris_settings_or_preview(): void
@@ -259,6 +292,26 @@ class MerchantQrisSettingsTest extends TestCase
         try {
             $migration->down();
             self::fail('Merchant configuration history must prevent destructive rollback.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('history exists', $exception->getMessage());
+        }
+    }
+
+    public function test_decoder_migration_refuses_rollback_after_a_symbol_was_decoded(): void
+    {
+        [$owner, $cafe] = $this->ownerCafe();
+        $instrument = $this->uploadCandidate($owner, $cafe);
+        DB::table('merchant_qris_instruments')->where('id', $instrument->getKey())->update([
+            'qr_decoding_status' => 'decoded',
+            'qr_decoded_at' => now(),
+            'qr_decoder_version' => '3.2.2',
+            'payload_sha256' => str_repeat('a', 64),
+        ]);
+        $migration = require database_path('migrations/2026_12_21_180000_add_qr_decoding_state_to_merchant_instruments.php');
+
+        try {
+            $migration->down();
+            self::fail('Decoded merchant QR history must prevent destructive rollback.');
         } catch (\RuntimeException $exception) {
             self::assertStringContainsString('history exists', $exception->getMessage());
         }

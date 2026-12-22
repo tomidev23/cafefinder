@@ -79,7 +79,8 @@ export default function PaymentSettingsView({ settings, cafeName, flashStatus })
         form.transform((data) => ({
             ...data,
             merchantProfileId: newMerchantIdentity ? null : (current?.profileId ?? null),
-        })).post(route('owner.payment-settings.qris.store'), {
+        }));
+        form.post(route('owner.payment-settings.qris.store'), {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => form.reset('image', 'ownerDeclaration'),
@@ -139,9 +140,11 @@ export default function PaymentSettingsView({ settings, cafeName, flashStatus })
                     <div><h2 id="qris-configuration-title" className="text-sm font-semibold text-[var(--cf-text-primary)]">QRIS merchant Anda</h2><p className="mt-1 text-xs leading-5 text-[var(--cf-text-secondary)]">Unggah berkas QRIS resmi yang sudah dimiliki gerai. CafeFinder tidak membuat, mengubah, atau memverifikasi pembayaran QRIS.</p></div>
                 </div>
 
-                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                    <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Validasi gambar</strong><span className="text-[var(--cf-text-secondary)]">{current ? 'Lulus raster' : 'Belum ada gambar'}</span></p>
                     <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Kepemilikan</strong><span className="text-[var(--cf-text-secondary)]">{current?.ownershipStatus === 'verified' ? 'Terverifikasi' : 'Belum diverifikasi independen'}</span></p>
-                    <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Struktur QR</strong><span className="text-[var(--cf-text-secondary)]">{current?.structuralValidationStatus === 'valid' ? 'Diperiksa' : 'Menunggu decoder aman'}</span></p>
+                    <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Pembacaan QR</strong><span className="text-[var(--cf-text-secondary)]">{current?.qrDecodingStatus === 'decoded' ? `Satu simbol berhasil dibaca${current.qrDecoderVersion ? ` · ZXing ${current.qrDecoderVersion}` : ''}` : (settings?.qrDecoderConfigured ? 'Belum didekode' : 'Decoder tidak aktif')}</span></p>
+                    <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Struktur QRIS</strong><span className="text-[var(--cf-text-secondary)]">{current?.structuralValidationStatus === 'valid' ? 'Tervalidasi' : 'Menunggu spesifikasi resmi'}</span></p>
                     <p className="rounded-lg bg-[var(--cf-surface-muted)] px-3 py-2 text-xs"><strong className="block">Izin provider</strong><span className="text-[var(--cf-text-secondary)]">{current?.providerAuthorizationStatus === 'authorized' ? 'Dikonfirmasi' : 'Belum dibuktikan'}</span></p>
                 </div>
 
@@ -201,7 +204,7 @@ export default function PaymentSettingsView({ settings, cafeName, flashStatus })
 
             <section className="cf-card-surface p-4 sm:p-5" aria-labelledby="qris-history-title">
                 <h2 id="qris-history-title" className="text-sm font-semibold text-[var(--cf-text-primary)]">Riwayat konfigurasi</h2>
-                {history.length === 0 ? <p className="mt-2 text-xs text-[var(--cf-text-secondary)]">Belum ada QRIS yang dikonfigurasi.</p> : <ul className="mt-3 divide-y divide-[var(--cf-border)]">{history.map((instrument) => <li key={instrument.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center"><img src={instrument.previewUrl} alt={`Pratinjau privat ${instrument.registeredMerchantName || 'QRIS'}`} className="h-16 w-16 rounded-lg border border-[var(--cf-border)] bg-white object-contain p-1" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[var(--cf-text-primary)]">{instrument.registeredMerchantName} · versi {instrument.version}</p><p className="mt-1 text-[11px] text-[var(--cf-text-secondary)]">{instrument.providerLabel} · {statusLabels[instrument.status] || instrument.status} · {formatDate(instrument.createdAt)}</p><p className="mt-1 text-[11px] text-[var(--cf-text-secondary)]">Ownership: {instrument.ownershipStatus} · Struktur: {instrument.structuralValidationStatus} · Izin provider: {instrument.providerAuthorizationStatus}</p></div>{instrument.status === 'candidate' && <OwnerButton size="sm" variant="soft" disabled={processingId === instrument.id} onClick={() => activate(instrument.id)}>{processingId === instrument.id ? 'Menyimpan…' : 'Jadikan konfigurasi saat ini'}</OwnerButton>}</li>)}</ul>}
+                {history.length === 0 ? <p className="mt-2 text-xs text-[var(--cf-text-secondary)]">Belum ada QRIS yang dikonfigurasi.</p> : <ul className="mt-3 divide-y divide-[var(--cf-border)]">{history.map((instrument) => <li key={instrument.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center"><img src={instrument.previewUrl} alt={`Pratinjau privat ${instrument.registeredMerchantName || 'QRIS'}`} className="h-16 w-16 rounded-lg border border-[var(--cf-border)] bg-white object-contain p-1" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[var(--cf-text-primary)]">{instrument.registeredMerchantName} · versi {instrument.version}</p><p className="mt-1 text-[11px] text-[var(--cf-text-secondary)]">{instrument.providerLabel} · {statusLabels[instrument.status] || instrument.status} · {formatDate(instrument.createdAt)}</p><p className="mt-1 text-[11px] text-[var(--cf-text-secondary)]">QR dibaca: {instrument.qrDecodingStatus === 'decoded' ? 'ya' : 'belum'} · Struktur QRIS: {instrument.structuralValidationStatus} · Kepemilikan: {instrument.ownershipStatus} · Izin provider: {instrument.providerAuthorizationStatus}</p></div>{instrument.status === 'candidate' && <OwnerButton size="sm" variant="soft" disabled={processingId === instrument.id} onClick={() => activate(instrument.id)}>{processingId === instrument.id ? 'Menyimpan…' : 'Jadikan konfigurasi saat ini'}</OwnerButton>}</li>)}</ul>}
             </section>
 
             <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-950"><ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><p>Pratinjau ini tidak dipublikasikan. Tidak ada payment-ready badge, pembuatan QR nominal, masa berlaku pembayaran, refund, atau verifikasi otomatis.</p></div>
