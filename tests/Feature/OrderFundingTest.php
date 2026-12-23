@@ -106,6 +106,15 @@ class OrderFundingTest extends TestCase
 
     public function test_new_foundation_migration_can_roll_back_and_reapply_before_financial_history(): void
     {
+        $tenantMigrations = [
+            require database_path('migrations/2026_12_23_081400_add_order_instruction_tenant_constraint.php'),
+            require database_path('migrations/2026_12_23_081401_add_subscription_invoice_tenant_constraint.php'),
+            require database_path('migrations/2026_12_23_081402_add_order_pos_session_tenant_constraint.php'),
+        ];
+        foreach (array_reverse($tenantMigrations) as $tenantMigration) {
+            $tenantMigration->down();
+        }
+
         $migration = require database_path('migrations/2026_12_20_175704_create_order_financial_foundation.php');
         $migration->down();
 
@@ -118,6 +127,14 @@ class OrderFundingTest extends TestCase
         self::assertTrue(Schema::hasTable('order_obligations'));
         self::assertTrue(Schema::hasTable('order_payment_instructions'));
         self::assertTrue(Schema::hasTable('order_funding_entries'));
+
+        foreach ($tenantMigrations as $tenantMigration) {
+            $tenantMigration->up();
+        }
+
+        self::assertTrue(Schema::hasIndex('order_funding_entries', ['order_id', 'instruction_id']));
+        self::assertTrue(Schema::hasIndex('subscription_invoices', ['subscription_id', 'cafe_id']));
+        self::assertTrue(Schema::hasIndex('orders', ['pos_session_id', 'cafe_id']));
     }
 
     public function test_partial_cash_is_counted_in_drawer_and_qris_is_not(): void
