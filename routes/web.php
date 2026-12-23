@@ -284,6 +284,19 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         ]);
     })->name('pos');
 
+    if (app()->environment(['local', 'testing'])) {
+        Route::get('/__dev/pos-payment-prototype', function () {
+            $user = Auth::user();
+            abort_unless($user && in_array($user->role instanceof UserRole ? $user->role->value : $user->role, ['owner', 'cashier'], true), 403);
+
+            $cafe = app(CafePageData::class)->cafeForUser($user);
+            abort_unless($cafe, 404);
+            Gate::authorize('viewPos', $cafe);
+
+            return Inertia::render('Dev/PosPaymentPrototype', ['totalMinor' => 10_000_000]);
+        })->name('pos.payment-prototype');
+    }
+
     Route::prefix('pos')->name('pos.')->group(function () {
         Route::post('/checkout', CheckoutController::class)->name('checkout');
         Route::get('/checkout/{reference}', [OperationsController::class, 'recover'])->name('checkout.recover');

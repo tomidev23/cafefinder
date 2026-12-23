@@ -6,13 +6,18 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@/Context/ThemeContext';
 
 const appName = import.meta.env.VITE_APP_NAME || 'CafeFinder';
+const pageComponents = import.meta.glob('./Pages/**/*.jsx');
+
+if (import.meta.env.DEV) {
+    pageComponents['./Dev/PosPaymentPrototype.jsx'] = () => import('./Dev/PosPaymentPrototype.jsx');
+}
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
     resolve: (name) =>
         resolvePageComponent(
-            `./Pages/${name}.jsx`,
-            import.meta.glob('./Pages/**/*.jsx'),
+            `./Pages/${name}.jsx`.replace('./Pages/Dev/', './Dev/'),
+            pageComponents,
         ),
     setup({ el, App, props }) {
         const root = createRoot(el);
