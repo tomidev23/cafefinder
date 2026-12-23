@@ -14,6 +14,8 @@ export default function Featured({
 }) {
     const { auth } = usePage().props;
     const isAuthenticated = Boolean(auth?.user);
+    const canPrefetchVisitorDashboard =
+        auth?.user?.role === 'visitor' && Boolean(auth.user.email_verified_at);
     const cafesById = new Map(cafes.map((cafe) => [String(cafe.id), cafe]));
     const featuredCards = featured.flatMap((placement) => {
         const cafe = cafesById.get(String(placement.id));
@@ -180,7 +182,7 @@ export default function Featured({
                                                         ? `/dashboard/visitor?tab=orders&cafe=${encodeURIComponent(c.slug || c.id)}`
                                                         : '/dashboard/visitor?tab=orders'
                                                 }
-                                                prefetch
+                                                prefetch={canPrefetchVisitorDashboard ? 'hover' : false}
                                                 className="rounded-xl bg-amber-900 px-4 py-2 text-[11px] font-semibold text-white shadow-sm transition hover:bg-amber-950 focus-visible:ring-2 focus-visible:ring-amber-900 focus-visible:ring-offset-2"
                                             >
                                                 Lihat Menu &amp; Pesan
