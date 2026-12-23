@@ -14,13 +14,17 @@ class MediaStagingLease
     {
         $path = self::pathFor($operationId);
         $directory = dirname($path);
-        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
-            throw new RuntimeException('The private media staging lock directory could not be created.');
-        }
+        self::ensureLockDirectory($directory);
+        self::assertLockFileIsNotSymlink($path);
 
         $handle = fopen($path, 'c+b');
         if (! is_resource($handle)) {
             throw new RuntimeException('The private media staging lock could not be opened.');
+        }
+
+        if (is_link($path)) {
+            fclose($handle);
+            throw new RuntimeException('The private media staging lock cannot be a symbolic link.');
         }
 
         if (! flock($handle, LOCK_EX | LOCK_NB)) {
@@ -40,13 +44,17 @@ class MediaStagingLease
     {
         $path = self::pathFor($operationId);
         $directory = dirname($path);
-        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
-            throw new RuntimeException('The private media staging lock directory could not be created.');
-        }
+        self::ensureLockDirectory($directory);
+        self::assertLockFileIsNotSymlink($path);
 
         $handle = fopen($path, 'c+b');
         if (! is_resource($handle)) {
             throw new RuntimeException('The private media staging lock could not be opened.');
+        }
+
+        if (is_link($path)) {
+            fclose($handle);
+            throw new RuntimeException('The private media staging lock cannot be a symbolic link.');
         }
 
         if (! flock($handle, LOCK_EX | LOCK_NB)) {
@@ -110,5 +118,62 @@ class MediaStagingLease
 
         return rtrim((string) config('media.staging_lock_path'), DIRECTORY_SEPARATOR)
             .DIRECTORY_SEPARATOR.$operationId.'.lock';
+    }
+
+    private static function ensureLockDirectory(string $directory): void
+    {
+        clearstatcache(true, $directory);
+
+        if (is_link($directory)) {
+            throw new RuntimeException('The private media staging lock directory cannot be a symbolic link.');
+        }
+
+        if (is_dir($directory)) {
+            return;
+        }
+
+        if (file_exists($directory)) {
+            throw new RuntimeException('The private media staging lock path is not a directory.');
+        }
+
+        $mkdirWarning = null;
+        set_error_handler(static function (int $severity, string $message) use (&$mkdirWarning): bool {
+            if (($severity & E_WARNING) === 0) {
+                return false;
+            }
+
+            $mkdirWarning = $message;
+
+            return true;
+        });
+
+        try {
+            mkdir($directory, 0700, true);
+        } finally {
+            restore_error_handler();
+        }
+
+        clearstatcache(true, $directory);
+
+        if (! is_link($directory) && is_dir($directory)) {
+            return;
+        }
+
+        $failure = new RuntimeException('The private media staging lock directory could not be created.');
+
+        if ($mkdirWarning !== null) {
+            throw new RuntimeException($failure->getMessage(), previous: new RuntimeException($mkdirWarning));
+        }
+
+        throw $failure;
+    }
+
+    private static function assertLockFileIsNotSymlink(string $path): void
+    {
+        clearstatcache(true, $path);
+
+        if (is_link($path)) {
+            throw new RuntimeException('The private media staging lock cannot be a symbolic link.');
+        }
     }
 }
