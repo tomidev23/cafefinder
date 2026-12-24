@@ -35,7 +35,7 @@ class AuthRedirectSecurityTest extends TestCase
     }
 
     #[TestWith(['/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
-    #[TestWith(['http://localhost:8000/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
+    #[TestWith(['http://127.0.0.1:18080/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
     public function test_login_keeps_an_internal_deep_link_as_a_relative_location(string $target): void
     {
         $visitor = User::factory()->create();
