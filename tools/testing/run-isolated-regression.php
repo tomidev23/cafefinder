@@ -210,7 +210,7 @@ $bwrapArguments = [
     '--dev', '/dev',
     '--symlink', 'usr/bin', '/bin',
     '--symlink', 'usr/lib', '/lib',
-    '--symlink', 'usr/lib', '/lib64',
+    '--symlink', readlink('/lib64') ?: 'usr/lib64', '/lib64',
     '--unshare-user',
     '--unshare-net',
     '--unshare-pid',
