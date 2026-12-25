@@ -5,25 +5,42 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: cafefinder-production
   cancel-in-progress: false
 
 jobs:
-  connection:
+  deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 30
 
     steps:
-      - name: Verify VPS connection
+      - name: Verify successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RESULT=$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=100" \
+            --jq '.workflow_runs | sort_by(.created_at) | last | .conclusion')
+
+          if [[ "$RESULT" != "success" ]]; then
+            echo "Deployment blocked: CI has not passed."
+            exit 1
+          fi
+
+      - name: Deploy to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
+          set -euo pipefail
           umask 077
           mkdir -p ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
@@ -35,4 +52,5 @@ jobs:
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=15 \
-            "$VPS_USER@$VPS_HOST" healthcheck
+            -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" "deploy $GITHUB_SHA"
