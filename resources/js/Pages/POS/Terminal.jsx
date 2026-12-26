@@ -231,6 +231,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
     const checkoutInFlight = useRef(false);
     const [toast, setToast] = useState(null);
     const [now, setNow] = useState(new Date());
+    const cartRemoveButtons = useRef(new Map());
     const [modals, setModals] = useState({
         promo: false,
         note: false,
@@ -393,7 +394,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
     const removeLine = (id) => {
         if (heldOrderId || checkoutAttempt.current || operationInFlight.current) return;
+        const removedIndex = cart.findIndex((item) => item.id === id);
+        const nextFocusId = cart[removedIndex + 1]?.id ?? cart[removedIndex - 1]?.id;
         setCart((current) => current.filter((item) => item.id !== id));
+        requestAnimationFrame(() => {
+            const nextRemoveButton = cartRemoveButtons.current.get(nextFocusId);
+            (nextRemoveButton ?? searchInput.current)?.focus();
+        });
     };
 
     const resetOrder = () => {
@@ -1081,7 +1088,7 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
 
                 <aside className="w-full shrink-0 xl:sticky xl:top-3 xl:w-100 xl:max-h-[calc(100vh-1.5rem)] xl:overflow-y-auto">
                     <div className="flex min-h-full flex-col rounded-2xl border border-[#ECECF3] bg-white shadow-sm shadow-[#20263A]/3">
-                        <div className="flex items-center justify-between gap-2 border-b border-[#F0EFF4] px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EFF4] px-4 py-3">
                             <div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="text-base font-bold text-[var(--cf-text-primary)]">
@@ -1202,6 +1209,13 @@ export default function PosTerminal({ store, cashier, preview = false, checkoutR
                                             </button>
                                             <button
                                                 type="button"
+                                                ref={(element) => {
+                                                    if (element) {
+                                                        cartRemoveButtons.current.set(item.id, element);
+                                                    } else {
+                                                        cartRemoveButtons.current.delete(item.id);
+                                                    }
+                                                }}
                                                 disabled={cartLocked}
                                                 onClick={() => removeLine(item.id)}
                                                 aria-label={`Hapus ${item.name}`}

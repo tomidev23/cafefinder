@@ -756,7 +756,7 @@ export default function MapSection({
                                     }}
                                     onFocus={() => setShowAddressDropdown(true)}
                                     placeholder="Ketik alamat atau mall (mis: Grand Batam, Nagoya, Batam Center)..."
-                                    className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-amber-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-900 transition"
+                                    className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-10 text-xs sm:text-sm text-stone-900 placeholder:text-stone-600 focus:border-amber-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-900 transition"
                                 />
                                 {loadingAddress ? (
                                     <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-stone-400" />
@@ -768,7 +768,8 @@ export default function MapSection({
                                             setAddressResults([]);
                                             setAddressMessage('');
                                         }}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                                        className="cf-focus-visible absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-stone-700"
+                                        aria-label="Hapus alamat pencarian"
                                     >
                                         <X className="h-3.5 w-3.5" />
                                     </button>
@@ -781,7 +782,7 @@ export default function MapSection({
                             {/* Dropdown Results */}
                             {showAddressDropdown && addressResults.length > 0 && (
                                 <div className="absolute left-0 right-0 top-full z-1100 mt-1 max-h-60 overflow-y-auto rounded-xl border border-stone-200 bg-white shadow-xl">
-                                    <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 border-b border-stone-100 bg-stone-50">
+                                    <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-600 border-b border-stone-100 bg-stone-50">
                                         Hasil Pencarian Lokasi
                                     </p>
                                     <ul className="divide-y divide-stone-100">
@@ -814,7 +815,7 @@ export default function MapSection({
                             <button
                                 type="button"
                                 onClick={handleGetGPSLocation}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 transition focus-visible:outline-none"
+                                className="cf-focus-visible inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100 transition"
                                 title="Gunakan koordinat GPS perangkat Anda"
                             >
                                 <LocateFixed className="h-3.5 w-3.5 text-blue-600" />
@@ -824,7 +825,7 @@ export default function MapSection({
                             <button
                                 type="button"
                                 onClick={() => setIsPickingLocation((prev) => !prev)}
-                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                                className={`cf-focus-visible inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                                     isPickingLocation
                                         ? 'border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20'
                                         : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
@@ -839,13 +840,14 @@ export default function MapSection({
 
                     {/* Presets & Active Origin Chip */}
                     <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 text-xs">
-                        <span className="font-semibold text-stone-400 text-[11px]">Cepat:</span>
+                        <span className="font-semibold text-stone-600 text-[11px]">Cepat:</span>
                         {ORIGIN_PRESETS.map((p) => (
                             <button
                                 key={p.name}
                                 type="button"
                                 onClick={() => handleSelectPresetOrigin(p)}
-                                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                                aria-pressed={origin.name === p.name}
+                                className={`cf-focus-visible rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                                     origin.name === p.name
                                         ? 'bg-blue-600 text-white font-bold shadow-xs'
                                         : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
@@ -877,7 +879,7 @@ export default function MapSection({
                                     )
                                 }
                                 aria-pressed={active}
-                                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                                className={`cf-focus-visible rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                                     active
                                         ? 'border-amber-900 bg-amber-900 text-white'
                                         : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
@@ -894,7 +896,8 @@ export default function MapSection({
                     <button
                         type="button"
                         onClick={() => setMobileTab('map')}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
+                        aria-pressed={mobileTab === 'map'}
+                        className={`cf-focus-visible flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
                             mobileTab === 'map' ? 'bg-[#56311F] text-white' : 'text-stone-600 hover:bg-stone-50'
                         }`}
                     >
@@ -903,7 +906,8 @@ export default function MapSection({
                     <button
                         type="button"
                         onClick={() => setMobileTab('list')}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
+                        aria-pressed={mobileTab === 'list'}
+                        className={`cf-focus-visible flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
                             mobileTab === 'list' ? 'bg-[#56311F] text-white' : 'text-stone-600 hover:bg-stone-50'
                         }`}
                     >
@@ -913,7 +917,8 @@ export default function MapSection({
                         <button
                             type="button"
                             onClick={() => setMobileTab('route')}
-                            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
+                            aria-pressed={mobileTab === 'route'}
+                            className={`cf-focus-visible flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg transition ${
                                 mobileTab === 'route' ? 'bg-[#56311F] text-white' : 'text-stone-600 hover:bg-stone-50'
                             }`}
                         >
@@ -927,6 +932,8 @@ export default function MapSection({
                     
                     {/* ── Left Column: Leaflet Map (Priority 3 & 5) ── */}
                     <div
+                        role="region"
+                        aria-label="Peta kafe Batam"
                         className={`relative z-0 isolate flex flex-col overflow-hidden rounded-3xl border border-stone-200 bg-stone-100 shadow-md lg:col-span-8 ${
                             mobileTab !== 'map' ? 'hidden lg:flex' : 'flex'
                         } min-h-125 lg:min-h-155`}
@@ -945,7 +952,6 @@ export default function MapSection({
                             zoomControl={false}
                             scrollWheelZoom={true}
                             className="h-full w-full flex-1 min-h-120 lg:min-h-150 z-0"
-                            aria-label="Peta kafe Batam"
                         >
                             <TileLayer
                                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -1023,7 +1029,7 @@ export default function MapSection({
                             <button
                                 type="button"
                                 onClick={() => map?.zoomIn()}
-                                className="p-2.5 hover:bg-stone-100 transition"
+                                className="cf-focus-visible p-2.5 hover:bg-stone-100 transition"
                                 aria-label="Perbesar"
                             >
                                 <Plus className="h-4 w-4" />
@@ -1031,7 +1037,7 @@ export default function MapSection({
                             <button
                                 type="button"
                                 onClick={() => map?.zoomOut()}
-                                className="border-t border-stone-200 p-2.5 hover:bg-stone-100 transition"
+                                className="cf-focus-visible border-t border-stone-200 p-2.5 hover:bg-stone-100 transition"
                                 aria-label="Perkecil"
                             >
                                 <Minus className="h-4 w-4" />
@@ -1041,7 +1047,7 @@ export default function MapSection({
                                 onClick={() => {
                                     if (origin) map?.flyTo([origin.lat, origin.lng], 15, { duration: 0.6 });
                                 }}
-                                className="border-t border-stone-200 p-2.5 hover:bg-stone-100 transition"
+                                className="cf-focus-visible border-t border-stone-200 p-2.5 hover:bg-stone-100 transition"
                                 aria-label="Pusatkan ke lokasi awal"
                                 title="Pusatkan ke lokasi awal"
                             >
@@ -1058,7 +1064,8 @@ export default function MapSection({
                                         key={key}
                                         type="button"
                                         onClick={() => changeProfile(key)}
-                                        className={`flex items-center gap-1.5 px-3 py-2 font-medium transition ${
+                                        aria-pressed={profile === key}
+                                        className={`cf-focus-visible flex items-center gap-1.5 px-3 py-2 font-medium transition ${
                                             profile === key
                                                 ? 'bg-[#56311F] text-white font-bold'
                                                 : 'bg-white text-stone-700 hover:bg-stone-50'
@@ -1089,7 +1096,7 @@ export default function MapSection({
                                 type="button"
                                 onClick={() => handleStartRoute()}
                                 disabled={loadingRoute}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#6e3f28] disabled:opacity-60 transition"
+                                className="cf-focus-visible inline-flex items-center gap-1.5 rounded-xl bg-[#56311F] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#6e3f28] disabled:opacity-60 transition"
                             >
                                 {loadingRoute ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1104,7 +1111,7 @@ export default function MapSection({
                                 href={googleMapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
+                                className="cf-focus-visible inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
                                 title="Buka navigasi suara di Google Maps"
                             >
                                 <ExternalLink className="h-3.5 w-3.5 text-blue-600" />
@@ -1252,7 +1259,9 @@ export default function MapSection({
                                     <button
                                         type="button"
                                         onClick={() => setShowInstructions((prev) => !prev)}
-                                        className="text-stone-400 hover:text-stone-700 p-1"
+                                        className="cf-focus-visible rounded p-1 text-stone-600 hover:text-stone-900"
+                                        aria-label={showInstructions ? 'Sembunyikan instruksi rute' : 'Tampilkan instruksi rute'}
+                                        aria-expanded={showInstructions}
                                     >
                                         {showInstructions ? (
                                             <ChevronUp className="h-4 w-4" />
@@ -1300,7 +1309,7 @@ export default function MapSection({
                                 <h4 className="text-sm font-bold text-stone-950">
                                     Kafe Terdekat dari {origin.name}
                                 </h4>
-                                <span className="text-[11px] font-semibold text-stone-400">
+                                <span className="text-[11px] font-semibold text-stone-600">
                                     {visibleCafes.length}{hasMoreCafes ? '+' : ''} spot
                                 </span>
                             </div>
@@ -1317,7 +1326,8 @@ export default function MapSection({
                                                     selectCafe(c);
                                                     if (window.innerWidth < 1024) setMobileTab('map');
                                                 }}
-                                                className={`flex w-full items-center justify-between gap-2 rounded-2xl border p-3 text-left transition ${
+                                                aria-pressed={isSelected}
+                                                    className={`cf-focus-visible flex w-full items-center justify-between gap-2 rounded-2xl border p-3 text-left transition ${
                                                     isSelected
                                                         ? 'border-[#56311F] bg-[#56311F]/5 ring-1 ring-[#56311F]/20'
                                                         : 'border-stone-200 bg-white hover:bg-stone-50'
@@ -1335,7 +1345,7 @@ export default function MapSection({
                                                     <span className="block text-xs font-bold text-amber-900">
                                                         {dist != null ? formatDistance(dist) : formatPrice(c)}
                                                     </span>
-                                                    <span className="text-[10px] text-stone-400">
+                                                    <span className="text-[10px] text-stone-500">
                                                         {c.wifi ?? c.wifi_rating
                                                             ? `WiFi ${c.wifi ?? c.wifi_rating}/5`
                                                             : c.wifi_speed
@@ -1352,7 +1362,7 @@ export default function MapSection({
                                     <li className="py-6 text-center text-xs text-stone-500">
                                         {loadingCafes ? 'Memuat hasil kafe…' : cafeSearchError || 'Tidak ada kafe yang cocok dengan filter yang dipilih.'}
                                         {cafeSearchError && (
-                                            <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="mt-2 block w-full font-bold text-amber-900 underline">Coba lagi</button>
+                                            <button type="button" onClick={() => setSearchRetryVersion((version) => version + 1)} className="cf-focus-visible mt-2 block w-full font-bold text-amber-900 underline">Coba lagi</button>
                                         )}
                                     </li>
                                 )}
@@ -1361,7 +1371,7 @@ export default function MapSection({
                                 )}
                                 {hasMoreCafes && (
                                     <li className="pt-2 text-center">
-                                        <button type="button" onClick={loadMoreCafes} disabled={loadingMoreCafes} className="rounded-lg border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 disabled:opacity-60">
+                                        <button type="button" onClick={loadMoreCafes} disabled={loadingMoreCafes} className="cf-focus-visible rounded-lg border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 disabled:opacity-60">
                                             {loadingMoreCafes ? 'Memuat…' : 'Muat kafe berikutnya'}
                                         </button>
                                     </li>

@@ -919,7 +919,7 @@ export default function OrdersView({
                                     rows={4}
                                     aria-invalid={Boolean(reviewForm.errors.content)}
                                     aria-describedby={reviewForm.errors.content ? 'review-content-error' : undefined}
-                                    className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 placeholder:text-stone-400 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                    className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 placeholder:text-stone-600 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
                                     placeholder="Ceritakan pengalaman Anda..."
                                 />
                                 {reviewForm.errors.content && (
@@ -1108,7 +1108,7 @@ export default function OrdersView({
                                                 onChange={(event) => commentForm.setData('content', event.target.value)}
                                                 placeholder="Tulis komentar..."
                                                 maxLength={500}
-                                                className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
+                                                className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 placeholder:text-stone-600 focus:border-[#56311F] focus:outline-none focus:ring-1 focus:ring-[#56311F]"
                                             />
                                             {commentForm.errors.content && (
                                                 <p className="mt-1 text-xs text-rose-700">{commentForm.errors.content}</p>

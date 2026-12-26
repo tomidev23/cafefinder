@@ -49,17 +49,28 @@ function ModalLoadingFallback() {
 }
 
 function ModalErrorFallback({ onRetry, onClose, message }) {
+    const alertRef = useRef(null);
+
+    useEffect(() => {
+        alertRef.current?.focus();
+        alertRef.current?.scrollIntoView({ block: 'nearest' });
+    }, []);
+
     return (
-        <div role="alertdialog" aria-modal="true" aria-labelledby="visitor-modal-load-error-title" tabIndex={-1} className="fixed inset-0 z-100 flex items-center justify-center bg-stone-950/50 p-4">
-            <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl dark:bg-stone-900">
-                <h2 id="visitor-modal-load-error-title" className="font-bold text-stone-900 dark:text-stone-100">Formulir belum dapat dibuka</h2>
-                <p className="mt-2 text-sm text-stone-700 dark:text-stone-200">{message}</p>
-                <div className="mt-4 flex justify-center gap-3">
-                    <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 dark:border-stone-700 dark:text-stone-200">Tutup</button>
-                    <button type="button" onClick={onRetry} className="min-h-11 rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">Coba lagi</button>
+        <section
+            ref={alertRef}
+            role="alert"
+            aria-labelledby="visitor-modal-load-error-title"
+            tabIndex={-1}
+            className="mx-auto my-6 w-full max-w-xl rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-950 shadow-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-100"
+        >
+            <h2 id="visitor-modal-load-error-title" className="font-bold">Formulir belum dapat dibuka</h2>
+            <p className="mt-2 text-sm">{message}</p>
+            <div className="mt-4 flex flex-wrap justify-end gap-3">
+                <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 dark:border-rose-800 dark:text-rose-100">Tutup</button>
+                <button type="button" onClick={onRetry} className="min-h-11 rounded-lg bg-amber-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">Coba lagi</button>
                 </div>
-            </div>
-        </div>
+        </section>
     );
 }
 
@@ -203,9 +214,32 @@ export default function VisitorDashboard({
     const [reservationModalOpen, setReservationModalOpen] = useState(false);
     const [selectedReservationCafe, setSelectedReservationCafe] = useState(null);
     const [loadedModals, setLoadedModals] = useState({});
+    const lazyModalTriggerRefs = useRef({});
     const openLazyModal = (name, setOpen) => {
+        const activeElement = document.activeElement;
+        lazyModalTriggerRefs.current[name] = activeElement instanceof HTMLElement && activeElement !== document.body
+            ? activeElement
+            : null;
         setLoadedModals((current) => ({ ...current, [name]: true }));
         setOpen(true);
+    };
+    const restoreLazyModalFocus = (name) => {
+        const trigger = lazyModalTriggerRefs.current[name];
+        if (trigger?.isConnected) {
+            window.requestAnimationFrame(() => trigger.focus());
+        }
+        lazyModalTriggerRefs.current[name] = null;
+    };
+    const closeFailedLazyModal = (name, setOpen) => {
+        setOpen(false);
+        setLoadedModals((current) => {
+            const next = { ...current };
+            delete next[name];
+
+            return next;
+        });
+
+        restoreLazyModalFocus(name);
     };
 
     // Sync tab and selected cafe from URL search parameter if present
@@ -995,13 +1029,16 @@ export default function VisitorDashboard({
                         isOpen: orderModalOpen,
                         cafe: selectedOrderCafe,
                         selectedMenuItemId,
-                        onClose: () => setOrderModalOpen(false),
+                        onClose: () => {
+                            setOrderModalOpen(false);
+                            restoreLazyModalFocus('order');
+                        },
                         onOrderComplete: handleOrderComplete,
                         isAuthenticated: Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at),
                     }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Form pemesanan belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setOrderModalOpen(false)} message="Form pemesanan belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('order', setOrderModalOpen)} message="Form pemesanan belum dapat dimuat." />}
                 />
             )}
             {loadedModals.reservation && (
@@ -1010,13 +1047,16 @@ export default function VisitorDashboard({
                     componentProps={{
                         isOpen: reservationModalOpen,
                         cafe: selectedReservationCafe,
-                        onClose: () => setReservationModalOpen(false),
+                        onClose: () => {
+                            setReservationModalOpen(false);
+                            restoreLazyModalFocus('reservation');
+                        },
                         onReservationComplete: handleReservationComplete,
                         isAuthenticated: Boolean(auth?.user?.role === 'visitor' && auth?.user?.email_verified_at),
                     }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Form reservasi belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setReservationModalOpen(false)} message="Form reservasi belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('reservation', setReservationModalOpen)} message="Form reservasi belum dapat dimuat." />}
                 />
             )}
             {loadedModals.voucher && (
@@ -1024,38 +1064,50 @@ export default function VisitorDashboard({
                     load={loadVoucherModal}
                     componentProps={{
                         isOpen: voucherModalOpen,
-                        onClose: () => setVoucherModalOpen(false),
+                        onClose: () => {
+                            setVoucherModalOpen(false);
+                            restoreLazyModalFocus('voucher');
+                        },
                     }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Voucher belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setVoucherModalOpen(false)} message="Voucher belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('voucher', setVoucherModalOpen)} message="Voucher belum dapat dimuat." />}
                 />
             )}
             {loadedModals.beans && (
                 <LazyComponent
                     load={loadBeansModal}
-                    componentProps={{ isOpen: beansModalOpen, onClose: () => setBeansModalOpen(false) }}
+                    componentProps={{ isOpen: beansModalOpen, onClose: () => {
+                        setBeansModalOpen(false);
+                        restoreLazyModalFocus('beans');
+                    } }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Informasi biji kopi belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setBeansModalOpen(false)} message="Informasi biji kopi belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('beans', setBeansModalOpen)} message="Informasi biji kopi belum dapat dimuat." />}
                 />
             )}
             {loadedModals.seating && (
                 <LazyComponent
                     load={loadSeatingModal}
-                    componentProps={{ isOpen: seatingModalOpen, onClose: () => setSeatingModalOpen(false) }}
+                    componentProps={{ isOpen: seatingModalOpen, onClose: () => {
+                        setSeatingModalOpen(false);
+                        restoreLazyModalFocus('seating');
+                    } }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Informasi tempat duduk belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setSeatingModalOpen(false)} message="Informasi tempat duduk belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('seating', setSeatingModalOpen)} message="Informasi tempat duduk belum dapat dimuat." />}
                 />
             )}
             {loadedModals.cupping && (
                 <LazyComponent
                     load={loadCuppingModal}
-                    componentProps={{ isOpen: cuppingModalOpen, onClose: () => setCuppingModalOpen(false) }}
+                    componentProps={{ isOpen: cuppingModalOpen, onClose: () => {
+                        setCuppingModalOpen(false);
+                        restoreLazyModalFocus('cupping');
+                    } }}
                     loadingFallback={<ModalLoadingFallback />}
                     errorMessage="Informasi cupping belum dapat dimuat."
-                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => setCuppingModalOpen(false)} message="Informasi cupping belum dapat dimuat." />}
+                    errorFallback={(onRetry) => <ModalErrorFallback onRetry={onRetry} onClose={() => closeFailedLazyModal('cupping', setCuppingModalOpen)} message="Informasi cupping belum dapat dimuat." />}
                 />
             )}
 

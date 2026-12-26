@@ -476,7 +476,7 @@ export default function Hero({
                                                 }}
                                                 onFocus={() => setShowDropdown(true)}
                                                 placeholder="Cari kafe, area, catatan, atau menu…"
-                                                className="w-full border-0 bg-transparent p-0 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-500"
+                                                className="w-full border-0 bg-transparent p-0 text-sm text-stone-900 placeholder:text-stone-600 focus:outline-none focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-300"
                                             />
                                             {searchQuery && (
                                                 <button
