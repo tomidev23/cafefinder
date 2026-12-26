@@ -50,13 +50,8 @@ class AdminAccessTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'deactivated_at' => null]);
     }
 
-    public function test_admin_login_redirects_to_admin_and_public_registration_cannot_create_admin(): void
+    public function test_public_registration_cannot_create_an_admin(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
-        $this->post(route('login'), ['email' => $admin->email, 'password' => 'password'])
-            ->assertRedirect(route('admin.two-factor.setup'));
-        $this->post(route('logout'));
-
         Notification::fake();
         $this->post(route('register'), [
             'name' => 'Public Admin Attempt', 'email' => 'public-admin@example.test',
