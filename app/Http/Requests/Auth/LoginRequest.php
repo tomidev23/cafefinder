@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -43,12 +44,42 @@ class LoginRequest extends FormRequest
      */
     public function authenticate(?string $requiredRole = null): void
     {
+        $this->authenticateWithRoleScope($requiredRole, null);
+    }
+
+    /**
+     * Authenticate only public visitor and owner accounts.
+     *
+     * @throws ValidationException
+     */
+    public function authenticateForPublicLogin(): void
+    {
+        $requestedRole = $this->input('role');
+
+        $this->authenticateWithRoleScope(is_string($requestedRole) && $requestedRole !== '' ? $requestedRole : null, [
+            UserRole::VISITOR->value,
+            UserRole::OWNER_CAFFE->value,
+        ]);
+    }
+
+    /**
+     * @param  list<string>|null  $allowedRoles
+     *
+     * @throws ValidationException
+     */
+    private function authenticateWithRoleScope(?string $requiredRole, ?array $allowedRoles): void
+    {
         $this->ensureIsNotRateLimited();
 
         if (! Auth::attempt([
-            ...$this->only('email', 'password'),
-            'account_role' => static function (Builder $query) use ($requiredRole): void {
+            'email' => $this->input('email'),
+            'password' => $this->input('password'),
+            'account_role' => static function (Builder $query) use ($requiredRole, $allowedRoles): void {
                 User::constrainPasswordAuthentication($query);
+
+                if ($allowedRoles !== null) {
+                    $query->whereIn('role', $allowedRoles);
+                }
 
                 if ($requiredRole !== null) {
                     $query->where('role', $requiredRole);

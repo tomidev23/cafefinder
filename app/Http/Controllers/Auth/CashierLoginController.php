@@ -15,9 +15,18 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CashierLoginController extends Controller
 {
+    public function create(): Response
+    {
+        return Inertia::render('Auth/CashierLogin', [
+            'status' => session('status'),
+        ]);
+    }
+
     /**
      * Authenticate a cashier using their store code, staff code, and PIN.
      */

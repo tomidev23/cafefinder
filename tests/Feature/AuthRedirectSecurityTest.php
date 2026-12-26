@@ -35,7 +35,6 @@ class AuthRedirectSecurityTest extends TestCase
     }
 
     #[TestWith(['/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
-    #[TestWith(['http://localhost:8000/dashboard/visitor?tab=orders&cafe=kopi%20batam'])]
     public function test_login_keeps_an_internal_deep_link_as_a_relative_location(string $target): void
     {
         $visitor = User::factory()->create();
@@ -43,6 +42,20 @@ class AuthRedirectSecurityTest extends TestCase
             'email' => $visitor->email,
             'password' => 'password',
         ])->assertSessionMissing('url.intended');
+
+        $this->assertSame('/dashboard/visitor?tab=orders&cafe=kopi%20batam', $response->headers->get('Location'));
+        $this->assertAuthenticatedAs($visitor);
+    }
+
+    public function test_login_accepts_an_absolute_intended_url_on_the_current_origin(): void
+    {
+        $visitor = User::factory()->create();
+        $target = request()->getSchemeAndHttpHost().'/dashboard/visitor?tab=orders&cafe=kopi%20batam';
+
+        $response = $this->withSession(['url.intended' => $target])->post(route('login'), [
+            'email' => $visitor->email,
+            'password' => 'password',
+        ]);
 
         $this->assertSame('/dashboard/visitor?tab=orders&cafe=kopi%20batam', $response->headers->get('Location'));
         $this->assertAuthenticatedAs($visitor);

@@ -31,6 +31,9 @@ Route::middleware('guest')->group(function () {
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
 
+    Route::get('login/cashier', [CashierLoginController::class, 'create'])
+        ->name('login.cashier.create');
+
     Route::post('login/cashier', [CashierLoginController::class, 'store'])
         ->name('login.cashier');
 

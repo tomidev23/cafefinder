@@ -16,7 +16,7 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import ThemeSwitcher from '@/Components/ThemeSwitcher';
 
-const roleTabs = [
+const accountTypes = [
     {
         id: 'visitor',
         label: 'Penikmat Kopi',
@@ -157,29 +157,37 @@ export default function Register() {
 
             {/* ── Main Content Container (Edge-to-Edge Full Width) ── */}
             <main className="w-full flex-1 px-4 pb-12 pt-6 sm:px-6 lg:px-10 xl:px-12">
-                {/* Role Switcher Tabs */}
-                <div
-                    role="tablist"
-                    aria-label="Pilih peran pendaftaran"
+                <fieldset
                     className="grid w-full gap-2 rounded-2xl border border-stone-200/80 bg-white p-2 shadow-xs dark:border-stone-800 dark:bg-stone-900 sm:grid-cols-2"
                 >
-                    {roleTabs.map((tab) => {
-                        const Icon = tab.icon;
-                        const isActive = activeRole === tab.id;
+                    <legend className="px-2 text-[11px] font-semibold text-stone-700 dark:text-stone-300">
+                        Jenis akun
+                    </legend>
+                    {accountTypes.map((accountType) => {
+                        const Icon = accountType.icon;
+                        const isActive = activeRole === accountType.id;
 
                         return (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={isActive}
-                                onClick={() => selectRole(tab.id)}
-                                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] ${
+                            <label
+                                key={accountType.id}
+                                className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-150 focus-within:ring-2 focus-within:ring-[#8D4B00] ${
                                     isActive
-                                        ? 'border border-amber-400/80 bg-amber-50/80 text-amber-950 shadow-xs ring-1 ring-amber-300/60 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-500/30'
+                                        ? 'border-amber-400/80 bg-amber-50/80 text-amber-950 shadow-xs ring-1 ring-amber-300/60 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-500/30'
                                         : 'border border-stone-200/60 bg-stone-50/60 text-stone-700 hover:border-stone-300 hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-800/40 dark:text-stone-300 dark:hover:bg-stone-800'
                                 }`}
                             >
+                                <input
+                                    type="radio"
+                                    name="role"
+                                    form="registration-form"
+                                    value={accountType.id}
+                                    checked={isActive}
+                                    required
+                                    onChange={() => selectRole(accountType.id)}
+                                    aria-describedby={errors.role ? 'role-error' : undefined}
+                                    aria-invalid={Boolean(errors.role)}
+                                    className="h-4 w-4 shrink-0 accent-[#8D4B00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8D4B00]"
+                                />
                                 <span
                                     className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
                                         isActive
@@ -191,7 +199,7 @@ export default function Register() {
                                 </span>
                                 <span className="min-w-0">
                                     <span className="block truncate text-[13px] font-bold">
-                                        {tab.label}
+                                        {accountType.label}
                                     </span>
                                     <span
                                         className={`block text-[11px] ${
@@ -200,13 +208,18 @@ export default function Register() {
                                                 : 'text-stone-500 dark:text-stone-400'
                                         }`}
                                     >
-                                        {tab.subtitle}
+                                        {accountType.subtitle}
                                     </span>
                                 </span>
-                            </button>
+                            </label>
                         );
                     })}
-                </div>
+                    {errors.role && (
+                        <p id="role-error" role="alert" className="px-2 text-sm text-rose-700 dark:text-rose-400 sm:col-span-2">
+                            {errors.role}
+                        </p>
+                    )}
+                </fieldset>
 
                 {/* 2-Column Split: Context & Registration Form (Responsive Full Width) */}
                 <div className="mt-6 grid w-full gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -275,10 +288,7 @@ export default function Register() {
                     </div>
 
                     {/* Right Column: Registration Form */}
-                    <section
-                        role="tabpanel"
-                        className="cf-card-surface order-1 p-6 sm:p-8 lg:order-2"
-                    >
+                    <section className="cf-card-surface order-1 p-6 sm:p-8 lg:order-2">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#8D4B00] dark:text-amber-400">
@@ -302,7 +312,7 @@ export default function Register() {
                             </span>
                         </div>
 
-                        <form onSubmit={submit} className="mt-6 space-y-4">
+                        <form id="registration-form" onSubmit={submit} className="mt-6 space-y-4">
                             {/* Input: Nama */}
                             <label className="block">
                                 <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
@@ -322,12 +332,14 @@ export default function Register() {
                                         autoComplete="name"
                                         autoFocus
                                         required
-                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-400 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-600"
+                                        aria-invalid={Boolean(errors.name)}
+                                        aria-describedby={errors.name ? 'name-error' : undefined}
+                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-400"
                                         placeholder={isOwner ? 'Contoh: Dimas Pratama (Owner)' : 'Nama lengkap Anda'}
                                     />
                                 </span>
                                 {errors.name && (
-                                    <span className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    <span id="name-error" role="alert" className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
                                         {errors.name}
                                     </span>
                                 )}
@@ -351,12 +363,14 @@ export default function Register() {
                                         onChange={(e) => setData('email', e.target.value)}
                                         autoComplete="username"
                                         required
-                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-400 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-600"
+                                        aria-invalid={Boolean(errors.email)}
+                                        aria-describedby={errors.email ? 'email-error' : undefined}
+                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-400"
                                         placeholder={isOwner ? 'nama@kafeanda.id' : 'nama@email.com'}
                                     />
                                 </span>
                                 {errors.email && (
-                                    <span className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    <span id="email-error" role="alert" className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
                                         {errors.email}
                                     </span>
                                 )}
@@ -371,61 +385,76 @@ export default function Register() {
                                         <span className="mt-1.5 flex h-11 items-center gap-2.5 rounded-xl border border-stone-200 bg-white px-3.5 dark:border-stone-700 dark:bg-stone-950">
                                             <Store className="h-4.5 w-4.5 shrink-0 text-stone-400" />
                                             <input
+                                                id="cafe_name"
+                                                aria-invalid={Boolean(errors.cafe_name)}
+                                                aria-describedby={errors.cafe_name ? 'cafe-name-error' : undefined}
                                                 value={data.cafe_name}
                                                 onChange={(e) => setData('cafe_name', e.target.value)}
                                                 placeholder="Contoh: Kopi Senja"
-                                                className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 focus:ring-0 dark:text-stone-100"
+                                                className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-400"
                                             />
                                         </span>
-                                        {errors.cafe_name && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_name}</span>}
+                                        {errors.cafe_name && <span id="cafe-name-error" role="alert" className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_name}</span>}
                                     </label>
 
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <label className="block">
                                             <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Area Cafe</span>
                                             <input
+                                                id="cafe_area"
                                                 value={data.cafe_area}
                                                 onChange={(e) => setData('cafe_area', e.target.value)}
                                                 placeholder="Contoh: Batam Center"
-                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                                aria-invalid={Boolean(errors.cafe_area)}
+                                                aria-describedby={errors.cafe_area ? 'cafe-area-error' : undefined}
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] placeholder:text-stone-600 focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400"
                                             />
-                                            {errors.cafe_area && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_area}</span>}
+                                            {errors.cafe_area && <span id="cafe-area-error" role="alert" className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_area}</span>}
                                         </label>
                                         <label className="block">
                                             <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Alamat Cafe</span>
                                             <input
+                                                id="cafe_address"
                                                 value={data.cafe_address}
                                                 onChange={(e) => setData('cafe_address', e.target.value)}
                                                 placeholder="Alamat lengkap gerai"
-                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                                aria-invalid={Boolean(errors.cafe_address)}
+                                                aria-describedby={errors.cafe_address ? 'cafe-address-error' : undefined}
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] placeholder:text-stone-600 focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400"
                                             />
-                                            {errors.cafe_address && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_address}</span>}
+                                            {errors.cafe_address && <span id="cafe-address-error" role="alert" className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_address}</span>}
                                         </label>
                                     </div>
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <label className="block">
                                             <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Latitude</span>
                                             <input
+                                                id="cafe_latitude"
                                                 type="number"
                                                 step="any"
                                                 value={data.cafe_latitude}
                                                 onChange={(e) => setData('cafe_latitude', e.target.value)}
                                                 placeholder="Contoh: 1.132"
-                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                                aria-invalid={Boolean(errors.cafe_latitude)}
+                                                aria-describedby={errors.cafe_latitude ? 'cafe-latitude-error' : undefined}
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400"
                                             />
-                                            {errors.cafe_latitude && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_latitude}</span>}
+                                            {errors.cafe_latitude && <span id="cafe-latitude-error" role="alert" className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_latitude}</span>}
                                         </label>
                                         <label className="block">
                                             <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">Longitude</span>
                                             <input
+                                                id="cafe_longitude"
                                                 type="number"
                                                 step="any"
                                                 value={data.cafe_longitude}
                                                 onChange={(e) => setData('cafe_longitude', e.target.value)}
                                                 placeholder="Contoh: 104.04"
-                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+                                                aria-invalid={Boolean(errors.cafe_longitude)}
+                                                aria-describedby={errors.cafe_longitude ? 'cafe-longitude-error' : undefined}
+                                                className="mt-1.5 h-11 w-full rounded-xl border border-stone-200 bg-white px-3.5 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:border-[#8D4B00] focus:ring-2 focus:ring-[#8D4B00]/20 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400"
                                             />
-                                            {errors.cafe_longitude && <span className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_longitude}</span>}
+                                            {errors.cafe_longitude && <span id="cafe-longitude-error" role="alert" className="mt-1.5 block text-[11px] text-rose-600">{errors.cafe_longitude}</span>}
                                         </label>
                                     </div>
                                 </>
@@ -449,12 +478,15 @@ export default function Register() {
                                         onChange={(e) => setData('password', e.target.value)}
                                         autoComplete="new-password"
                                         required
-                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-400 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-600"
+                                        aria-invalid={Boolean(errors.password)}
+                                        aria-describedby={errors.password ? 'password-error' : undefined}
+                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-400"
                                         placeholder="Minimal 8 karakter"
                                     />
                                     <button
                                         type="button"
                                         aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                        aria-pressed={showPassword}
                                         onClick={() => setShowPassword((v) => !v)}
                                         className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] dark:text-stone-500 dark:hover:text-stone-200"
                                     >
@@ -466,7 +498,7 @@ export default function Register() {
                                     </button>
                                 </span>
                                 {errors.password && (
-                                    <span className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    <span id="password-error" role="alert" className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
                                         {errors.password}
                                     </span>
                                 )}
@@ -490,12 +522,15 @@ export default function Register() {
                                         onChange={(e) => setData('password_confirmation', e.target.value)}
                                         autoComplete="new-password"
                                         required
-                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-400 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-600"
+                                        aria-invalid={Boolean(errors.password_confirmation)}
+                                        aria-describedby={errors.password_confirmation ? 'password-confirmation-error' : undefined}
+                                        className="h-full w-full border-0 bg-transparent p-0 text-[12.5px] text-stone-900 placeholder:text-stone-600 focus:ring-0 dark:text-stone-100 dark:placeholder:text-stone-400"
                                         placeholder="Ulangi kata sandi Anda"
                                     />
                                     <button
                                         type="button"
                                         aria-label={showPasswordConfirmation ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'}
+                                        aria-pressed={showPasswordConfirmation}
                                         onClick={() => setShowPasswordConfirmation((v) => !v)}
                                         className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8D4B00] dark:text-stone-500 dark:hover:text-stone-200"
                                     >
@@ -507,7 +542,7 @@ export default function Register() {
                                     </button>
                                 </span>
                                 {errors.password_confirmation && (
-                                    <span className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                                    <span id="password-confirmation-error" role="alert" className="mt-1.5 block text-[11px] font-medium text-rose-600 dark:text-rose-400">
                                         {errors.password_confirmation}
                                     </span>
                                 )}

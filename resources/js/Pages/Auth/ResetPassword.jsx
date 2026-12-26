@@ -45,10 +45,12 @@ export default function ResetPassword({ token, email }) {
                         value={data.email}
                         className="mt-1.5 block w-full text-xs"
                         autoComplete="username"
+                        aria-invalid={Boolean(errors.email)}
+                        aria-describedby={errors.email ? 'reset-email-error' : undefined}
                         onChange={(e) => setData('email', e.target.value)}
                     />
 
-                    <InputError message={errors.email} className="mt-1.5" />
+                    <InputError id="reset-email-error" role="alert" message={errors.email} className="mt-1.5" />
                 </div>
 
                 <div>
@@ -63,10 +65,12 @@ export default function ResetPassword({ token, email }) {
                         autoComplete="new-password"
                         isFocused={true}
                         placeholder="Minimal 8 karakter"
+                        aria-invalid={Boolean(errors.password)}
+                        aria-describedby={errors.password ? 'reset-password-error' : undefined}
                         onChange={(e) => setData('password', e.target.value)}
                     />
 
-                    <InputError message={errors.password} className="mt-1.5" />
+                    <InputError id="reset-password-error" role="alert" message={errors.password} className="mt-1.5" />
                 </div>
 
                 <div>
@@ -83,12 +87,16 @@ export default function ResetPassword({ token, email }) {
                         className="mt-1.5 block w-full text-xs"
                         autoComplete="new-password"
                         placeholder="Ulangi kata sandi baru Anda"
+                        aria-invalid={Boolean(errors.password_confirmation)}
+                        aria-describedby={errors.password_confirmation ? 'reset-password-confirmation-error' : undefined}
                         onChange={(e) =>
                             setData('password_confirmation', e.target.value)
                         }
                     />
 
                     <InputError
+                        id="reset-password-confirmation-error"
+                        role="alert"
                         message={errors.password_confirmation}
                         className="mt-1.5"
                     />

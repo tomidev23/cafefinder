@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveAccount;
-use App\Http\Middleware\EnsureCurrentCashierSession;
 use App\Http\Middleware\EnsureAdminTwoFactor;
+use App\Http\Middleware\EnsureCurrentCashierSession;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Services\PostAuthRedirect;
 use Illuminate\Foundation\Application;
@@ -56,7 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $fallback = match ($request->path()) {
                 'login' => route('login', absolute: false),
                 'admin/login' => route('admin.login', absolute: false),
-                'login/cashier' => route('login', ['role' => 'cashier'], absolute: false),
+                'login/cashier' => route('login.cashier.create', absolute: false),
                 'register' => route('register', absolute: false),
                 'confirm-password' => route('password.confirm', absolute: false),
                 default => null,

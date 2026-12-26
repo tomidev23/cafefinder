@@ -43,10 +43,12 @@ export default function ConfirmPassword() {
                         className="mt-1.5 block w-full text-xs"
                         isFocused={true}
                         placeholder="Masukkan kata sandi akun Anda"
+                        aria-invalid={Boolean(errors.password)}
+                        aria-describedby={errors.password ? 'confirm-password-error' : undefined}
                         onChange={(e) => setData('password', e.target.value)}
                     />
 
-                    <InputError message={errors.password} className="mt-1.5" />
+                    <InputError id="confirm-password-error" role="alert" message={errors.password} className="mt-1.5" />
                 </div>
 
                 <div className="mt-6 flex items-center justify-end border-t border-stone-200/80 pt-4 dark:border-stone-800">

@@ -76,13 +76,17 @@ class AdminTwoFactorTest extends TestCase
         $this->assertArrayNotHasKey('recovery_code_hashes', $credential->toArray());
     }
 
-    public function test_totp_challenge_is_required_for_dedicated_and_general_login_and_replay_is_rejected(): void
+    public function test_public_login_rejects_admin_while_dedicated_login_requires_totp_and_replay_is_rejected(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $credential = $this->confirmedCredential($admin);
         $sessionId = $this->app['session']->driver()->getId();
 
         $this->post(route('login'), ['email' => $admin->email, 'password' => 'password', 'remember' => true])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+        $this->assertGuest();
+
+        $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'password'])
             ->assertRedirect(route('admin.two-factor.challenge'));
         $this->assertNotSame($sessionId, $this->app['session']->driver()->getId());
         $this->get(route('admin.index'))->assertRedirect(route('admin.two-factor.challenge'));
