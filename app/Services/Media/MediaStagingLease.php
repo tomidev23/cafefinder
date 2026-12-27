@@ -124,15 +124,19 @@ class MediaStagingLease
     {
         clearstatcache(true, $directory);
 
-        if (is_link($directory)) {
-            throw new RuntimeException('The private media staging lock directory cannot be a symbolic link.');
-        }
+        $metadata = @lstat($directory);
 
-        if (is_dir($directory)) {
-            return;
-        }
+        if ($metadata !== false) {
+            $fileType = $metadata['mode'] & 0170000;
 
-        if (file_exists($directory)) {
+            if ($fileType === 0040000) {
+                return;
+            }
+
+            if ($fileType === 0120000) {
+                throw new RuntimeException('The private media staging lock directory cannot be a symbolic link.');
+            }
+
             throw new RuntimeException('The private media staging lock path is not a directory.');
         }
 
@@ -154,9 +158,20 @@ class MediaStagingLease
         }
 
         clearstatcache(true, $directory);
+        $metadata = @lstat($directory);
 
-        if (! is_link($directory) && is_dir($directory)) {
-            return;
+        if ($metadata !== false) {
+            $fileType = $metadata['mode'] & 0170000;
+
+            if ($fileType === 0040000) {
+                return;
+            }
+
+            if ($fileType === 0120000) {
+                throw new RuntimeException('The private media staging lock directory cannot be a symbolic link.');
+            }
+
+            throw new RuntimeException('The private media staging lock path is not a directory.');
         }
 
         $failure = new RuntimeException('The private media staging lock directory could not be created.');

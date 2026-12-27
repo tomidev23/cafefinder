@@ -1,0 +1,71 @@
+name: CafeFinder CI
+
+on:
+  push:
+    branches: [main, feat/ci-cd]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, sqlite3, pdo_sqlite, mysql, gd, intl, bcmath, zip, curl, redis
+          coverage: none
+          tools: composer:2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install Bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install PHP dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction
+          composer check-platform-reqs
+          composer audit
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: NPM security audit
+        run: npm audit --audit-level=high
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Isolated regression tests
+        run: |
+          php tools/testing/run-isolated-regression.php --engine sqlite --
