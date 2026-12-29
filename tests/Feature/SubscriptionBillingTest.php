@@ -396,7 +396,7 @@ class SubscriptionBillingTest extends TestCase
         $payload = [
             'plan_slug' => 'starter',
             'billing_interval' => 'monthly',
-            'idempotency_key' => 'renewal-invoice-initial-01',
+            'idempotency_key' => 'cafefinder-test-0000000000',
         ];
 
         $this->actingAs($owner)->postJson(route('owner.subscription.invoices.store'), $payload)->assertCreated();

@@ -109,7 +109,7 @@ class AdminActionsTest extends TestCase
         ]);
         config(['pos.tax_basis_points' => '0']);
         $this->actingAs($visitor)->postJson(route('visitor.orders.store'), [
-            'cafe_id' => $cafe->id, 'idempotency_key' => 'e414153a-dc43-4de5-9d7e-cfe6893a401c',
+            'cafe_id' => $cafe->id, 'idempotency_key' => 'cafefinder-test-00000000000000000000',
             'order_type' => 'take-away', 'payment_method' => 'cash_on_site',
             'items' => [['menu_item_id' => $menu, 'quantity' => 1]],
         ])->assertUnprocessable();
