@@ -2,8 +2,15 @@
 
 declare(strict_types=1);
 
+namespace Tests\Unit;
+
 use CafeFinder\Testing\RegressionIsolationPolicy;
+use Closure;
+use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
 
 require_once dirname(__DIR__, 2).'/tools/testing/RegressionIsolationPolicy.php';
 
