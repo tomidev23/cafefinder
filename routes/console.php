@@ -15,6 +15,7 @@ Schedule::command('subscriptions:process-lifecycle')
 
 Schedule::command('subscriptions:reconcile-payments --limit=50')
     ->everyFiveMinutes()
+    ->when(fn (): bool => (bool) config('subscription_billing.reconciliation_schedule_enabled', false))
     ->withoutOverlapping(10)
     ->onOneServer();
 

@@ -284,6 +284,10 @@ Akses aplikasi melalui browser di: **`http://127.0.0.1:8000`**
 
 ---
 
+## Payment reconciliation scheduler
+
+Scheduled payment status reconciliation is disabled by default. Set `PAYMENT_RECONCILIATION_SCHEDULE_ENABLED=true` only when the payment reconciliation schedule is intentionally approved and provider access is configured. This flag is independent of `SUBSCRIPTION_BILLING_ENABLED` and `MIDTRANS_LIVE_PAYMENTS_ENABLED`: it controls only the scheduled command. It does not enable new checkout, change webhook handling, or bypass the gateway production-mode and credential checks. The command retains its existing bounded batch size and overlap protections.
+
 ## 🤝 Kontribusi
 
 Kami sangat mengapresiasi kontribusi dari komunitas pengembang! Jika Anda ingin menambahkan fitur baru, memperbaiki bug, atau meningkatkan performa:

@@ -2,6 +2,7 @@
 
 return [
     'enabled' => (bool) env('SUBSCRIPTION_BILLING_ENABLED', false),
+    'reconciliation_schedule_enabled' => (bool) env('PAYMENT_RECONCILIATION_SCHEDULE_ENABLED', false),
     'tax_rate_basis_points' => env('SUBSCRIPTION_TAX_RATE_BASIS_POINTS'),
     'invoice_expiration_minutes' => (int) env('SUBSCRIPTION_INVOICE_EXPIRATION_MINUTES', 60),
     'reconciliation_batch_size' => (int) env('SUBSCRIPTION_RECONCILIATION_BATCH_SIZE', 50),
