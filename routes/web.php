@@ -225,6 +225,8 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/monetization/subscriptions', [MonetizationController::class, 'subscriptions'])->name('monetization.subscriptions.index');
         Route::get('/monetization/subscriptions/{subscription}', [MonetizationController::class, 'subscription'])->whereNumber('subscription')->name('monetization.subscriptions.show');
         Route::get('/monetization/plans', [MonetizationController::class, 'plans'])->name('monetization.plans.index');
+        Route::patch('/monetization/plans/{plan}', [MonetizationController::class, 'updatePlan'])->whereNumber('plan')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.plans.update');
+        Route::post('/monetization/plans/{plan}/prices', [MonetizationController::class, 'createPrice'])->whereNumber('plan')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.plans.prices.store');
         Route::get('/monetization/invoices', [MonetizationController::class, 'invoices'])->name('monetization.invoices.index');
         Route::get('/monetization/invoices/{invoice}', [MonetizationController::class, 'invoice'])->whereNumber('invoice')->name('monetization.invoices.show');
         Route::get('/monetization/payments', [MonetizationController::class, 'payments'])->name('monetization.payments.index');

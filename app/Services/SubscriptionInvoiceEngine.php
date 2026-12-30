@@ -61,12 +61,11 @@ class SubscriptionInvoiceEngine
                 return $idempotent;
             }
 
-            $candidatePlan = SubscriptionPlan::query()->where('slug', $planSlug)->where('status', 'active')->first();
+            $candidatePlan = SubscriptionPlan::query()->where('slug', $planSlug)->first();
             if (! $candidatePlan instanceof SubscriptionPlan) {
                 $this->reject('Paket yang dipilih tidak tersedia.');
             }
 
-            $price = $this->currentPrice($candidatePlan, $interval);
             $subscription = Subscription::query()
                 ->where('cafe_id', $cafe->id)
                 ->whereIn('status', ['pending_payment', 'trialing', 'active', 'past_due'])
@@ -80,16 +79,42 @@ class SubscriptionInvoiceEngine
                 }
 
                 if ($subscription->status === SubscriptionStatus::PENDING_PAYMENT) {
+                    if ($candidatePlan->status->value !== 'active') {
+                        $this->reject('Paket yang dipilih tidak tersedia.');
+                    }
+
+                    $price = $this->currentPrice($candidatePlan, $interval);
                     if ((int) $subscription->subscription_plan_price_id !== (int) $price->id) {
                         $this->reject('Selesaikan atau biarkan kedaluwarsa invoice awal sebelum memilih paket lain.');
                     }
                 } else {
-                    $this->assertNoOutstandingRenewalInvoiceForTargetChange($subscription, $price);
-                    $this->scheduleTargetIfNeeded($owner, $subscription, $candidatePlan, $price, $interval);
-                    $subscription->refresh()->loadMissing(['price.plan', 'scheduledPrice.plan']);
+                    $contractedPrice = $subscription->price;
+                    if (! $contractedPrice instanceof SubscriptionPlanPrice) {
+                        $this->reject('Harga kontrak subscription tidak ditemukan; diperlukan rekonsiliasi sebelum invoice dibuat.');
+                    }
+
+                    $sameContract = (int) $contractedPrice->subscription_plan_id === (int) $candidatePlan->id
+                        && $contractedPrice->billing_interval === $interval;
+                    if ($sameContract && $subscription->scheduledPrice === null) {
+                        $price = $contractedPrice;
+                    } else {
+                        if ($candidatePlan->status->value !== 'active') {
+                            $this->reject('Paket yang dipilih tidak tersedia.');
+                        }
+
+                        $price = $this->currentPrice($candidatePlan, $interval);
+                        $this->assertNoOutstandingRenewalInvoiceForTargetChange($subscription, $price);
+                        $this->scheduleTargetIfNeeded($owner, $subscription, $candidatePlan, $price, $interval);
+                        $subscription->refresh()->loadMissing(['price.plan', 'scheduledPrice.plan']);
+                    }
                     $price = $this->lifecycle->renewalPrice($subscription);
                 }
             } else {
+                if ($candidatePlan->status->value !== 'active') {
+                    $this->reject('Paket yang dipilih tidak tersedia.');
+                }
+
+                $price = $this->currentPrice($candidatePlan, $interval);
                 if (! $cafe->canReceiveNewOperations()) {
                     $this->reject('Gerai harus aktif, approved, dan memiliki owner aktif untuk memulai langganan.');
                 }

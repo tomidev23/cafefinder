@@ -15,6 +15,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
+use App\Services\Admin\ManageSubscriptionPlans;
 use App\Services\Admin\Monetization\MonitoringPresenter;
 use App\Services\Admin\Monetization\MonitoringQueries;
 use App\Services\Admin\MonitoringPeriod;
@@ -169,6 +170,24 @@ class MonetizationController extends Controller
         ]));
     }
 
+    public function updatePlan(Request $request, SubscriptionPlan $plan, ManageSubscriptionPlans $manager): HttpResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:80'], 'eyebrow' => ['required', 'string', 'max:100'], 'description' => ['required', 'string', 'max:500'], 'sort_order' => ['required', 'integer', 'min:0', 'max:10000'], 'status' => ['required', 'in:active,inactive'], 'reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $reason = $data['reason'];
+        unset($data['reason']);
+        $manager->updatePlan($plan, $request->user(), $data, $reason);
+
+        return back()->with('adminStatus', 'Plan updated. Existing subscriptions and invoices are unchanged.');
+    }
+
+    public function createPrice(Request $request, SubscriptionPlan $plan, ManageSubscriptionPlans $manager): HttpResponse
+    {
+        $data = $request->validate(['interval' => ['required', 'in:monthly,annual'], 'amount' => ['required', 'integer', 'min:1', 'max:1000000000'], 'effective_at' => ['nullable', 'date'], 'reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $manager->createPrice($plan, $request->user(), $data['interval'], $data['amount'], $data['effective_at'], $data['reason']);
+
+        return back()->with('adminStatus', 'Immutable price version scheduled. Existing subscriptions keep their contracted price.');
+    }
+
     public function plans(): HttpResponse
     {
         $now = CarbonImmutable::instance(now())->utc();
@@ -233,7 +252,7 @@ class MonetizationController extends Controller
         return $this->privatePage(Inertia::render('Admin/Monetization/Plans/Index', [
             'plans' => $data,
             'currency' => 'IDR',
-            'priceMeaning' => 'Harga katalog dan price version bersifat read-only; harga invoice historis tetap menggunakan snapshot yang diterbitkan.',
+            'priceMeaning' => 'Harga katalog dan versi harga dapat dikelola di sini; subscriber dan invoice historis tetap menggunakan kontrak serta snapshot yang diterbitkan.',
         ]));
     }
 

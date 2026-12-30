@@ -290,19 +290,20 @@ class SubscriptionLifecycle
 
         $targetPrice = $subscription->scheduledPrice ?? $currentPrice;
         $effectiveAt = $subscription->scheduled_plan_change_at ?? $subscription->current_period_ends_at;
+        $hasScheduledPrice = $subscription->scheduledPrice !== null;
 
         if ($subscription->cancel_at_period_end && $subscription->scheduledPrice !== null) {
             $this->reject('Renewal tidak dapat memuat downgrade dan pembatalan sekaligus.');
         }
 
-        if (! $targetPrice->is_available
-            || $effectiveAt === null
-            || $targetPrice->effective_from->greaterThan(now())
-            || ($targetPrice->effective_until !== null && $targetPrice->effective_until->lessThanOrEqualTo(now()))) {
+        if ($effectiveAt === null
+            || ($hasScheduledPrice && (! $targetPrice->is_available
+                || $targetPrice->effective_from->greaterThan(now())
+                || ($targetPrice->effective_until !== null && $targetPrice->effective_until->lessThanOrEqualTo(now()))))) {
             $this->reject('Versi harga renewal tidak lagi berlaku; diperlukan keputusan harga sebelum invoice dibuat.');
         }
 
-        if ($targetPrice->plan->status->value !== 'active') {
+        if ($hasScheduledPrice && $targetPrice->plan->status->value !== 'active') {
             $this->reject('Paket renewal tidak aktif.');
         }
 
