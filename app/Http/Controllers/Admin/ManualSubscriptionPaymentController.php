@@ -28,7 +28,8 @@ class ManualSubscriptionPaymentController extends Controller
                 'instructions' => $account->instructions,
                 'isActive' => $account->is_active,
             ])->all(),
-            'enabled' => (bool) config('subscription_billing.manual_payments_enabled', false),
+            'enabled' => (bool) config('subscription_billing.enabled', false)
+                && (bool) config('subscription_billing.manual_payments_enabled', false),
         ]));
     }
 

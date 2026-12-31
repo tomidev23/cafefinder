@@ -37,6 +37,13 @@ class ConfirmablePasswordController extends Controller
 
         $request->session()->put('auth.password_confirmed_at', time());
 
-        return $redirect->to($request, route('dashboard', absolute: false));
+        $intendedPath = parse_url((string) $request->session()->get('url.intended'), PHP_URL_PATH);
+        $response = $redirect->to($request, route('dashboard', absolute: false));
+
+        if ($intendedPath === route('admin.monetization.manual-payments.accounts.index', absolute: false)) {
+            $response->with('adminStatus', 'Kata sandi telah dikonfirmasi. Formulir rekening belum disimpan; isi ulang dan kirim ulang formulir untuk melanjutkan.');
+        }
+
+        return $response;
     }
 }

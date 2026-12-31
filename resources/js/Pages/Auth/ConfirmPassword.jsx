@@ -27,7 +27,7 @@ export default function ConfirmPassword() {
                     Konfirmasi Kata Sandi
                 </h1>
                 <p className="mt-1.5 text-xs leading-5 text-stone-600 dark:text-stone-400">
-                    Ini adalah area aplikasi yang aman. Harap konfirmasi kata sandi akun Anda sebelum melanjutkan.
+                    Ini adalah area aplikasi yang aman. Harap konfirmasi kata sandi akun Anda sebelum melanjutkan. Demi keamanan, formulir yang dikirim sebelum konfirmasi tidak dikirim ulang otomatis; kembali ke formulir dan kirim ulang setelah konfirmasi.
                 </p>
             </div>
 

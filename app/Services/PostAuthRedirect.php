@@ -42,6 +42,10 @@ class PostAuthRedirect
             $allowedPaths[] = $dashboard;
         }
 
+        if ($role === UserRole::ADMIN) {
+            $allowedPaths[] = route('admin.monetization.manual-payments.accounts.index', absolute: false);
+        }
+
         if ($canUsePos) {
             $allowedPaths[] = $pos;
         }

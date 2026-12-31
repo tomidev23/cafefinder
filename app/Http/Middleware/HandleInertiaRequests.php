@@ -42,6 +42,10 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'adminStatus' => fn () => $request->session()->get('adminStatus'),
             ],
+            'subscriptionBilling' => [
+                'manualPaymentsEnabled' => fn () => (bool) config('subscription_billing.enabled', false)
+                    && (bool) config('subscription_billing.manual_payments_enabled', false),
+            ],
         ];
     }
 }

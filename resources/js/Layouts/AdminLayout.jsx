@@ -50,7 +50,7 @@ const navigationGroups = [
             { label: 'Langganan', icon: BadgeDollarSign, route: 'admin.monetization.subscriptions.index', href: '/admin/monetization/subscriptions', enabled: true },
             { label: 'Paket dan harga', icon: BadgeDollarSign, route: 'admin.monetization.plans.index', href: '/admin/monetization/plans', enabled: true },
             { label: 'Rekening subscription', icon: Wallet, route: 'admin.monetization.manual-payments.accounts.index', href: '/admin/monetization/manual-payments/accounts', enabled: true },
-            { label: 'Verifikasi transfer manual', icon: ShieldCheck, route: 'admin.monetization.manual-payments.index', href: '/admin/monetization/manual-payments', enabled: true },
+            { label: 'Verifikasi transfer manual', icon: ShieldCheck, route: 'admin.monetization.manual-payments.index', href: '/admin/monetization/manual-payments', enabled: null },
             { label: 'Invoice langganan', icon: ClipboardList, route: 'admin.monetization.invoices.index', href: '/admin/monetization/invoices', enabled: true },
             { label: 'Pembayaran langganan', icon: Wallet, route: 'admin.monetization.payments.index', href: '/admin/monetization/payments', enabled: true },
             { label: 'Rekonsiliasi pembayaran', icon: Activity, route: 'admin.monetization.reconciliation.index', href: '/admin/monetization/reconciliation', enabled: true },
@@ -65,17 +65,21 @@ const navigationGroups = [
     },
 ];
 
-function Navigation({ pathname, onNavigate }) {
+function Navigation({ pathname, onNavigate, manualPaymentsEnabled }) {
     return navigationGroups.map((group) => (
         <div key={group.title} className="mb-5">
             <h2 className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--cf-text-secondary)]">{group.title}</h2>
             <div className="space-y-1">
                 {group.items.map(({ label, icon: Icon, route: routeName, href, enabled, phase }) => {
-                    const active = enabled && (pathname === href || (href !== '/admin' && pathname.startsWith(`${href}/`)));
-                    const className = `cf-focus-visible flex min-h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition ${active ? 'bg-[var(--cf-surface-muted)] text-[var(--cf-brand-text)]' : enabled ? 'text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] hover:text-[var(--cf-text-primary)]' : 'cursor-not-allowed text-stone-400 dark:text-stone-600'}`;
+                    const isManualPaymentQueue = routeName === 'admin.monetization.manual-payments.index';
+                    const isEnabled = isManualPaymentQueue ? manualPaymentsEnabled : enabled;
+                    const active = isEnabled && (pathname === href || (href !== '/admin' && pathname.startsWith(`${href}/`)));
+                    const className = `cf-focus-visible flex min-h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition ${active ? 'bg-[var(--cf-surface-muted)] text-[var(--cf-brand-text)]' : isEnabled ? 'text-[var(--cf-text-secondary)] hover:bg-[var(--cf-surface-muted)] hover:text-[var(--cf-text-primary)]' : 'cursor-not-allowed text-stone-400 dark:text-stone-600'}`;
 
-                    if (!enabled) {
-                        return <span key={label} aria-disabled="true" title="Belum tersedia" className={className}><Icon aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="flex-1">{label}</span>{phase ? <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[9px] font-bold dark:bg-stone-800">{phase}</span> : <span className="text-[10px]">Segera</span>}</span>;
+                    if (!isEnabled) {
+                        const unavailableLabel = isManualPaymentQueue ? 'Nonaktif' : phase ?? 'Segera';
+
+                        return <span key={label} aria-disabled="true" title="Fitur pembayaran manual belum aktif" className={className}><Icon aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="flex-1">{label}</span><span className="text-[10px]">{unavailableLabel}</span></span>;
                     }
 
                     return <Link key={label} href={route(routeName)} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={className}><Icon aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="flex-1">{label}</span>{active && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />}</Link>;
@@ -94,7 +98,7 @@ function Brand() {
 
 export default function AdminLayout({ children, title = 'Super Admin' }) {
     const { props, url } = usePage();
-    const { auth } = props;
+    const { auth, subscriptionBilling } = props;
     const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
     const mobileNavigationButton = useRef(null);
     const mobileNavigation = useRef(null);
@@ -134,7 +138,7 @@ export default function AdminLayout({ children, title = 'Super Admin' }) {
             <div className="mx-auto flex min-h-screen max-w-[1680px]">
                 <aside aria-label="Navigasi Super Admin" className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[var(--cf-border)] bg-[var(--cf-surface)] px-4 py-6 lg:flex">
                     <Brand />
-                    <nav className="mt-8 flex-1 overflow-y-auto pr-1"><Navigation pathname={pathname} /></nav>
+                    <nav className="mt-8 flex-1 overflow-y-auto pr-1"><Navigation pathname={pathname} manualPaymentsEnabled={subscriptionBilling?.manualPaymentsEnabled === true} /></nav>
                     <div className="mt-4 rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-surface-muted)] p-3.5">
                         <p className="text-xs font-bold">Ruang platform</p>
                         <p className="mt-1 text-[11px] leading-5 text-[var(--cf-text-secondary)]">Akses administratif terpisah dari operasional gerai dan POS.</p>
@@ -157,7 +161,7 @@ export default function AdminLayout({ children, title = 'Super Admin' }) {
                                 <Link href={route('admin.logout')} method="post" as="button" aria-label="Keluar" className="cf-focus-visible inline-flex h-10 items-center gap-1 rounded-xl border border-[var(--cf-border)] px-2 text-sm font-semibold text-[var(--cf-text-secondary)] transition hover:bg-[var(--cf-surface-muted)] sm:gap-2 sm:px-3"><LogOut aria-hidden="true" className="h-4 w-4" /><span className="hidden md:inline">Keluar</span></Link>
                             </div>
                         </div>
-                        {mobileNavigationOpen && <nav ref={mobileNavigation} id="admin-mobile-navigation" aria-label="Navigasi Super Admin" className="mt-4 max-h-[70vh] overflow-y-auto border-t border-[var(--cf-border)] pt-4 lg:hidden"><Brand /><div className="mt-4"><Navigation pathname={pathname} onNavigate={closeMobileNavigation} /></div></nav>}
+                        {mobileNavigationOpen && <nav ref={mobileNavigation} id="admin-mobile-navigation" aria-label="Navigasi Super Admin" className="mt-4 max-h-[70vh] overflow-y-auto border-t border-[var(--cf-border)] pt-4 lg:hidden"><Brand /><div className="mt-4"><Navigation pathname={pathname} manualPaymentsEnabled={subscriptionBilling?.manualPaymentsEnabled === true} onNavigate={closeMobileNavigation} /></div></nav>}
                     </header>
                     <div className="p-4 sm:p-6 lg:p-8">{adminStatus && <p role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">{adminStatus}</p>}{children}</div>
                 </main>
