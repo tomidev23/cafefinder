@@ -63,6 +63,18 @@ return [
             'report' => true,
         ],
 
+        'subscription-payments' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/subscription-payments'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+            'permissions' => [
+                'file' => ['private' => 0600],
+                'dir' => ['private' => 0700],
+            ],
+        ],
+
         'merchant-qris' => [
             'driver' => 'local',
             'root' => storage_path('app/private/merchant-qris'),

@@ -26,6 +26,7 @@ class SubscriptionPaymentReconciler
     {
         $limit = min(250, max(1, $limit ?? (int) config('subscription_billing.reconciliation_batch_size', 50)));
         $payments = SubscriptionPayment::query()
+            ->where('provider', '!=', 'manual_bank_transfer')
             ->with('invoice:id,cafe_id,subscription_id')
             ->where(fn ($query) => $query
                 ->whereIn('status', [

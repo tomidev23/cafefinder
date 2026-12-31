@@ -1,0 +1,6 @@
+import { Head, Link } from '@inertiajs/react';
+import AdminLayout from '@/Layouts/AdminLayout';
+
+export default function Queue({ submissions }) {
+    return <AdminLayout title="Verifikasi transfer subscription"><Head title="Verifikasi transfer subscription" /><main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-8"><header><h1 className="text-2xl font-bold">Verifikasi transfer subscription</h1><p className="mt-2 text-sm text-[var(--cf-text-secondary)]">Bukti unggahan bukan verifikasi bank. Periksa transaksi secara independen sebelum menyetujui.</p></header><div className="overflow-x-auto rounded-xl border border-[var(--cf-border)]"><table className="w-full text-left text-sm"><thead><tr><th className="p-3">Status</th><th className="p-3">Pemilik / gerai</th><th className="p-3">Invoice</th><th className="p-3">Nominal</th><th className="p-3">Aksi</th></tr></thead><tbody>{submissions.data.map((row) => <tr key={row.id} className="border-t"><td className="p-3">{row.status}</td><td className="p-3">{row.owner}<span className="block text-xs">{row.cafe}</span></td><td className="p-3">{row.invoiceNumber}</td><td className="p-3">Rp {row.transferredAmount.toLocaleString('id-ID')}</td><td className="p-3"><Link className="underline" href={route('admin.monetization.manual-payments.show', row.id)}>Periksa</Link></td></tr>)}</tbody></table></div></main></AdminLayout>;
+}

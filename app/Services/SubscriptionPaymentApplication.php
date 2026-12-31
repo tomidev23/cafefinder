@@ -25,6 +25,58 @@ class SubscriptionPaymentApplication
         private readonly SubscriptionDowngradePromotionSelectionService $promotionSelections,
     ) {}
 
+    /** Apply an administrator-verified bank transaction through the established payment lifecycle. */
+    public function applyManuallyVerified(int $paymentId, string $transactionReference, CarbonImmutable $paidAt): bool
+    {
+        $payment = SubscriptionPayment::query()->find($paymentId);
+        if (! $payment instanceof SubscriptionPayment
+            || $payment->provider !== 'manual_bank_transfer'
+            || $payment->payment_method !== 'manual_bank_transfer'
+            || $payment->status !== SubscriptionPaymentStatus::PENDING
+            || trim($transactionReference) === '') {
+            return false;
+        }
+
+        return $this->apply($paymentId, [
+            'order_id' => $payment->provider_order_id,
+            'transaction_status' => 'settlement',
+            'status_code' => '200',
+            'currency' => $payment->currency,
+            'payment_type' => 'manual_bank_transfer',
+            'transaction_id' => trim($transactionReference),
+            'settlement_time' => $paidAt->utc()->toISOString(),
+            'gross_amount' => number_format($payment->amount, 2, '.', ''),
+        ]);
+    }
+
+    /** Apply a previously verified manual transaction when its invoiced future period begins. */
+    public function applyPreviouslyVerifiedManualPayment(int $paymentId): bool
+    {
+        $payment = SubscriptionPayment::query()->find($paymentId);
+        if (! $payment instanceof SubscriptionPayment
+            || $payment->provider !== 'manual_bank_transfer'
+            || $payment->payment_method !== 'manual_bank_transfer'
+            || $payment->status !== SubscriptionPaymentStatus::SUCCESSFUL
+            || $payment->application_status !== SubscriptionPaymentApplicationStatus::PENDING
+            || $payment->provider_transaction_id === null
+            || $payment->verified_at === null
+            || $payment->provider_amount !== $payment->amount
+            || $payment->provider_currency !== 'IDR') {
+            return false;
+        }
+
+        return $this->apply($paymentId, [
+            'order_id' => $payment->provider_order_id,
+            'transaction_status' => 'settlement',
+            'status_code' => '200',
+            'currency' => 'IDR',
+            'payment_type' => 'manual_bank_transfer',
+            'transaction_id' => $payment->provider_transaction_id,
+            'settlement_time' => $payment->verified_at->utc()->toISOString(),
+            'gross_amount' => number_format($payment->amount, 2, '.', ''),
+        ]);
+    }
+
     /** @param array<string, mixed> $providerStatus */
     public function apply(int $paymentId, array $providerStatus): bool
     {
@@ -448,6 +500,10 @@ class SubscriptionPaymentApplication
 
     private function allowedPaymentType(SubscriptionPayment $payment, string $providerType): bool
     {
+        if ($payment->payment_method === 'manual_bank_transfer') {
+            return $payment->provider === 'manual_bank_transfer' && $providerType === 'manual_bank_transfer';
+        }
+
         return $payment->payment_method === 'qris'
             ? $providerType === 'qris'
             : in_array($providerType, ['bank_transfer', 'echannel', 'permata_va', 'bca_va', 'bni_va', 'bri_va', 'cimb_va', 'danamon_va', 'bsi_va', 'seabank_va', 'saqu_va'], true);

@@ -49,6 +49,8 @@ const navigationGroups = [
             { label: 'Ikhtisar monetisasi', icon: ChartNoAxesCombined, route: 'admin.monetization.index', href: '/admin/monetization', enabled: true },
             { label: 'Langganan', icon: BadgeDollarSign, route: 'admin.monetization.subscriptions.index', href: '/admin/monetization/subscriptions', enabled: true },
             { label: 'Paket dan harga', icon: BadgeDollarSign, route: 'admin.monetization.plans.index', href: '/admin/monetization/plans', enabled: true },
+            { label: 'Rekening subscription', icon: Wallet, route: 'admin.monetization.manual-payments.accounts.index', href: '/admin/monetization/manual-payments/accounts', enabled: true },
+            { label: 'Verifikasi transfer manual', icon: ShieldCheck, route: 'admin.monetization.manual-payments.index', href: '/admin/monetization/manual-payments', enabled: true },
             { label: 'Invoice langganan', icon: ClipboardList, route: 'admin.monetization.invoices.index', href: '/admin/monetization/invoices', enabled: true },
             { label: 'Pembayaran langganan', icon: Wallet, route: 'admin.monetization.payments.index', href: '/admin/monetization/payments', enabled: true },
             { label: 'Rekonsiliasi pembayaran', icon: Activity, route: 'admin.monetization.reconciliation.index', href: '/admin/monetization/reconciliation', enabled: true },

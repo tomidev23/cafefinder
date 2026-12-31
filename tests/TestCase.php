@@ -7,10 +7,17 @@ use App\Models\AdminTwoFactorCredential;
 use App\Models\User;
 use App\Services\AdminTwoFactor;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+    }
+
     protected function actingAsAdmin(User $user): static
     {
         $credential = AdminTwoFactorCredential::query()->updateOrCreate(

@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\Admin\AdministrativeActionsController;
 use App\Http\Controllers\Admin\CafesController;
+use App\Http\Controllers\Admin\ManualSubscriptionPaymentController;
 use App\Http\Controllers\Admin\MonetizationController;
 use App\Http\Controllers\Admin\OverviewController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
@@ -225,6 +226,14 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/monetization/subscriptions', [MonetizationController::class, 'subscriptions'])->name('monetization.subscriptions.index');
         Route::get('/monetization/subscriptions/{subscription}', [MonetizationController::class, 'subscription'])->whereNumber('subscription')->name('monetization.subscriptions.show');
         Route::get('/monetization/plans', [MonetizationController::class, 'plans'])->name('monetization.plans.index');
+        Route::get('/monetization/manual-payments/accounts', [ManualSubscriptionPaymentController::class, 'accounts'])->name('monetization.manual-payments.accounts.index');
+        Route::post('/monetization/manual-payments/accounts', [ManualSubscriptionPaymentController::class, 'storeAccount'])->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.manual-payments.accounts.store');
+        Route::patch('/monetization/manual-payments/accounts/{account}/availability', [ManualSubscriptionPaymentController::class, 'availability'])->whereNumber('account')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.manual-payments.accounts.availability');
+        Route::get('/monetization/manual-payments', [ManualSubscriptionPaymentController::class, 'queue'])->name('monetization.manual-payments.index');
+        Route::get('/monetization/manual-payments/{submission}', [ManualSubscriptionPaymentController::class, 'detail'])->whereNumber('submission')->name('monetization.manual-payments.show');
+        Route::get('/monetization/manual-payments/{submission}/proof', [ManualSubscriptionPaymentController::class, 'proof'])->whereNumber('submission')->name('monetization.manual-payments.proof')->middleware('throttle:menu-media-delivery');
+        Route::post('/monetization/manual-payments/{submission}/approve', [ManualSubscriptionPaymentController::class, 'approve'])->whereNumber('submission')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.manual-payments.approve');
+        Route::post('/monetization/manual-payments/{submission}/reject', [ManualSubscriptionPaymentController::class, 'reject'])->whereNumber('submission')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.manual-payments.reject');
         Route::patch('/monetization/plans/{plan}', [MonetizationController::class, 'updatePlan'])->whereNumber('plan')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.plans.update');
         Route::post('/monetization/plans/{plan}/prices', [MonetizationController::class, 'createPrice'])->whereNumber('plan')->middleware(['password.confirm', 'throttle:admin-actions'])->name('monetization.plans.prices.store');
         Route::get('/monetization/invoices', [MonetizationController::class, 'invoices'])->name('monetization.invoices.index');
@@ -346,6 +355,9 @@ Route::middleware(['auth', EnsureRoleEmailIsVerified::class])->group(function ()
         Route::get('/invoices/{invoice}', [SubscriptionBillingController::class, 'show'])->whereNumber('invoice')->name('invoices.show');
         Route::post('/invoices/{invoice}/payments', [SubscriptionBillingController::class, 'startPayment'])
             ->whereNumber('invoice')->middleware('throttle:subscription-billing')->name('invoices.payments.store');
+        Route::get('/invoices/{invoice}/manual-payment', [SubscriptionBillingController::class, 'manualPaymentOptions'])->whereNumber('invoice')->name('invoices.manual-payment.show');
+        Route::post('/invoices/{invoice}/manual-payment', [SubscriptionBillingController::class, 'submitManualPayment'])->whereNumber('invoice')->middleware('throttle:subscription-billing')->name('invoices.manual-payment.store');
+        Route::get('/manual-payments/{submission}/proof', [SubscriptionBillingController::class, 'manualPaymentProof'])->whereNumber('submission')->middleware('throttle:menu-media-delivery')->name('manual-payments.proof');
         Route::post('/trial', [SubscriptionLifecycleController::class, 'startTrial'])
             ->middleware('throttle:subscription-actions')->name('trial.start');
         Route::patch('/cancellation', [SubscriptionLifecycleController::class, 'scheduleCancellation'])

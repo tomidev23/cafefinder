@@ -8,6 +8,7 @@ use App\Enums\SubscriptionInvoiceStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\Cafe;
 use App\Models\PlatformAuditLog;
+use App\Models\PlatformSubscriptionReceivingAccount;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
@@ -363,10 +364,12 @@ class SubscriptionInvoiceEngine
             abort(503, 'Subscription billing belum diaktifkan.');
         }
 
+        $manualPaymentsEnabled = (bool) config('subscription_billing.manual_payments_enabled', false)
+            && PlatformSubscriptionReceivingAccount::query()->where('is_active', true)->exists();
         $productionMode = (bool) config('subscription_billing.midtrans.is_production');
         $livePaymentsEnabled = (bool) config('subscription_billing.midtrans.live_payments_enabled');
-        if (($productionMode && (! $livePaymentsEnabled || app()->environment() !== 'production'))
-            || (app()->environment() === 'production' && (! $productionMode || ! $livePaymentsEnabled))) {
+        if (! $manualPaymentsEnabled && (($productionMode && (! $livePaymentsEnabled || app()->environment() !== 'production'))
+            || (app()->environment() === 'production' && (! $productionMode || ! $livePaymentsEnabled)))) {
             abort(503, 'Midtrans production billing belum diotorisasi.');
         }
     }

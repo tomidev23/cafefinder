@@ -7,6 +7,7 @@ use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Cafe;
 use App\Models\CafePromotion;
+use App\Models\PlatformSubscriptionReceivingAccount;
 use App\Models\Subscription;
 use App\Models\SubscriptionDowngradePromotionSelection;
 use App\Models\SubscriptionInvoice;
@@ -230,7 +231,7 @@ class SubscriptionDashboardController extends Controller
         return $response;
     }
 
-    /** @return array{enabled: bool, invoiceEnabled: bool, paymentEnabled: bool, reason: ?string} */
+    /** @return array{enabled: bool, invoiceEnabled: bool, paymentEnabled: bool, manualPaymentEnabled: bool, reason: ?string} */
     private function billingAvailability(): array
     {
         $billingEnabled = (bool) config('subscription_billing.enabled');
@@ -245,8 +246,10 @@ class SubscriptionDashboardController extends Controller
         $serverKey = config('subscription_billing.midtrans.server_key');
         $gatewayConfigured = is_string($serverKey) && $serverKey !== '';
 
-        $invoiceEnabled = $billingEnabled && $modeAllowed && $taxConfigured;
-        $paymentEnabled = $invoiceEnabled && $gatewayConfigured;
+        $manualEnabled = (bool) config('subscription_billing.manual_payments_enabled', false);
+        $manualAccountAvailable = $manualEnabled && PlatformSubscriptionReceivingAccount::query()->where('is_active', true)->exists();
+        $invoiceEnabled = $billingEnabled && $taxConfigured && ($modeAllowed || $manualAccountAvailable);
+        $paymentEnabled = $invoiceEnabled && $modeAllowed && $gatewayConfigured;
         $reason = match (true) {
             ! $billingEnabled => 'billing_unavailable',
             ! $modeAllowed => 'payment_environment_unavailable',
@@ -259,6 +262,7 @@ class SubscriptionDashboardController extends Controller
             'enabled' => $invoiceEnabled && $paymentEnabled,
             'invoiceEnabled' => $invoiceEnabled,
             'paymentEnabled' => $paymentEnabled,
+            'manualPaymentEnabled' => $billingEnabled && $taxConfigured && $manualEnabled,
             'reason' => $reason,
         ];
     }

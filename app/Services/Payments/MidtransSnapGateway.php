@@ -8,6 +8,7 @@ use App\Contracts\SubscriptionPaymentGateway;
 use App\Models\SubscriptionPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -62,6 +63,8 @@ class MidtransSnapGateway implements SubscriptionPaymentGateway
                 ]);
         } catch (ConnectionException) {
             return new GatewayCheckoutResult(false, failureCode: 'provider_timeout', ambiguous: true);
+        } catch (StrayRequestException $exception) {
+            throw $exception;
         } catch (Throwable) {
             return new GatewayCheckoutResult(false, failureCode: 'provider_unavailable', ambiguous: true);
         }
@@ -93,6 +96,8 @@ class MidtransSnapGateway implements SubscriptionPaymentGateway
                 ->get($this->coreBaseUrl().'/v2/'.rawurlencode($providerOrderId).'/status');
         } catch (ConnectionException) {
             return new GatewayStatusResult(false, false, failureCode: 'provider_timeout');
+        } catch (StrayRequestException $exception) {
+            throw $exception;
         } catch (Throwable) {
             return new GatewayStatusResult(false, false, failureCode: 'provider_unavailable');
         }

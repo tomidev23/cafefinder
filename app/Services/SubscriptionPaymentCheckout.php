@@ -68,6 +68,10 @@ class SubscriptionPaymentCheckout
                 ->orderBy('id')
                 ->first();
             if ($activeAttempt instanceof SubscriptionPayment) {
+                if ($activeAttempt->provider === 'manual_bank_transfer') {
+                    throw ValidationException::withMessages(['invoice' => 'Invoice ini memiliki transfer manual yang menunggu verifikasi.']);
+                }
+
                 return $activeAttempt;
             }
 

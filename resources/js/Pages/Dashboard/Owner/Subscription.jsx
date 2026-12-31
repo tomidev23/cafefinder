@@ -250,6 +250,9 @@ export default function Subscription({
     const [actionBusy, setActionBusy] = useState(false);
     const [invoiceBusy, setInvoiceBusy] = useState(false);
     const [paymentBusy, setPaymentBusy] = useState(false);
+    const [manualPayment, setManualPayment] = useState(null);
+    const [manualPaymentBusy, setManualPaymentBusy] = useState(false);
+    const [manualPaymentError, setManualPaymentError] = useState('');
     const [detailLoadingId, setDetailLoadingId] = useState(null);
     const [notice, setNotice] = useState('');
     const [actionError, setActionError] = useState('');
@@ -464,6 +467,7 @@ export default function Subscription({
 
     const issueInvoice = async (plan, interval) => {
         setInvoiceBusy(true);
+        setManualPayment(null);
         setActionError('');
         setNotice('');
         try {
@@ -523,8 +527,44 @@ export default function Subscription({
         }
     };
 
+    const loadManualPayment = async (invoiceId) => {
+        setManualPaymentError('');
+        try {
+            const result = await jsonRequest('owner.subscription.invoices.manual-payment.show', { params: { invoice: invoiceId } });
+            setManualPayment(result);
+        } catch (failure) {
+            setManualPaymentError(failure.message || 'Instruksi transfer manual belum tersedia.');
+        }
+    };
+
+    const submitManualPayment = async (event) => {
+        event.preventDefault();
+        if (!activeInvoice?.id) return;
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        setManualPaymentBusy(true);
+        setManualPaymentError('');
+        try {
+            const csrfCookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
+            const response = await fetch(route('owner.subscription.invoices.manual-payment.store', { invoice: activeInvoice.id }, false), {
+                method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', ...(csrfCookie && { 'X-XSRF-TOKEN': decodeURIComponent(csrfCookie) }) }, body: data,
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(Object.values(result.errors ?? {}).flat()[0] || result.message || 'Pengajuan belum dapat dikirim.');
+            await loadManualPayment(activeInvoice.id);
+            setNotice('Transfer dikirim dan menunggu verifikasi administrator. Invoice belum dibayar sampai verifikasi berhasil.');
+            form.reset();
+            await loadInvoices(1);
+        } catch (failure) {
+            setManualPaymentError(failure.message || 'Pengajuan belum dapat dikirim.');
+        } finally {
+            setManualPaymentBusy(false);
+        }
+    };
+
     const showInvoiceDetails = async (invoiceId) => {
         setDetailLoadingId(invoiceId);
+        setManualPayment(null);
         setActionError('');
         try {
             const result = await jsonRequest('owner.subscription.invoices.show', { params: { invoice: invoiceId } });
@@ -880,7 +920,7 @@ export default function Subscription({
                                                 {activePayment ? (
                                                     <div className="space-y-2 text-xs">
                                                         <div className="flex items-center justify-between gap-2"><span className="text-[#77727F]">Status</span><StatusBadge status={activePayment.status} label={paymentStatusLabels[activePayment.status]} /></div>
-                                                        <p className="text-[#77727F]">Metode: <span className="font-semibold text-[#34303A]">{activePayment.method === 'qris' || activePayment.paymentMethod === 'qris' ? 'QRIS' : activePayment.method === 'virtual_account' || activePayment.paymentMethod === 'virtual_account' ? 'Virtual Account' : '—'}</span></p>
+                                                        <p className="text-[#77727F]">Metode: <span className="font-semibold text-[#34303A]">{activePayment.method === 'qris' || activePayment.paymentMethod === 'qris' ? 'QRIS' : activePayment.method === 'virtual_account' || activePayment.paymentMethod === 'virtual_account' ? 'Virtual Account' : activePayment.method === 'manual_bank_transfer' || activePayment.paymentMethod === 'manual_bank_transfer' ? 'Transfer bank manual' : '—'}</span></p>
                                                         {activePayment.verifiedAt && <p className="text-[#77727F]">Terverifikasi: <span className="font-medium text-[#34303A]">{formatDate(activePayment.verifiedAt, displayTimezone)}</span></p>}
                                                         <p className="leading-5 text-[#6F6A78]">{applicationStatusLabels[activePayment.applicationStatus] ?? 'Status penerapan belum tersedia.'}</p>
                                                         {paidApplicationPending(invoice) && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 leading-5 text-amber-950">Pembayaran berhasil tercatat, tetapi penerapan periode masih menunggu proses backend. Paket belum diperbarui di browser.</p>}
@@ -914,7 +954,30 @@ export default function Subscription({
                                                 ) : (
                                                     <p className="text-xs leading-5 text-[#6F6A78]">Invoice ini tidak dapat dibayar ulang. Tidak ada status pembayaran yang diubah dari browser.</p>
                                                 )}
-                                                <p className="border-t border-[#F0EFF4] pt-3 text-[10.5px] leading-5 text-[#77727F]">Status berhasil hanya berasal dari verifikasi server terhadap Midtrans. Redirect browser tidak mengaktifkan paket.</p>
+                                                {billing.manualPaymentEnabled && invoice.status === 'issued' && (
+                                                    <div className="space-y-3 border-t border-[#F0EFF4] pt-3">
+                                                        {!manualPayment ? <OwnerButton className="w-full" disabled={manualPaymentBusy} onClick={() => loadManualPayment(invoice.id)}>Transfer bank manual</OwnerButton> : (
+                                                            <>
+                                                                <p className="text-[11px] leading-5 text-[#6F6A78]">Transfer manual diproses terpisah dari penjualan POS. Gunakan jumlah tepat sesuai invoice; status tetap menunggu sampai transaksi bank diverifikasi administrator.</p>
+                                                                {(manualPayment.submissions ?? []).map((submission) => <div key={submission.id} className="rounded-lg bg-[#FAFAFD] p-3 text-xs">Status: <strong>{submission.status === 'pending_verification' ? 'Menunggu verifikasi' : submission.status === 'approved' ? 'Disetujui' : 'Ditolak'}</strong><p className="mt-1">Rekening saat pengajuan: {submission.bankName} · {submission.accountNumber} · {submission.accountHolderName}</p><p className="mt-1">{submission.instructions}</p>{submission.verificationReason && <p className="mt-1">Catatan: {submission.verificationReason}</p>}<a className="mt-1 inline-block underline" href={submission.proofUrl} target="_blank" rel="noreferrer">Lihat bukti yang dikirim</a></div>)}
+                                                                {manualPayment.accounts.length > 0 && !(manualPayment.submissions ?? []).some((submission) => submission.status === 'pending_verification') && (
+                                                                    <form onSubmit={submitManualPayment} className="space-y-2">
+                                                                        <label className="block text-xs font-medium">Rekening penerima<select required name="receiving_account_id" className="mt-1 w-full rounded-lg border p-2">{manualPayment.accounts.map((account) => <option key={account.id} value={account.id}>{account.bankName} · {account.accountNumber} · {account.accountHolderName} — {account.instructions}</option>)}</select></label>
+                                                                        <input required name="transfer_reference" minLength="4" maxLength="120" placeholder="Referensi transfer" className="w-full rounded-lg border p-2 text-xs" />
+                                                                        <input required name="transfer_date" type="date" max={new Date().toISOString().slice(0, 10)} className="w-full rounded-lg border p-2 text-xs" />
+                                                                        <label className="block text-xs">Nominal transfer<input required name="transferred_amount" type="number" min="1" defaultValue={invoice.total} className="mt-1 w-full rounded-lg border p-2" /></label>
+                                                                        <label className="block text-xs">Bukti transfer (JPG, PNG, WebP, PDF; maks 5 MB)<input required name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="mt-1 block w-full text-xs" /></label>
+                                                                        {manualPaymentError && <p role="alert" className="text-xs text-red-700">{manualPaymentError}</p>}
+                                                                        <OwnerButton type="submit" variant="primary" className="w-full" disabled={manualPaymentBusy}>{manualPaymentBusy ? 'Mengirim…' : 'Kirim untuk verifikasi'}</OwnerButton>
+                                                                    </form>
+                                                                )}
+                                                                {manualPayment.accounts.length === 0 && <p className="text-xs text-[#77727F]">Belum ada rekening penerima aktif.</p>}
+                                                            </>
+                                                        )}
+                                                        {manualPaymentError && !manualPayment && <p role="alert" className="text-xs text-red-700">{manualPaymentError}</p>}
+                                                    </div>
+                                                )}
+                                                    <p className="border-t border-[#F0EFF4] pt-3 text-[10.5px] leading-5 text-[#77727F]">Status berhasil hanya berasal dari verifikasi server atas Midtrans atau konfirmasi transaksi bank yang diperiksa administrator secara independen. Redirect browser tidak mengaktifkan paket.</p>
                                             </div>
                                         </div>
                                     ) : (
